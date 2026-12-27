@@ -292,6 +292,7 @@ export function providerCapabilities(value: any): ProviderCapabilitySet {
   if (provider === 'WHATSAPP-BUSINESS') {
     return {
       ...baseCapabilities,
+      contacts:false, chats:false, groups:false, privacy:false, statusRead:false, statusPublish:false, presence:false, chatState:false, interactiveMessages:false, profile:false, businessProfile:false,
       qrCode: false,
       pairingCode: false,
       labels: false,

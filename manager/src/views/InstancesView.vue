@@ -133,12 +133,13 @@ onMounted(load)
         <label class="field"><span>Nome</span><input v-model="form.name" required autofocus placeholder="Ex.: Atendimento Comercial"/></label>
         <label class="field"><span>Provider</span>
           <select v-model="form.mode" class="select">
+            <option v-if="featureEnabled('metaBusiness',false)" value="WHATSAPP-BUSINESS">WhatsApp Business (Meta oficial)</option>
             <option value="WHATSAPP-WHATSMEOW">WhatsApp — WhatsMeow</option>
             <option v-if="featureEnabled('findhub',false)" value="GOOGLE-FIND-HUB">Google Find Hub (serviço externo)</option>
           </select>
           <small>Conexão WhatsApp para mensagens, grupos, perfis e integrações disponíveis.</small>
         </label>
-        <label v-if="form.mode!=='GOOGLE-FIND-HUB'" class="field"><span>Número</span><input v-model="form.number" inputmode="numeric" placeholder="5575999999999"/><small>Opcional. Informe DDI, DDD e número.</small></label>
+        <label v-if="form.mode!=='GOOGLE-FIND-HUB'" class="field"><span>{{ form.mode==='WHATSAPP-BUSINESS' ? 'ID do telefone Meta' : 'Número' }}</span><input v-model="form.number" inputmode="numeric" placeholder="5575999999999"/><small>{{ form.mode==='WHATSAPP-BUSINESS' ? 'Credencial Graph deve estar configurada no servidor, por nome da instância.' : 'Opcional. Informe DDI, DDD e número.' }}</small></label>
         <label v-if="form.mode==='WHATSAPP-BUSINESS'" class="field"><span>Identificador da conta empresarial</span><input v-model="form.businessId"/></label>
       </form>
       <template #footer>

@@ -82,5 +82,15 @@ var supportedRoutes = func() map[string]bool {
 		add("POST", p, "set")
 	}
 	add("POST", "s3", "getMedia getMediaUrl")
+	add("GET", "websocket", "find")
+	add("POST", "websocket", "set")
+	add("GET", "template", "find")
+	add("POST", "template", "create edit")
+	add("DELETE", "template", "delete")
+	add("POST", "business", "getCatalog getCollections")
+	v["GET /webhook/meta"] = true
+	v["POST /webhook/meta"] = true
+	v["GET /compat/meta/{instanceName}"] = true
+	v["PUT /compat/meta/{instanceName}"] = true
 	return v
 }()

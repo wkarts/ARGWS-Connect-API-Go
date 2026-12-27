@@ -2,12 +2,12 @@
 
 Referência develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249 head `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`.
 
-286 caminhos; 302 operações. **277 disponíveis em Go ou adapter condicionado; 25 HTTP 501.**
+286 caminhos; 302 operações. **289 disponíveis em Go ou adapter condicionado; 13 HTTP 501.**
 
-- 101 core Go/WhatsMeow/SQLite.
-- 127 executores Go com provedor externo opcional (speech, chatbots, brokers, S3).
+- 105 core Go/WhatsMeow/SQLite.
+- 135 executores Go com provedor externo opcional (speech, chatbots, brokers, S3).
 - 49 adapters de compatibilidade externos (44 Find Hub, 5 Operations), sem afirmar implementação nativa.
-- 25 não implementadas.
+- 13 não implementadas.
 
 Nenhuma homologação real inferida. Opções não implementadas são explicitamente recusadas.
 
@@ -28,7 +28,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `DELETE /n8n/delete/{n8nId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `DELETE /openai/creds/{openaiCredsId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `DELETE /openai/delete/{openaiBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
-| `DELETE /template/delete/{instanceName}` | unsupported | 501 — Templates oficiais de Meta exigem integração Graph separada; templates locais disponíveis |
+| `DELETE /template/delete/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
 | `DELETE /typebot/delete/{typebotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `DELETE /v1/speech/instances/{instanceName}/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
 | `DELETE /v1/speech/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
@@ -41,7 +41,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `GET /chat/findPublishedStatusViews/{instanceName}/{statusId}` | native-core | Go nativo; homologação real pendente |
 | `GET /chat/findPublishedStatuses/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `GET /chatwoot/find/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
-| `GET /compat/meta/{instanceName}` | unsupported | 501 — Contrato Meta Graph compatível com outro provedor ainda não implementado |
+| `GET /compat/meta/{instanceName}` | native-core | Facade Graph parcial opcional: identidade, webhook texto e envio básico; não equivale à extensão Graph completa |
 | `GET /connectAI/fetch/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `GET /connectAI/fetchSessions/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `GET /connectAI/fetchSettings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
@@ -113,7 +113,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `GET /rabbitmq/find/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
 | `GET /settings/find/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `GET /sqs/find/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
-| `GET /template/find/{instanceName}` | unsupported | 501 — Templates oficiais de Meta exigem integração Graph separada; templates locais disponíveis |
+| `GET /template/find/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
 | `GET /typebot/fetch/{typebotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `GET /typebot/fetchSessions/{typebotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `GET /typebot/fetchSettings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
@@ -136,8 +136,8 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `GET /v1/transcriptions/health` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
 | `GET /v1/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
 | `GET /webhook/find/{instanceName}` | native-core | Go nativo; homologação real pendente |
-| `GET /webhook/meta` | unsupported | 501 — Webhook oficial Meta Graph exige canal Graph/credenciais separados |
-| `GET /websocket/find/{instanceName}` | unsupported | 501 — Contrato Socket.IO, rooms e adapters ainda ausente; WebSocket puro não é equivalente |
+| `GET /webhook/meta` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
+| `GET /websocket/find/{instanceName}` | native-core | Socket.IO v4 real, opcional; rooms e autenticação escopada; sem mídia VoIP |
 | `POST /baileys/assertSessions/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
 | `POST /baileys/createParticipantNodes/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
 | `POST /baileys/generateMessageTag/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
@@ -147,8 +147,8 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /baileys/profilePictureUrl/{instanceName}` | native-core | Go nativo: alias de descoberta via WhatsMeow; API interna não exposta |
 | `POST /baileys/sendNode/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
 | `POST /baileys/signalRepositoryDecryptMessage/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
-| `POST /business/getCatalog/{instanceName}` | unsupported | 501 — Catálogo/coleções sem interface pública equivalente no SDK WhatsMeow utilizado |
-| `POST /business/getCollections/{instanceName}` | unsupported | 501 — Catálogo/coleções sem interface pública equivalente no SDK WhatsMeow utilizado |
+| `POST /business/getCatalog/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
+| `POST /business/getCollections/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
 | `POST /call/accept/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
 | `POST /call/end/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
 | `POST /call/mediaTicket/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
@@ -268,8 +268,8 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /s3/getMediaUrl/{instanceName}` | native-optional-provider | Go nativo: consulta de mídia enviada a bucket privado externo e URL assinada; depende configuração |
 | `POST /settings/set/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /sqs/set/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
-| `POST /template/create/{instanceName}` | unsupported | 501 — Templates oficiais de Meta exigem integração Graph separada; templates locais disponíveis |
-| `POST /template/edit/{instanceName}` | unsupported | 501 — Templates oficiais de Meta exigem integração Graph separada; templates locais disponíveis |
+| `POST /template/create/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
+| `POST /template/edit/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
 | `POST /typebot/changeStatus/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `POST /typebot/create/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `POST /typebot/ignoreJid/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
@@ -297,10 +297,10 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /v1/transcriptions/{jobId}/cancel` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
 | `POST /v1/transcriptions/{jobId}/retry` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
 | `POST /verify-creds` | native-core | Go nativo; homologação real pendente |
-| `POST /webhook/meta` | unsupported | 501 — Webhook oficial Meta Graph exige canal Graph/credenciais separados |
+| `POST /webhook/meta` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
 | `POST /webhook/set/{instanceName}` | native-core | Go nativo; homologação real pendente |
-| `POST /websocket/set/{instanceName}` | unsupported | 501 — Contrato Socket.IO, rooms e adapters ainda ausente; WebSocket puro não é equivalente |
-| `PUT /compat/meta/{instanceName}` | unsupported | 501 — Contrato Meta Graph compatível com outro provedor ainda não implementado |
+| `POST /websocket/set/{instanceName}` | native-core | Socket.IO v4 real, opcional; rooms e autenticação escopada; sem mídia VoIP |
+| `PUT /compat/meta/{instanceName}` | native-core | Facade Graph parcial opcional: identidade, webhook texto e envio básico; não equivale à extensão Graph completa |
 | `PUT /connectAI/update/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `PUT /connectBot/update/{connectBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `PUT /diagnostics/settings` | native-core | Go nativo; homologação real pendente |

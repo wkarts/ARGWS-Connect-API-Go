@@ -354,6 +354,11 @@ func (s *Server) sendTemplate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, e)
 		return
 	}
+	if i.Integration == metaProvider {
+		s.metaTemplateSend(w, r, i)
+		return
+	}
+
 	raw := Object{}
 	if e = decode(w, r, &raw); e != nil {
 		writeError(w, e)

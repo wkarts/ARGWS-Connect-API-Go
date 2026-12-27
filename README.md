@@ -2,9 +2,9 @@
 
 Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local e armazenamento de sessões fornecido pelo próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
 
-## Escopo desta versão 0.4.0
+## Escopo desta versão 0.5.0
 
-Esta é uma implementação testável de 277 de 302 operações do contrato PR #249, não uma substituição integral já homologada de todos os canais, integrações e serviços do contrato 1.5.1. A [matriz REST](docs/compatibilidade-rest.md) registra todas as operações do contrato original e distingue as implementadas das que ainda retornam HTTP 501. O [OpenAPI do subconjunto](docs/openapi.json) serve como referência de desenvolvimento; GenericResponse da origem não prova equivalência sem homologação.
+Esta é uma implementação testável de 289 de 302 operações do contrato PR #249, não uma substituição integral já homologada de todos os canais, integrações e serviços do contrato 1.5.1. A [matriz REST](docs/compatibilidade-rest.md) registra todas as operações do contrato original e distingue as implementadas das que ainda retornam HTTP 501. O [OpenAPI do subconjunto](docs/openapi.json) serve como referência de desenvolvimento; GenericResponse da origem não prova equivalência sem homologação.
 
 - Instâncias isoladas, criação, listagem, QR PNG e código de pareamento, estado, reconexão de dispositivos registrados, restart, logout, exclusão local.
 - Token global no header `apikey`, tokens por instância e escopo na listagem; token de instância cifrado AES-256-GCM no banco, com hash separado para comparação; chave local 0600. A listagem devolve o token somente ao administrador global ou ao próprio titular, conforme o contrato legado.
@@ -18,13 +18,13 @@ Esta é uma implementação testável de 277 de 302 operações do contrato PR #
 
 ### Limitações explícitas
 
-As 25 operações restantes são identificadas por causa na matriz: mídia VoIP, internos criptográficos Baileys, migração de sessão, Meta/Business/catálogo/templates e compatibilidade Socket.IO. Implementação não equivale a homologação: 101 operações de core Go, 127 executores Go com serviços opcionais, 49 adapters externos de compatibilidade (44 Find Hub e 5 Operations). Não inclui Windows CLI, conversão geral de mídia WhatsApp ou link preview automático.
+As 13 operações restantes são identificadas por causa na matriz: mídia VoIP, internos criptográficos Baileys e migração de sessão. Implementação não equivale a homologação: 105 operações de core Go, 135 executores Go com serviços opcionais, 49 adapters externos de compatibilidade (44 Find Hub e 5 Operations). Não inclui Windows CLI, conversão geral de mídia WhatsApp ou link preview automático.
 
 Notas de voz exigem OGG/Opus já normalizado, stickers WebP e fotos do perfil/grupo JPEG. Limite de mídia: 20 MiB; enriquecimento base64 opcional de webhook até 10 MiB. Não modifica codec, não efetua pagamentos e não converte listas em catálogo de produtos. Status requer allContacts=true e sem lista de números explícita, respeitando privacidade da conta. Importa apenas histórico efetivamente recebido quando opt-in; consultas usam registros locais, não o histórico remoto completo. Filtros avançados podem retornar 501. A semântica e apresentação de dados, mídia interativa, perfil, privacidade, grupos, status, chamadas e eventos precisam ser aferidas com conta WhatsApp de homologação. Nenhum envio real foi feito.
 
 WhatsMeow usa protocolo do WhatsApp Web, não a API oficial Cloud, e pode sofrer alterações do serviço ou restrições de conta. Não publicitar como integração homologada pela Meta.
 
-## Integrações opcionais v0.4.0
+## Integrações opcionais v0.5.0
 
 Nenhum serviço externo é necessário para WhatsMeow: todas as integrações abaixo são opt-in e não adicionam Node, Kafka/NATS, ZooKeeper, Traccar, brokers ou armazenamento ao Compose. O operador mantém tokens/segredos em volume/variáveis protegidas e valida destinatários antes de ativar.
 
@@ -130,3 +130,10 @@ Testes de contrato e integração local com engine falso e inicialização real 
 - `docs/compatibilidade-rest.md`: matriz do contrato congelado.
 - `docs/openapi.json`: subconjunto de referência para a API implementada.
 - `.github/workflows/ci.yml`: testes e publicação GHCR.
+
+## Socket.IO v4 e Meta Business (opcionais)
+
+- `WEBSOCKET_ENABLED=true` ativa Engine.IO v4 / Socket.IO: polling e upgrade WebSocket; chave local no auth/header/query, namespaces e rooms por instância, origens explícitas (`WEBSOCKET_ALLOWED_ORIGINS`). `WEBSOCKET_GLOBAL_EVENTS` é opt-in. Não fornece mídia VoIP.
+- `META_BUSINESS_ENABLED=true` ativa integração WhatsApp Business oficial. Parametrize versão Graph vigente no `WA_BUSINESS_VERSION` e bindings `META_INSTANCES_JSON` por nome, com `phoneNumberId`, `businessId`, `accessToken`, `catalogId` opcional. Ou forneça ID do telefone, WABA, token Graph separado e catalogId no POST de criação autenticado admin. Credencial Graph fica cifrada e não é devolvida. Webhook oficial /webhook/meta verifica token GET e HMAC-SHA256 com `META_WEBHOOK_APP_SECRET`, separado de `WA_BUSINESS_TOKEN_WEBHOOK`.
+- Canal oficial: mensagens texto/localização/reação/mídia e templates; CRUD de templates oficiais, catálogo e coleções próprios via Graph, não catálogo de terceiros. Permissões, conta Meta, versão válida e cobrança externas são responsabilidade do operador. Não se disponibiliza voz, grupos, perfil ou status nesse canal.
+- `META_COMPAT_ENABLED=true` ativa facade **parcial** independente em /compat/meta/{instanceName} (GET/PUT), /graph/{version}/{phoneNumberId}/messages (POST). Bearer é o token local específico da instância. Texto, localização, reação e mídia via link; webhook Graph-shaped de mensagens inbound texto diretas. Ainda não há upload por ID, templates/interactive via facade, status, transcrição, metadados de mídia, recibos e envelope de mídia integral. Não é substituto completo da Graph API.

@@ -73,3 +73,49 @@ Pinned editions; complete upstream license/notice copies in licenses/.
 - github.com/aws/aws-sdk-go-v2/service/sts v1.33.15: LICENSE
 - github.com/aws/smithy-go v1.22.2: NOTICE, LICENSE
 - github.com/rabbitmq/amqp091-go v1.10.0: LICENSE
+
+| github.com/andybalholm/brotli | v1.2.0 | licenses/github.com__andybalholm__brotli/LICENSE |
+| github.com/aws/aws-sdk-go-v2 | v1.36.3 | licenses/github.com__aws__aws-sdk-go-v2/LICENSE.txt, licenses/github.com__aws__aws-sdk-go-v2/NOTICE.txt |
+| github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream | v1.6.10 | licenses/github.com__aws__aws-sdk-go-v2__aws__protocol__eventstream/LICENSE.txt |
+| github.com/aws/aws-sdk-go-v2/credentials | v1.17.60 | licenses/github.com__aws__aws-sdk-go-v2__credentials/LICENSE.txt |
+| github.com/aws/aws-sdk-go-v2/feature/ec2/imds | v1.16.29 | See upstream pinned module repository |
+| github.com/aws/aws-sdk-go-v2/internal/configsources | v1.3.34 | licenses/github.com__aws__aws-sdk-go-v2__internal__configsources/LICENSE.txt |
+| github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 | v2.6.34 | licenses/github.com__aws__aws-sdk-go-v2__internal__endpoints__v2/LICENSE.txt |
+| github.com/aws/aws-sdk-go-v2/internal/v4a | v1.3.34 | licenses/github.com__aws__aws-sdk-go-v2__internal__v4a/LICENSE.txt |
+| github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding | v1.12.3 | licenses/github.com__aws__aws-sdk-go-v2__service__internal__accept-encoding/LICENSE.txt |
+| github.com/aws/aws-sdk-go-v2/service/internal/checksum | v1.6.2 | licenses/github.com__aws__aws-sdk-go-v2__service__internal__checksum/LICENSE.txt |
+| github.com/aws/aws-sdk-go-v2/service/internal/presigned-url | v1.12.15 | licenses/github.com__aws__aws-sdk-go-v2__service__internal__presigned-url/LICENSE.txt |
+| github.com/aws/aws-sdk-go-v2/service/internal/s3shared | v1.18.15 | licenses/github.com__aws__aws-sdk-go-v2__service__internal__s3shared/LICENSE.txt |
+| github.com/aws/aws-sdk-go-v2/service/s3 | v1.78.0 | licenses/github.com__aws__aws-sdk-go-v2__service__s3/LICENSE.txt |
+| github.com/aws/aws-sdk-go-v2/service/sqs | v1.38.0 | licenses/github.com__aws__aws-sdk-go-v2__service__sqs/LICENSE.txt |
+| github.com/aws/aws-sdk-go-v2/service/sso | v1.24.16 | See upstream pinned module repository |
+| github.com/aws/aws-sdk-go-v2/service/ssooidc | v1.28.15 | See upstream pinned module repository |
+| github.com/aws/aws-sdk-go-v2/service/sts | v1.33.15 | See upstream pinned module repository |
+| github.com/aws/smithy-go | v1.22.2 | licenses/github.com__aws__smithy-go/NOTICE, licenses/github.com__aws__smithy-go/LICENSE |
+| github.com/beorn7/perks | v1.0.1 | See upstream pinned module repository |
+| github.com/cespare/xxhash/v2 | v2.2.0 | See upstream pinned module repository |
+| github.com/francoispqt/gojay | v1.2.13 | licenses/github.com__francoispqt__gojay/LICENSE |
+| github.com/gookit/color | v1.5.4 | licenses/github.com__gookit__color/LICENSE |
+| github.com/gorilla/websocket | v1.5.3 | licenses/github.com__gorilla__websocket/LICENSE |
+| github.com/klauspost/compress | v1.18.0 | licenses/github.com__klauspost__compress/LICENSE |
+| github.com/prometheus/client_golang | v1.19.1 | See upstream pinned module repository |
+| github.com/prometheus/client_model | v0.5.0 | See upstream pinned module repository |
+| github.com/prometheus/common | v0.48.0 | See upstream pinned module repository |
+| github.com/prometheus/procfs | v0.12.0 | See upstream pinned module repository |
+| github.com/quic-go/qpack | v0.5.1 | licenses/github.com__quic-go__qpack/LICENSE.md |
+| github.com/quic-go/quic-go | v0.53.0 | licenses/github.com__quic-go__quic-go/LICENSE |
+| github.com/rabbitmq/amqp091-go | v1.10.0 | licenses/github.com__rabbitmq__amqp091-go/LICENSE |
+| github.com/vmihailenco/msgpack/v5 | v5.4.1 | licenses/github.com__vmihailenco__msgpack__v5/LICENSE |
+| github.com/vmihailenco/tagparser/v2 | v2.0.0 | licenses/github.com__vmihailenco__tagparser__v2/LICENSE |
+| github.com/xo/terminfo | v0.0.0-20210125001918-ca9a967f8778 | licenses/github.com__xo__terminfo/LICENSE |
+| github.com/xyproto/randomstring | v1.0.5 | licenses/github.com__xyproto__randomstring/LICENSE |
+| github.com/yuin/goldmark | v1.4.13 | See upstream pinned module repository |
+| github.com/zishang520/engine.io-go-parser | v1.3.2 | licenses/github.com__zishang520__engine.io-go-parser/LICENSE |
+| github.com/zishang520/engine.io/v2 | v2.5.0 | licenses/github.com__zishang520__engine.io__v2/LICENSE |
+| github.com/zishang520/socket.io-go-parser/v2 | v2.5.0 | licenses/github.com__zishang520__socket.io-go-parser__v2/LICENSE |
+| github.com/zishang520/socket.io/v2 | v2.5.0 | licenses/github.com__zishang520__socket.io__v2/LICENSE |
+| github.com/zishang520/webtransport-go | v0.9.1 | licenses/github.com__zishang520__webtransport-go/LICENSE |
+| go.uber.org/goleak | v1.3.0 | licenses/go.uber.org__goleak/LICENSE |
+| go.uber.org/mock | v0.5.0 | licenses/go.uber.org__mock/LICENSE |
+| golang.org/x/telemetry | v0.0.0-20261209163622-71384a4e5764 | See upstream pinned module repository |
+| gopkg.in/check.v1 | v1.0.0-20201130134442-10cb98267c6c | See upstream pinned module repository |

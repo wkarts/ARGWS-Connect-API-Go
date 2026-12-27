@@ -24,12 +24,14 @@ import (
 	"time"
 )
 
-const Version = "0.4.0"
+const Version = "0.5.0"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type Server struct {
+	metaRequest    metaRequester
+	sockets        *SocketRuntime
 	externalEvents *EventRuntime
 	bots           *BotRuntime
 	proxyMu        sync.Mutex
@@ -66,6 +68,7 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{store: store, factory: factory, network: network, tokenHash: digest(key), dataDir: dir, serverURL: serverURL, mux: http.NewServeMux(), engines: map[string]Engine{}, ctx: ctx, cancel: cancel}
+	s.metaRequest = s.metaHTTPRequest
 	s.bots = newBots(s)
 	s.externalEvents = newEvents(s)
 	s.wg.Add(1)
@@ -81,6 +84,7 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	s.storage = newManagerStorage(s)
 	s.wg.Add(1)
 	go s.storage.worker()
+	s.sockets = newSocketRuntime(s)
 	s.routes()
 	s.wg.Add(1)
 	go s.speech.worker()
@@ -95,6 +99,9 @@ func (s *Server) admin(r *http.Request) bool {
 }
 func (s *Server) Close() error {
 	s.cancel()
+	if s.sockets != nil {
+		s.sockets.close()
+	}
 	s.wg.Wait()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -115,6 +122,16 @@ func (s *Server) Restore(ctx context.Context) error {
 		engine, e := s.engine(i)
 		if e != nil {
 			return e
+		}
+		if m, ok := engine.(*MetaEngine); ok && m.b.Active {
+			s.wg.Add(1)
+			go func() {
+				defer s.wg.Done()
+				ctx, cancel := context.WithTimeout(s.ctx, 60*time.Second)
+				defer cancel()
+				_, _ = m.Connect(ctx, "")
+			}()
+			continue
 		}
 		if k, ok := engine.(*WA); ok && k.registered() {
 			s.wg.Add(1)
@@ -138,6 +155,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, &ResponseError{500, "Internal server error"})
 		}
 	}()
+	if strings.HasPrefix(r.URL.Path, "/socket.io/") {
+		s.mux.ServeHTTP(w, r)
+		return
+	}
 	rec := &statusWriter{ResponseWriter: w, status: 200}
 	s.mux.ServeHTTP(rec, r)
 	if rec.status >= 500 && !strings.HasPrefix(r.URL.Path, "/diagnostics/") && r.Pattern != "" {
@@ -208,7 +229,7 @@ func (s *Server) authorized(r *http.Request) (Instance, error) {
 	return i, nil
 }
 func (s *Server) engine(i Instance) (Engine, error) {
-	if i.Integration != "WHATSAPP-WHATSMEOW" {
+	if i.Integration != "WHATSAPP-WHATSMEOW" && i.Integration != metaProvider {
 		return nil, ErrUnsupported
 	}
 	s.mu.Lock()
@@ -219,6 +240,15 @@ func (s *Server) engine(i Instance) (Engine, error) {
 	current, err := s.store.Get(i.Name)
 	if err != nil || current.ID != i.ID {
 		return nil, sql.ErrNoRows
+	}
+	if i.Integration == metaProvider {
+		b, e := s.store.metaGet(i.ID)
+		if e != nil {
+			return nil, e
+		}
+		m := &MetaEngine{s: s, i: i, b: b, open: false}
+		s.engines[i.ID] = m
+		return m, nil
 	}
 	e, x := s.factory(i, func(v Event) { s.event(i, v) })
 	if x != nil {
@@ -319,7 +349,11 @@ func (s *Server) event(i Instance, e Event) {
 	s.enqueue(i, e)
 }
 func (s *Server) enqueue(i Instance, e Event) {
+	s.graphEvent(i, e)
 	s.externalEvents.enqueue(i, e)
+	if s.sockets != nil {
+		s.sockets.emit(i, e)
+	}
 	cfg, err := s.store.Webhook(i.ID)
 	if err != nil {
 		return
@@ -508,6 +542,22 @@ func (s *Server) routes() {
 	}
 	s.mux.HandleFunc("POST /s3/getMedia/{instanceName}", s.mediaAction)
 	s.mux.HandleFunc("POST /s3/getMediaUrl/{instanceName}", s.mediaAction)
+	s.mux.Handle("/socket.io/", http.HandlerFunc(s.sockets.serve))
+	s.mux.HandleFunc("GET /websocket/find/{instanceName}", s.externalEventAction)
+	s.mux.HandleFunc("POST /websocket/set/{instanceName}", s.externalEventAction)
+	for _, route := range upstreamRoutes() {
+		path := strings.SplitN(route, " ", 2)[1]
+		if strings.HasPrefix(path, "/template/") {
+			s.mux.HandleFunc(route, s.metaTemplateAction)
+		} else if strings.HasPrefix(path, "/business/") {
+			s.mux.HandleFunc(route, s.metaCatalogAction)
+		}
+	}
+	s.mux.HandleFunc("GET /webhook/meta", s.metaWebhook)
+	s.mux.HandleFunc("POST /webhook/meta", s.metaWebhook)
+	s.mux.HandleFunc("GET /compat/meta/{instanceName}", s.graphConfig)
+	s.mux.HandleFunc("PUT /compat/meta/{instanceName}", s.graphConfig)
+	s.mux.HandleFunc("POST /graph/{version}/{phoneNumberId}/messages", s.graphSend)
 	// All known upstream paths not implemented here return explicit 501, never fake success.
 	for _, route := range upstreamRoutes() {
 		if supportedRoutes[route] {
@@ -562,6 +612,10 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	// WHATSAPP-BAILEYS and WHATSAPP-ZAPO do not represent equivalent session formats.
 	if b.Integration == "WHATSAPP-BAILEYS" && os.Getenv("ALLOW_LEGACY_BAILEYS_ALIAS") == "true" {
 		b.Integration = "WHATSAPP-WHATSMEOW"
+	}
+	if b.Integration == metaProvider {
+		s.metaBind(w, r, raw)
+		return
 	}
 	if b.Integration == findHubProvider {
 		s.findHubBind(w, r, raw)

@@ -86,6 +86,9 @@ CREATE TABLE IF NOT EXISTS media_jobs(id TEXT PRIMARY KEY,instance_id TEXT NOT N
 CREATE INDEX IF NOT EXISTS media_job_pending ON media_jobs(status,next_at);
 CREATE TABLE IF NOT EXISTS media_objects(id TEXT PRIMARY KEY,instance_id TEXT NOT NULL,message_id TEXT NOT NULL,jid TEXT NOT NULL,object_key TEXT NOT NULL,kind TEXT NOT NULL,mimetype TEXT NOT NULL,created INTEGER NOT NULL,size INTEGER NOT NULL,FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS media_object_instance ON media_objects(instance_id,created);
+CREATE TABLE IF NOT EXISTS meta_bindings(instance_id TEXT PRIMARY KEY,phone_id TEXT UNIQUE NOT NULL,business_id TEXT NOT NULL,cipher TEXT NOT NULL,active INTEGER NOT NULL,FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS meta_events(instance_id TEXT NOT NULL,event_id TEXT NOT NULL,PRIMARY KEY(instance_id,event_id),FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS meta_compat(instance_id TEXT PRIMARY KEY,url TEXT NOT NULL,FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS messages(instance_id TEXT NOT NULL,id TEXT NOT NULL,remote_jid TEXT NOT NULL,ts INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(instance_id,id,remote_jid),FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS message_instance_ts ON messages(instance_id,ts DESC);
 CREATE TABLE IF NOT EXISTS message_updates(seq INTEGER PRIMARY KEY AUTOINCREMENT,instance_id TEXT NOT NULL,key_id TEXT NOT NULL,remote_jid TEXT NOT NULL,status TEXT NOT NULL,ts INTEGER NOT NULL,FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE,UNIQUE(instance_id,key_id,remote_jid,status));
