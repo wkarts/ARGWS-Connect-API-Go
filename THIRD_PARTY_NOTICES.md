@@ -1,0 +1,54 @@
+# Third-party notices
+
+Dependencies are pinned in go.mod/go.sum. Source code for all modules remains available from the module paths and exact versions below. WhatsMeow is MPL-2.0 and is used unmodified. The original Connect API route inventory is an interface-reference adaptation from the authorized project, not a copy of its implementation.
+
+| Module | Version | License notices copied |
+|---|---|---|
+| filippo.io/edwards25519 | v1.2.0 | licenses/filippo.io__edwards25519/LICENSE |
+| github.com/DATA-DOG/go-sqlmock | v1.5.2 | licenses/github.com__DATA-DOG__go-sqlmock/LICENSE |
+| github.com/agnivade/levenshtein | v1.2.1 | licenses/github.com__agnivade__levenshtein/License.txt |
+| github.com/andreyvit/diff | v0.0.0-20170406064948-c7f18ee00883 | licenses/github.com__andreyvit__diff/LICENSE |
+| github.com/beeper/argo-go | v1.1.2 | licenses/github.com__beeper__argo-go/LICENSE |
+| github.com/coder/websocket | v1.8.16 | licenses/github.com__coder__websocket/LICENSE.txt |
+| github.com/coreos/go-systemd/v22 | v22.7.0 | See upstream pinned module repository |
+| github.com/davecgh/go-spew | v1.1.1 | See upstream pinned module repository |
+| github.com/elliotchance/orderedmap/v3 | v3.1.0 | licenses/github.com__elliotchance__orderedmap__v3/LICENSE |
+| github.com/golang/protobuf | v1.5.0 | See upstream pinned module repository |
+| github.com/google/go-cmp | v0.7.0 | licenses/github.com__google__go-cmp/LICENSE |
+| github.com/google/uuid | v1.6.0 | licenses/github.com__google__uuid/LICENSE |
+| github.com/mattn/go-colorable | v0.1.14 | licenses/github.com__mattn__go-colorable/LICENSE |
+| github.com/mattn/go-isatty | v0.0.20 | licenses/github.com__mattn__go-isatty/LICENSE |
+| github.com/mattn/go-sqlite3 | v1.14.55 | licenses/github.com__mattn__go-sqlite3/LICENSE |
+| github.com/petermattis/goid | v0.0.0-20261216001037-62aa10022a66 | licenses/github.com__petermattis__goid/LICENSE |
+| github.com/pkg/errors | v0.9.1 | See upstream pinned module repository |
+| github.com/pmezard/go-difflib | v1.0.0 | See upstream pinned module repository |
+| github.com/rs/xid | v1.6.0 | See upstream pinned module repository |
+| github.com/rs/zerolog | v1.35.1 | licenses/github.com__rs__zerolog/LICENSE |
+| github.com/sergi/go-diff | v1.3.1 | licenses/github.com__sergi__go-diff/LICENSE |
+| github.com/skip2/go-qrcode | v0.0.0-20200617195104-da1b6568686e | licenses/github.com__skip2__go-qrcode/LICENSE |
+| github.com/stretchr/testify | v1.12.0 | licenses/github.com__stretchr__testify/LICENSE |
+| github.com/vektah/gqlparser/v2 | v2.5.27 | licenses/github.com__vektah__gqlparser__v2/LICENSE |
+| go.mau.fi/libsignal | v0.2.3 | licenses/go.mau.fi__libsignal/LICENSE |
+| go.mau.fi/util | v0.12.0 | licenses/go.mau.fi__util/LICENSE |
+| go.mau.fi/whatsmeow | v0.0.0-20261222190848-64f7de68a738 | licenses/go.mau.fi__whatsmeow/LICENSE |
+| golang.org/x/crypto | v0.62.0 | licenses/golang.org__x__crypto/LICENSE |
+| golang.org/x/exp | v0.0.0-20261214193729-c46b427933ef | licenses/golang.org__x__exp/LICENSE |
+| golang.org/x/mod | v0.44.0 | See upstream pinned module repository |
+| golang.org/x/net | v0.65.0 | licenses/golang.org__x__net/LICENSE |
+| golang.org/x/sync | v0.25.0 | licenses/golang.org__x__sync/LICENSE |
+| golang.org/x/sys | v0.51.0 | licenses/golang.org__x__sys/LICENSE |
+| golang.org/x/term | v0.49.0 | See upstream pinned module repository |
+| golang.org/x/text | v0.45.0 | licenses/golang.org__x__text/LICENSE |
+| golang.org/x/tools | v0.54.0 | See upstream pinned module repository |
+| golang.org/x/tools/go/expect | v0.1.1-deprecated | See upstream pinned module repository |
+| golang.org/x/tools/go/packages/packagestest | v0.1.1-deprecated | See upstream pinned module repository |
+| google.golang.org/protobuf | v1.36.12 | licenses/google.golang.org__protobuf/LICENSE |
+| gopkg.in/yaml.v3 | v3.0.1 | licenses/gopkg.in__yaml.v3/NOTICE, licenses/gopkg.in__yaml.v3/LICENSE |
+
+## Existing Manager frontend
+The Manager source and assets originate from ARGWS Connect API, public source repository
+https://github.com/wkarts/ARGWS-Connect-API at 4610f24de9156cb551bff8f6fd6ec6c92ce47df4 (PR #249).
+Its complete license (Apache 2.0 plus the original additional frontend and usage-notification conditions)
+is preserved in LICENSE; original brand marks, notices and copyright retained. Adaptations enable the
+WhatsMeow provider and hide unsupported services. Node dependencies are build-time only;
+their upstream licenses are preserved by their package metadata and notices in generated assets.

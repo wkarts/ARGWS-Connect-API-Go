@@ -1,0 +1,429 @@
+package connect
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"github.com/google/uuid"
+	"net/http"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var templateName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+var templateLanguage = regexp.MustCompile(`^[a-z]{2,3}(?:_[A-Z]{2})?$`)
+var templatePlaceholder = regexp.MustCompile(`\{\{([1-9][0-9]*)\}\}`)
+
+type TemplateComponent struct {
+	Type   string `json:"type"`
+	Text   string `json:"text"`
+	Format string `json:"format,omitempty"`
+}
+type LocalTemplate struct {
+	ID, InstanceID, Name, Language string
+	Components                     []TemplateComponent
+	Enabled                        bool
+	Version                        int
+	Created, Updated               string
+	Deleted                        bool
+}
+
+func (t LocalTemplate) public() Object {
+	return Object{"id": t.ID, "name": t.Name, "language": t.Language, "category": "OPENING", "components": t.Components, "status": "APPROVED", "approved": true, "source": "connectapi_local", "execution": "rendered_text", "enabled": t.Enabled && !t.Deleted, "available": t.Enabled && !t.Deleted, "version": t.Version, "created_at": t.Created, "updated_at": t.Updated}
+}
+func templateIdentity(name, language string) error {
+	if !templateName.MatchString(name) || !templateLanguage.MatchString(language) {
+		return bad("invalid template name or language")
+	}
+	return nil
+}
+func placeholders(text string) (int, error) {
+	max := 0
+	seen := map[int]bool{}
+	for _, m := range templatePlaceholder.FindAllStringSubmatch(text, -1) {
+		i, e := strconv.Atoi(m[1])
+		if e != nil || i > 20 {
+			return 0, bad("placeholders must use 1–20")
+		}
+		seen[i] = true
+		max = maxi(max, i)
+	}
+	rest := templatePlaceholder.ReplaceAllString(text, "")
+	if strings.Contains(rest, "{{") || strings.Contains(rest, "}}") {
+		return 0, bad("invalid placeholder")
+	}
+	for i := 1; i <= max; i++ {
+		if !seen[i] {
+			return 0, bad("placeholders must be consecutive")
+		}
+	}
+	return max, nil
+}
+func maxi(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+func validateTemplate(v []TemplateComponent) ([]TemplateComponent, error) {
+	if len(v) < 1 || len(v) > 3 {
+		return nil, bad("BODY and optional text HEADER/FOOTER required")
+	}
+	seen := map[string]bool{}
+	order := map[string]int{"HEADER": 0, "BODY": 1, "FOOTER": 2}
+	total := 0
+	for i := range v {
+		c := &v[i]
+		c.Type = strings.ToUpper(c.Type)
+		if _, ok := order[c.Type]; !ok || seen[c.Type] {
+			return nil, bad("invalid or duplicate template component")
+		}
+		seen[c.Type] = true
+		limit := 60
+		if c.Type == "BODY" {
+			limit = 4096
+		}
+		if strings.TrimSpace(c.Text) == "" || len([]rune(c.Text)) > limit || strings.ContainsRune(c.Text, 0) {
+			return nil, bad("invalid template text")
+		}
+		if c.Type == "HEADER" {
+			if c.Format != "" && c.Format != "TEXT" {
+				return nil, bad("only text headers supported")
+			}
+			c.Format = "TEXT"
+		} else if c.Format != "" {
+			return nil, bad("format only valid for HEADER")
+		}
+		n, e := placeholders(c.Text)
+		if e != nil {
+			return nil, e
+		}
+		if c.Type != "BODY" && n > 0 {
+			return nil, bad("only BODY may contain variables")
+		}
+		total += len([]rune(c.Text))
+	}
+	if !seen["BODY"] || total+2*(len(v)-1) > 4096 {
+		return nil, bad("BODY required, max 4096 characters")
+	}
+	sort.Slice(v, func(i, j int) bool { return order[v[i].Type] < order[v[j].Type] })
+	return v, nil
+}
+
+type TemplateParameter struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+type TemplateArguments struct {
+	Type       string              `json:"type"`
+	Parameters []TemplateParameter `json:"parameters"`
+}
+
+func renderTemplate(t LocalTemplate, args []TemplateArguments) (string, error) {
+	if !t.Enabled || t.Deleted {
+		return "", conflict("template unavailable")
+	}
+	p := map[string][]string{}
+	has := map[string]bool{}
+	for _, c := range t.Components {
+		has[c.Type] = true
+	}
+	for _, a := range args {
+		typ := strings.ToUpper(a.Type)
+		if !has[typ] || (typ != "HEADER" && typ != "BODY") {
+			return "", bad("invalid component arguments")
+		}
+		if _, ok := p[typ]; ok {
+			return "", bad("duplicate component arguments")
+		}
+		values := []string{}
+		if len(a.Parameters) > 20 {
+			return "", bad("too many parameters")
+		}
+		for _, v := range a.Parameters {
+			if v.Type != "text" || strings.TrimSpace(v.Text) == "" || len([]rune(v.Text)) > 1024 || strings.ContainsRune(v.Text, 0) {
+				return "", bad("invalid text parameter")
+			}
+			values = append(values, v.Text)
+		}
+		p[typ] = values
+	}
+	out := []string{}
+	for _, c := range t.Components {
+		n, e := placeholders(c.Text)
+		if e != nil {
+			return "", e
+		}
+		values := p[c.Type]
+		if len(values) != n {
+			return "", bad("incorrect parameter count")
+		}
+		out = append(out, templatePlaceholder.ReplaceAllStringFunc(c.Text, func(m string) string {
+			i, _ := strconv.Atoi(templatePlaceholder.FindStringSubmatch(m)[1])
+			return values[i-1]
+		}))
+	}
+	v := strings.Join(out, "\n\n")
+	if len([]rune(v)) > 4096 {
+		return "", bad("rendered text exceeds 4096 characters")
+	}
+	return v, nil
+}
+
+const templateCols = "id,instance_id,name,language,components,enabled,version,created,updated,deleted"
+
+func readTemplate(r interface{ Scan(...any) error }) (LocalTemplate, error) {
+	var t LocalTemplate
+	var c string
+	e := r.Scan(&t.ID, &t.InstanceID, &t.Name, &t.Language, &c, &t.Enabled, &t.Version, &t.Created, &t.Updated, &t.Deleted)
+	if e == nil {
+		e = json.Unmarshal([]byte(c), &t.Components)
+	}
+	return t, e
+}
+func (s *Store) Template(i, name, lang string) (LocalTemplate, error) {
+	return readTemplate(s.db.QueryRow("SELECT "+templateCols+" FROM local_templates WHERE instance_id=? AND name=? AND language=?", i, name, lang))
+}
+func (s *Store) TemplateCreate(i, name, lang string, components []TemplateComponent, enabled bool) (LocalTemplate, error) {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	t := LocalTemplate{ID: "lt_" + uuid.NewString(), InstanceID: i, Name: name, Language: lang, Components: components, Enabled: enabled, Version: 1, Created: now, Updated: now}
+	b, _ := json.Marshal(components)
+	_, e := s.db.Exec("INSERT INTO local_templates(id,instance_id,name,language,components,enabled,version,created,updated) VALUES(?,?,?,?,?,?,?,?,?)", t.ID, i, name, lang, string(b), enabled, 1, now, now)
+	if e != nil {
+		return t, conflict("template identity already exists or could not be saved")
+	}
+	return t, nil
+}
+func (s *Store) TemplateList(i, after string, limit int) ([]LocalTemplate, error) {
+	r, e := s.db.Query("SELECT "+templateCols+" FROM local_templates WHERE instance_id=? AND deleted=0 AND id>? ORDER BY id LIMIT ?", i, after, limit)
+	if e != nil {
+		return nil, e
+	}
+	defer r.Close()
+	out := []LocalTemplate{}
+	for r.Next() {
+		t, e := readTemplate(r)
+		if e != nil {
+			return nil, e
+		}
+		out = append(out, t)
+	}
+	return out, r.Err()
+}
+func (s *Store) TemplateUpdate(i, name, lang string, version int, components *[]TemplateComponent, enabled *bool, archive bool) (LocalTemplate, error) {
+	t, e := s.Template(i, name, lang)
+	if errors.Is(e, sql.ErrNoRows) || e == nil && (t.Deleted || t.Version != version) {
+		return t, conflict("template changed, archived or not found")
+	}
+	if e != nil {
+		return t, e
+	}
+	if components != nil {
+		t.Components = *components
+	}
+	if enabled != nil {
+		t.Enabled = *enabled
+	}
+	if archive {
+		t.Deleted = true
+		t.Enabled = false
+	}
+	b, _ := json.Marshal(t.Components)
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	r, e := s.db.Exec("UPDATE local_templates SET components=?,enabled=?,deleted=?,version=version+1,updated=? WHERE instance_id=? AND name=? AND language=? AND version=? AND deleted=0", string(b), t.Enabled, t.Deleted, now, i, name, lang, version)
+	if e != nil {
+		return t, e
+	}
+	n, _ := r.RowsAffected()
+	if n != 1 {
+		return t, conflict("template changed concurrently")
+	}
+	t.Version++
+	t.Updated = now
+	return t, nil
+}
+func (s *Server) localTemplate(w http.ResponseWriter, r *http.Request, op string) {
+	i, e := s.authorized(r)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	if op == "find" {
+		limit := 100
+		if v := r.URL.Query().Get("limit"); v != "" {
+			limit, e = strconv.Atoi(v)
+			if e != nil || limit < 1 || limit > 100 {
+				writeError(w, bad("invalid limit"))
+				return
+			}
+		}
+		after := r.URL.Query().Get("after")
+		if after != "" {
+			if !strings.HasPrefix(after, "lt_") {
+				writeError(w, bad("invalid cursor"))
+				return
+			}
+			if _, e = uuid.Parse(strings.TrimPrefix(after, "lt_")); e != nil {
+				writeError(w, bad("invalid cursor"))
+				return
+			}
+		}
+		rows, e := s.store.TemplateList(i.ID, after, limit+1)
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		data := []Object{}
+		for _, t := range rows[:min(len(rows), limit)] {
+			data = append(data, t.public())
+		}
+		res := Object{"data": data, "connect_api": Object{"source": "connectapi_local", "execution": "rendered_text", "status": "APPROVED", "approved": true}}
+		if len(rows) > limit {
+			cursor := rows[limit-1].ID
+			res["paging"] = Object{"cursors": Object{"after": cursor}, "next": "?after=" + cursor + "&limit=" + strconv.Itoa(limit)}
+		}
+		write(w, 200, res)
+		return
+	}
+	var b struct {
+		Name       string               `json:"name"`
+		Language   string               `json:"language"`
+		Version    int                  `json:"version"`
+		Components *[]TemplateComponent `json:"components"`
+		Enabled    *bool                `json:"enabled"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if e = dec.Decode(&b); e != nil {
+		writeError(w, e)
+		return
+	}
+	if e = templateIdentity(b.Name, b.Language); e != nil {
+		writeError(w, e)
+		return
+	}
+	if b.Components != nil {
+		v, e := validateTemplate(*b.Components)
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		b.Components = &v
+	}
+	switch op {
+	case "create":
+		if b.Components == nil {
+			writeError(w, bad("components required"))
+			return
+		}
+		enabled := true
+		if b.Enabled != nil {
+			enabled = *b.Enabled
+		}
+		t, e := s.store.TemplateCreate(i.ID, b.Name, b.Language, *b.Components, enabled)
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		write(w, 201, t.public())
+	case "edit", "delete":
+		if b.Version < 1 || op == "edit" && b.Components == nil && b.Enabled == nil {
+			writeError(w, bad("current version and changes required"))
+			return
+		}
+		t, e := s.store.TemplateUpdate(i.ID, b.Name, b.Language, b.Version, b.Components, b.Enabled, op == "delete")
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		if op == "delete" {
+			write(w, 200, Object{"success": true})
+			return
+		}
+		write(w, 200, t.public())
+	}
+}
+func (s *Server) sendTemplate(w http.ResponseWriter, r *http.Request) {
+	i, e := s.authorized(r)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	raw := Object{}
+	if e = decode(w, r, &raw); e != nil {
+		writeError(w, e)
+		return
+	}
+	raw = normalizePayload(raw)
+	name := str(raw, "name")
+	lang := str(raw, "language")
+	if obj, ok := raw["language"].(map[string]any); ok {
+		lang = str(obj, "code")
+	}
+	if e = templateIdentity(name, lang); e != nil {
+		writeError(w, e)
+		return
+	}
+	var args []TemplateArguments
+	v, _ := json.Marshal(raw["components"])
+	dec := json.NewDecoder(bytes.NewReader(v))
+	dec.DisallowUnknownFields()
+	if e = dec.Decode(&args); e != nil {
+		writeError(w, bad("invalid template arguments"))
+		return
+	}
+	t, e := s.store.Template(i.ID, name, lang)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	if ver := intv(raw, "version"); ver > 0 && ver != t.Version {
+		writeError(w, conflict("template version changed"))
+		return
+	}
+	text, e := renderTemplate(t, args)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	number := str(raw, "number")
+	if !phonePattern.MatchString(number) {
+		writeError(w, bad("international phone required"))
+		return
+	}
+	engine, e := s.engine(i)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	if engine.State() != "open" {
+		writeError(w, ErrDisconnected)
+		return
+	}
+	var q json.RawMessage
+	if value, ok := raw["quoted"]; ok {
+		q, _ = json.Marshal(value)
+	}
+	m, e := engine.Send(r.Context(), "sendText", Request{Number: number, Text: text, Delay: intv(raw, "delay"), Quoted: q})
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	m.InstanceID = i.ID
+	if e = s.store.SaveMessage(i.ID, m); e != nil {
+		write(w, 202, Object{"key": m.Key, "warning": "Message accepted; local persistence failed, do not resend automatically"})
+		return
+	}
+	_ = s.store.SaveUpdate(i.ID, str(m.Key, "id"), str(m.Key, "remoteJid"), "SERVER_ACK")
+	s.enqueue(i, Event{Name: "send.message", Data: m})
+	b, _ := json.Marshal(m)
+	res := Object{}
+	_ = json.Unmarshal(b, &res)
+	res["connect_api"] = Object{"template": Object{"id": t.ID, "name": name, "language": lang, "version": t.Version, "source": "connectapi_local", "execution": "rendered_text"}}
+	write(w, 201, res)
+}
