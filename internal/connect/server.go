@@ -24,28 +24,30 @@ import (
 	"time"
 )
 
-const Version = "0.3.0"
+const Version = "0.4.0"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type Server struct {
-	proxyMu     sync.Mutex
-	storage     *ManagerStorage
-	diagnostics *Diagnostics
-	speech      *SpeechService
-	store       *Store
-	factory     Factory
-	network     *Network
-	tokenHash   string
-	dataDir     string
-	serverURL   string
-	mux         *http.ServeMux
-	mu          sync.Mutex
-	engines     map[string]Engine
-	ctx         context.Context
-	cancel      context.CancelFunc
-	wg          sync.WaitGroup
+	externalEvents *EventRuntime
+	bots           *BotRuntime
+	proxyMu        sync.Mutex
+	storage        *ManagerStorage
+	diagnostics    *Diagnostics
+	speech         *SpeechService
+	store          *Store
+	factory        Factory
+	network        *Network
+	tokenHash      string
+	dataDir        string
+	serverURL      string
+	mux            *http.ServeMux
+	mu             sync.Mutex
+	engines        map[string]Engine
+	ctx            context.Context
+	cancel         context.CancelFunc
+	wg             sync.WaitGroup
 }
 
 func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*Server, error) {
@@ -64,6 +66,16 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{store: store, factory: factory, network: network, tokenHash: digest(key), dataDir: dir, serverURL: serverURL, mux: http.NewServeMux(), engines: map[string]Engine{}, ctx: ctx, cancel: cancel}
+	s.bots = newBots(s)
+	s.externalEvents = newEvents(s)
+	s.wg.Add(1)
+	go s.externalEvents.worker()
+	s.wg.Add(1)
+	go s.mediaWorker()
+	s.wg.Add(1)
+	go s.bots.worker()
+	s.wg.Add(1)
+	go s.cwWorker()
 	s.speech = newSpeech(s)
 	s.diagnostics = newDiagnostics(s)
 	s.storage = newManagerStorage(s)
@@ -97,6 +109,9 @@ func (s *Server) Restore(ctx context.Context) error {
 		return e
 	}
 	for _, i := range items {
+		if i.Integration == findHubProvider {
+			continue
+		}
 		engine, e := s.engine(i)
 		if e != nil {
 			return e
@@ -129,6 +144,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.diagnostics.record("error", "http", "http.failure", "API request failed", Object{"details": Object{"operation": r.Pattern, "status": rec.status}})
 	}
 }
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 type statusWriter struct {
 	http.ResponseWriter
@@ -191,6 +208,9 @@ func (s *Server) authorized(r *http.Request) (Instance, error) {
 	return i, nil
 }
 func (s *Server) engine(i Instance) (Engine, error) {
+	if i.Integration != "WHATSAPP-WHATSMEOW" {
+		return nil, ErrUnsupported
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if e := s.engines[i.ID]; e != nil {
@@ -287,9 +307,19 @@ func (s *Server) event(i Instance, e Event) {
 			}
 		}
 	}
+	if e.Name == "messages.upsert" && e.Message != nil {
+		s.bots.enqueue(i, *e.Message)
+	}
+	if e.Message != nil && (e.Name == "messages.upsert" && !boolv(e.Message.Key, "fromMe") || e.Name == "send.message") {
+		s.cwQueue(i, *e.Message)
+	}
+	if e.Message != nil && (e.Name == "messages.upsert" || e.Name == "send.message") {
+		s.mediaQueue(i, *e.Message)
+	}
 	s.enqueue(i, e)
 }
 func (s *Server) enqueue(i Instance, e Event) {
+	s.externalEvents.enqueue(i, e)
 	cfg, err := s.store.Webhook(i.ID)
 	if err != nil {
 		return
@@ -457,6 +487,27 @@ func (s *Server) routes() {
 			s.mux.HandleFunc(route, s.speech.action)
 		}
 	}
+	for _, route := range upstreamRoutes() {
+		if strings.HasPrefix(strings.SplitN(route, " ", 2)[1], "/findhub/") {
+			s.mux.HandleFunc(route, s.findHubRoute)
+		}
+	}
+	for _, route := range upstreamRoutes() {
+		if isBotProvider(strings.Split(strings.SplitN(route, " ", 2)[1], "/")[1]) {
+			s.mux.HandleFunc(route, s.bots.action)
+		}
+	}
+	for _, route := range upstreamRoutes() {
+		if strings.HasPrefix(strings.SplitN(route, " ", 2)[1], "/chatwoot/") {
+			s.mux.HandleFunc(route, s.cwAction)
+		}
+	}
+	for _, p := range []string{"pusher", "rabbitmq", "sqs"} {
+		s.mux.HandleFunc("GET /"+p+"/find/{instanceName}", s.externalEventAction)
+		s.mux.HandleFunc("POST /"+p+"/set/{instanceName}", s.externalEventAction)
+	}
+	s.mux.HandleFunc("POST /s3/getMedia/{instanceName}", s.mediaAction)
+	s.mux.HandleFunc("POST /s3/getMediaUrl/{instanceName}", s.mediaAction)
 	// All known upstream paths not implemented here return explicit 501, never fake success.
 	for _, route := range upstreamRoutes() {
 		if supportedRoutes[route] {
@@ -511,6 +562,10 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	// WHATSAPP-BAILEYS and WHATSAPP-ZAPO do not represent equivalent session formats.
 	if b.Integration == "WHATSAPP-BAILEYS" && os.Getenv("ALLOW_LEGACY_BAILEYS_ALIAS") == "true" {
 		b.Integration = "WHATSAPP-WHATSMEOW"
+	}
+	if b.Integration == findHubProvider {
+		s.findHubBind(w, r, raw)
+		return
 	}
 	if b.Integration != "WHATSAPP-WHATSMEOW" {
 		writeError(w, ErrUnsupported)
@@ -612,7 +667,13 @@ func (s *Server) fetch(w http.ResponseWriter, r *http.Request) {
 		if v := q.Get("number"); v != "" && v != i.Number {
 			continue
 		}
-		i.Status = s.state(i)
+		if i.Integration == findHubProvider {
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			i.Status, _ = s.findHubState(ctx, i)
+			cancel()
+		} else {
+			i.Status = s.state(i)
+		}
 		settings, _ := s.store.Settings(i.ID)
 		token, err := s.store.Token(i.ID)
 		if err != nil {
@@ -635,6 +696,10 @@ func (s *Server) instanceAction(w http.ResponseWriter, r *http.Request, op strin
 	i, e := s.authorized(r)
 	if e != nil {
 		writeError(w, e)
+		return
+	}
+	if i.Integration == findHubProvider {
+		s.findHubLifecycle(w, r, i, op)
 		return
 	}
 	engine, e := s.engine(i)

@@ -134,6 +134,7 @@ onMounted(load)
         <label class="field"><span>Provider</span>
           <select v-model="form.mode" class="select">
             <option value="WHATSAPP-WHATSMEOW">WhatsApp — WhatsMeow</option>
+            <option v-if="featureEnabled('findhub',false)" value="GOOGLE-FIND-HUB">Google Find Hub (serviço externo)</option>
           </select>
           <small>Conexão WhatsApp para mensagens, grupos, perfis e integrações disponíveis.</small>
         </label>

@@ -7,5 +7,5 @@ export function findHubPath(id: string, section = 'conta'): string {
   return `/findhub/${encodeURIComponent(id)}/${section}`
 }
 export function isWhatsAppInstance(value: any): boolean {
-  return ['WHATSAPP-BAILEYS', 'WHATSAPP-ZAPO', 'WHATSAPP-BUSINESS'].includes(String(value?.provider || value?.integration || ''))
+  return ['WHATSAPP-WHATSMEOW', 'WHATSAPP-BAILEYS', 'WHATSAPP-ZAPO', 'WHATSAPP-BUSINESS'].includes(String(value?.provider || value?.integration || ''))
 }

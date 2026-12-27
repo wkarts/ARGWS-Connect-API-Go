@@ -52,3 +52,24 @@ Its complete license (Apache 2.0 plus the original additional frontend and usage
 is preserved in LICENSE; original brand marks, notices and copyright retained. Adaptations enable the
 WhatsMeow provider and hide unsupported services. Node dependencies are build-time only;
 their upstream licenses are preserved by their package metadata and notices in generated assets.
+
+## Optional AWS SDK and AMQP clients
+Pinned editions; complete upstream license/notice copies in licenses/.
+- github.com/aws/aws-sdk-go-v2 v1.36.3: LICENSE.txt, NOTICE.txt
+- github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.6.10: LICENSE.txt
+- github.com/aws/aws-sdk-go-v2/credentials v1.17.60: LICENSE.txt
+- github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.16.29: LICENSE
+- github.com/aws/aws-sdk-go-v2/internal/configsources v1.3.34: LICENSE.txt
+- github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.6.34: LICENSE.txt
+- github.com/aws/aws-sdk-go-v2/internal/v4a v1.3.34: LICENSE.txt
+- github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.12.3: LICENSE.txt
+- github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.6.2: LICENSE.txt
+- github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.12.15: LICENSE.txt
+- github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.18.15: LICENSE.txt
+- github.com/aws/aws-sdk-go-v2/service/s3 v1.78.0: LICENSE.txt
+- github.com/aws/aws-sdk-go-v2/service/sqs v1.38.0: LICENSE.txt
+- github.com/aws/aws-sdk-go-v2/service/sso v1.24.16: LICENSE
+- github.com/aws/aws-sdk-go-v2/service/ssooidc v1.28.15: LICENSE
+- github.com/aws/aws-sdk-go-v2/service/sts v1.33.15: LICENSE
+- github.com/aws/smithy-go v1.22.2: NOTICE, LICENSE
+- github.com/rabbitmq/amqp091-go v1.10.0: LICENSE

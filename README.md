@@ -1,10 +1,10 @@
 # Connect API Go
 
-Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local e armazenamento de sessões fornecido pelo próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
+Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local e armazenamento de sessões fornecido pelo próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
 
-## Escopo desta versão 0.3.0
+## Escopo desta versão 0.4.0
 
-Esta é uma implementação testável de 147 de 302 operações do contrato PR #249, não uma substituição integral já homologada de todos os canais, integrações e serviços do contrato 1.5.1. A [matriz REST](docs/compatibilidade-rest.md) registra todas as operações do contrato original e distingue as implementadas das que ainda retornam HTTP 501. O [OpenAPI do subconjunto](docs/openapi.json) serve como referência de desenvolvimento; GenericResponse da origem não prova equivalência sem homologação.
+Esta é uma implementação testável de 277 de 302 operações do contrato PR #249, não uma substituição integral já homologada de todos os canais, integrações e serviços do contrato 1.5.1. A [matriz REST](docs/compatibilidade-rest.md) registra todas as operações do contrato original e distingue as implementadas das que ainda retornam HTTP 501. O [OpenAPI do subconjunto](docs/openapi.json) serve como referência de desenvolvimento; GenericResponse da origem não prova equivalência sem homologação.
 
 - Instâncias isoladas, criação, listagem, QR PNG e código de pareamento, estado, reconexão de dispositivos registrados, restart, logout, exclusão local.
 - Token global no header `apikey`, tokens por instância e escopo na listagem; token de instância cifrado AES-256-GCM no banco, com hash separado para comparação; chave local 0600. A listagem devolve o token somente ao administrador global ou ao próprio titular, conforme o contrato legado.
@@ -18,11 +18,35 @@ Esta é uma implementação testável de 147 de 302 operações do contrato PR #
 
 ### Limitações explícitas
 
-As 155 operações restantes são explicitamente identificadas por causa na matriz: Meta Graph, Google Find Hub, Baileys interno, STT, chatbots, brokers, gestão externa, Socket.IO, catálogo comercial e motor de mídia VoIP, entre outras. Não inclui Windows CLI, conversão de mídia ou link preview automático.
+As 25 operações restantes são identificadas por causa na matriz: mídia VoIP, internos criptográficos Baileys, migração de sessão, Meta/Business/catálogo/templates e compatibilidade Socket.IO. Implementação não equivale a homologação: 101 operações de core Go, 127 executores Go com serviços opcionais, 49 adapters externos de compatibilidade (44 Find Hub e 5 Operations). Não inclui Windows CLI, conversão geral de mídia WhatsApp ou link preview automático.
 
 Notas de voz exigem OGG/Opus já normalizado, stickers WebP e fotos do perfil/grupo JPEG. Limite de mídia: 20 MiB; enriquecimento base64 opcional de webhook até 10 MiB. Não modifica codec, não efetua pagamentos e não converte listas em catálogo de produtos. Status requer allContacts=true e sem lista de números explícita, respeitando privacidade da conta. Importa apenas histórico efetivamente recebido quando opt-in; consultas usam registros locais, não o histórico remoto completo. Filtros avançados podem retornar 501. A semântica e apresentação de dados, mídia interativa, perfil, privacidade, grupos, status, chamadas e eventos precisam ser aferidas com conta WhatsApp de homologação. Nenhum envio real foi feito.
 
 WhatsMeow usa protocolo do WhatsApp Web, não a API oficial Cloud, e pode sofrer alterações do serviço ou restrições de conta. Não publicitar como integração homologada pela Meta.
+
+## Integrações opcionais v0.4.0
+
+Nenhum serviço externo é necessário para WhatsMeow: todas as integrações abaixo são opt-in e não adicionam Node, Kafka/NATS, ZooKeeper, Traccar, brokers ou armazenamento ao Compose. O operador mantém tokens/segredos em volume/variáveis protegidas e valida destinatários antes de ativar.
+
+### Google Find Hub (compatibilidade externa, não Google nativo)
+
+As 44 rotas são encaminhadas por Go a um serviço Find Hub compatível **preexistente e autorizado**. O protocolo Google privado, a autenticação assistida, E2EE, localização, ações e implementação de dispositivo permanecem a cargo desse serviço; não há captura própria de cookies/PIN/chaves, nem login Google implementado em Go. Configure `FINDHUB_UPSTREAM_URL` e `FINDHUB_UPSTREAM_INSTANCES_JSON` com nome local → objeto `{"remoteName":"conta","token":"token-dedicado-da-instancia"}`. Permita hostname privado apenas quando necessário. O cadastro `GOOGLE-FIND-HUB` valida exatamente uma instância remota com o token dedicado, armazena vínculo cifrado e emite apikey local diferente. API REST, SSE e downloads binários são encaminhados com escopo fixo, sem cookies ou chave global. Exclusão da instância apenas desvincula o registro local; a conta remota é preservada. Desconectar explicitamente usa rota upstream. Não reintroduz Traccar, nem afirma paridade nativa/homologação Google. Manager habilita Find Hub somente quando upstream configurado.
+
+### Chatbots e Chatwoot
+
+`CHATBOT_ENABLED=false` por padrão. `CHATBOT_ALLOWED_HOSTS` é uma lista de hostnames exatos de provedores externos; HTTP somente se `CHATBOT_ALLOW_HTTP=true` (HTTPS recomendado). Os sete adapters n8n, Flowise, Dify, ConnectAI, ConnectBot, Typebot e OpenAI têm rotas CRUD/sessões/configurações e executores de texto reais. OpenAI usa credencial por instância e endpoint oficial de chat completions; não implementa Assistants/functions arbitrárias. Dify usa chat/completion/workflow/agent (SSE). A API envia ao destino autorizado somente metadados necessários da conversa; token Connect não é repassado automaticamente. O operador pode configurar uma credencial de callback separada, com destino aprovado.
+
+A fila SQLite processa somente texto individual recente (PN JID), com deduplicação por chave, um bot escolhido por conversa, sessões, triggers por palavra ou all, fallback, pausa/encerramento e limites de envio. Não há replay automático de processamento interrompido, para evitar cobrança/duplicação. Triggers avançados, debounce de múltiplas mensagens, listeningFromMe/stopBotFromMe, rich media/áudio/interactive bot output e ferramentas OpenAI não implementados e não devem ser habilitados. Boas práticas: revisar respostas antes de habilitar, configurar finalidade do bot e consentimento ao repassar conteúdo a provedor. O webhook genérico continua disponível.
+
+Chatwoot: `CHATWOOT_ENABLED=false` por padrão; usa inbox preexistente, token dedicado, segredo de webhook próprio (HMAC raw-body ou header injetado por gateway autenticado). Configuração verifica conta/inbox, identifica contato sem merge e mapeia conversa; texto WhatsApp → inbox e mensagem outgoing autorizada → WhatsApp, deduplicada. Não importa históricos, não cria inbox automaticamente, não captura mensagens privadas, não suporta anexos/edição/deleção remota nesta fase.
+
+### Publicadores externos e S3
+
+- Pusher: `PUSHER_ENABLED=false`, configuração por instância, assinatura HMAC HTTP real, canal privado obrigatório, limite 10 KiB; operador configura autorização dos assinantes. 
+- RabbitMQ: `RABBITMQ_ENABLED=false`, URI externa, topic exchange por instância, routing key por evento, publisher confirm e mandatory. `RABBITMQ_AUTO_DECLARE=false` por padrão; recurso pode ser preexistente. Não embarca RabbitMQ, não apaga filas.
+- SQS: `SQS_ENABLED=false`, credenciais AWS e região/conta; FIFO externo preexistente `<instance>_<event>.fifo`, SDK assina e usa ID estável para dedupe. Não cria/apaga filas.
+- Outbox durável por integração; três tentativas limitadas e mesma identidade; entregas podem ser duplicadas após confirmação incerta. QR/login e material de autenticação não são encaminhados a esses publicadores. Não se inclui apikey nos payloads.
+- S3: `S3_ENABLED=false`, bucket privado preexistente e chave dedicada, endpoint AWS/MinIO opcional, SDK assinado. Mídias WhatsApp recentes até 20 MiB são baixadas e gravadas sob prefixo `connect-go/<instance>/<id>`, índice após PUT confirmado, URLs assinadas limitadas por escopo/expiry. Não muda ACL/políticas; nenhuma limpeza automática de objetos externos/sessões. Excluir vínculo local não apaga objeto externo. Gestão storage do Manager ainda mostra exclusivamente metadados SQLite de status, não inventário S3.
 
 ## Manager e integrações
 

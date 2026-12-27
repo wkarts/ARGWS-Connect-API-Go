@@ -1,25 +1,21 @@
-# Validação local — versão 0.3.0
+# Validação local — versão 0.4.0
 
-## Contrato congelado
-- Origem pública: wkarts/ARGWS-Connect-API develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`.
-- PR #249 head `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`; remove 6 operações Kafka/NATS/Traccar Manager e inclui filtro phoneNumbers.
-- 286 caminhos, 302 operações; 147 implementadas, 155 explícitas 501. Ver matriz e limitations.
-- Go 1.27.5 Linux amd64, WhatsMeow pin `v0.0.0-20261222190848-64f7de68a738`, SQLite CGO. Manager original Vue build estático, preserva licença/atribuições.
+## Contrato e categoria
+Referência pública develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249 head `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`.
+286 caminhos, 302 operações. 101 core Go, 127 executores Go em provedores externos opcionais, 49 adapters HTTP externos condicionados, 25 não implementadas. Total disponível em condições explicitamente documentadas: 277. Não é homologação nem 44 operações Find Hub nativas Google.
 
-## Evidências executadas
-- `go mod verify`: PASS.
-- `go vet ./...`: PASS.
-- `go test -race -count=1 ./...`: PASS (26 testes; incluindo todos paths não suportados).
-- `npm ci`, `npm test` no Manager: PASS (testes originais, estrutura/idioma, TypeScript e build Vite).
-- `go build -buildvcs=false -trimpath -ldflags="-s -w"`: PASS.
-- Smoke HTTP binário real: health, create sem login, instância SQLite/WhatsMeow, scoped connectionState, Manager HTML + runtime config.
-- Testes novos: phone filters normalizados por destino, escopo e preservação legado; Manager iframe com CAS e bloqueio wildcard; operações HTTP via fixture local; speech multipart, WAV/FFmpeg real com recognizer simulado, deduplicação e isolamento; request OpenAI multipart e Google OAuth/JWT + reconhecimento via fixtures sem rede real; diagnóstico sanitizado, export e limpeza confirmada; armazenamento de status local, preservação de conversas e histórico; credencial proxy cifrada e host allowlist; Manager estático.
+## Evidências
+- Go 1.27.5 Linux amd64, WhatsMeow pin `v0.0.0-20261222190848-64f7de68a738`, SQLite CGO; AWS SDK v2 e AMQP client em versões fixadas. Nenhum broker/Google/Node embarcado.
+- `go mod verify`, `go vet ./...`, `go test -race -count=1 -v ./...`: executados.
+- `npm test` Manager: testes originais, TypeScript e bundle Vite, sem alterações de marca/atribuição.
+- Build binário e smoke: health, criação instância isolada sem login, SQLite/WhatsMeow, estado escopado e Manager HTML/runtime config.
+- v0.3: 26 testes anteriores preservados (webhooks, templates, mídia, proxy, speech com FFmpeg e providers fixtures, diagnóstico/armazenamento).
+- v0.4: Find Hub adapter com fixture HTTP escopado, credencial cifrada, SSE e binário, remoção apenas local; n8n automática em fixture fakeEngine, dedupe/pausa e isolamento; payloads dos seis demais chatbots; Chatwoot ida e volta com autenticação e deduplicação; S3 PUT/HEAD/presign com SDK AWS e fixture local; SQS SendMessage com assinatura e URL FIFO; Pusher assinatura HTTP sem envio pago.
+- RabbitMQ usa cliente AMQP oficial compatível, mandatory/confirm e URI externa, compilado. Não há broker local para homologar publish real.
 
-## Ainda não validado
-Não houve login WhatsApp, envio de mensagem/mídia/chamada, acesso a serviços OpenAI/Google reais, limpeza de produção, execução de Docker/GHCR, deploy ou homologação visual/fiscal em conta real. O Manager original compila, mas a compatibilidade com sessão real, telas de integração e contratos opcionais depende de validação. Em particular listas Native Flow, status, grupo/foto, aliases de descoberta e eventos devem ser homologados. Os modelos cloud não são instalados, e a configuração de downloads responde indisponibilidade; fala não é streaming e não devolve segmentos temporizados nesta fase.
-Não há suporte automático ao canal oficial Meta, Find Hub, media VoIP, chatbots externos, S3 externo, Socket.IO e brokers externos ainda pendentes. As 5 rotas operations exigem serviço externo configurado. Nenhum dos serviços removidos pela PR #249 foi reintroduzido.
+## Limites e pendências
+Nenhum login WhatsApp/Google, mídia real, mensagem real, serviço OpenAI/Google/pago, Pusher, SQS, RabbitMQ, S3 ou Chatwoot de produção foi utilizado. Fixtures são locais/sintéticas. Find Hub depende de serviço compatível autorizado; permanece sem protocolo Google nativo. Não foram executados Docker/GHCR/buildx, deploy, Manager visual em sessão autenticada real. Nenhuma alteração no Connect API original.
+Não existe suporte às 25 rotas listadas em 501, incluindo mídia VoIP, internals criptográficos Baileys, migração de sessão, catálogo comercial e canal/compat Meta, Socket.IO. Em rotas disponíveis, opções avançadas não homologadas (mídia/fluxos do chatbot, triggers avançados, transcrição streaming, importação Chatwoot, armazenamento externo cleanup Manager) são limitadas explicitamente.
 
-## Publicação proposta
-Branch `feat/connect-api-go-whatsmeow`, PR para develop.
-Título: `feat(core): servidor Go com WhatsMeow, Manager e transcrição cloud`.
-Implementação incremental, sem modificar Connect API atual. CI valida PR; após merge autorizado develop publicar pré-release/GHCR; main publicar stable. A primeira release requer validação do pipeline no repositório destino, build das duas arquiteturas e homologação controlada.
+## Publicação
+Mesma PR inicial do projeto independente; branch feat/connect-api-go-whatsmeow develop. PR valida Go/Manager, builds amd64/arm64; publicação GHCR pré-release develop, main stable somente após merge autorizado. Não há merge/deploy automático.

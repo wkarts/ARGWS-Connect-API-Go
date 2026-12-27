@@ -1,310 +1,317 @@
 # Matriz de compatibilidade REST
 
-Referência develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249 head `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`. PR removia Kafka/NATS e Traccar Manager (6 operações) e adiciona phoneNumbers a webhooks.
+Referência develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249 head `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`.
 
-286 caminhos; 302 operações do contrato atualizado; **147 com implementação Go; 155 HTTP 501 autenticado**. Implementadas não significa homologadas. As 5 rotas operations requerem agente externo; as 41 rotas speech dependem configuração cloud e modelos download retornam indisponível deliberadamente.
+286 caminhos; 302 operações. **277 disponíveis em Go ou adapter condicionado; 25 HTTP 501.**
 
-| Método e caminho | Estado e limite |
-|---|---|
-| `DELETE /chat/deleteMessageForEveryone/{instanceName}` | Implementação / homologação real pendente |
-| `DELETE /chat/deleteStatus/{instanceName}/{statusId}` | Implementação / homologação real pendente |
-| `DELETE /chat/removeProfilePicture/{instanceName}` | Implementação / homologação real pendente |
-| `DELETE /connectAI/delete/{connectAIId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `DELETE /connectBot/delete/{connectBotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `DELETE /dify/delete/{difyId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `DELETE /findhub/traccar/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `DELETE /flowise/delete/{flowiseId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `DELETE /group/leaveGroup/{instanceName}` | Implementação / homologação real pendente |
-| `DELETE /instance/delete/{instanceName}` | Implementação / homologação real pendente |
-| `DELETE /instance/logout/{instanceName}` | Implementação / homologação real pendente |
-| `DELETE /localTemplate/delete/{instanceName}` | Implementação / homologação real pendente |
-| `DELETE /n8n/delete/{n8nId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `DELETE /openai/creds/{openaiCredsId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `DELETE /openai/delete/{openaiBotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `DELETE /template/delete/{instanceName}` | 501 — Templates oficiais Meta Graph exigem canal Graph/Credenciais separados |
-| `DELETE /typebot/delete/{typebotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `DELETE /v1/speech/instances/{instanceName}/transcriptions/{jobId}` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `DELETE /v1/speech/transcriptions/{jobId}` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `DELETE /v1/transcriptions/{jobId}` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /` | Implementação / homologação real pendente |
-| `GET /call/capabilities/{instanceName}` | Implementação / homologação real pendente |
-| `GET /call/list/{instanceName}` | Implementação / homologação real pendente |
-| `GET /chat/fetchPrivacySettings/{instanceName}` | Implementação / homologação real pendente |
-| `GET /chat/findChatByRemoteJid/{instanceName}` | Implementação / homologação real pendente |
-| `GET /chat/findPublishedStatusViews/{instanceName}/{statusId}` | Implementação / homologação real pendente |
-| `GET /chat/findPublishedStatuses/{instanceName}` | Implementação / homologação real pendente |
-| `GET /chatwoot/find/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /compat/meta/{instanceName}` | 501 — Contrato Meta/Baileys específico sem equivalência no adapter |
-| `GET /connectAI/fetch/{connectAIId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /connectAI/fetchSessions/{connectAIId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /connectAI/fetchSettings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /connectAI/find/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /connectBot/fetch/{connectBotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /connectBot/fetchSessions/{connectBotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /connectBot/fetchSettings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /connectBot/find/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /diagnostics/events` | Implementação / homologação real pendente |
-| `GET /diagnostics/export` | Implementação / homologação real pendente |
-| `GET /diagnostics/status` | Implementação / homologação real pendente |
-| `GET /dify/fetch/{difyId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /dify/fetchSessions/{difyId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /dify/fetchSettings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /dify/find/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /findhub/auth/extension/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/auth/status/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/device/avatar/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/device/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/devices/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/positions/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/protocol/flow/snapshot/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/protocol/flow/stream/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/protocol/inventory/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/protocol/state/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/traccar/configuration/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/traccar/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/tracking/settings/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/tracking/snapshot/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /findhub/tracking/stream/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `GET /flowise/fetch/{flowiseId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /flowise/fetchSessions/{flowiseId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /flowise/fetchSettings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /flowise/find/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /group/acceptInviteCode/{instanceName}` | Implementação / homologação real pendente |
-| `GET /group/fetchAllGroups/{instanceName}` | Implementação / homologação real pendente |
-| `GET /group/findGroupInfos/{instanceName}` | Implementação / homologação real pendente |
-| `GET /group/inviteCode/{instanceName}` | Implementação / homologação real pendente |
-| `GET /group/inviteInfo/{instanceName}` | Implementação / homologação real pendente |
-| `GET /group/participants/{instanceName}` | Implementação / homologação real pendente |
-| `GET /health` | Implementação / homologação real pendente |
-| `GET /instance/connect/{instanceName}` | Implementação / homologação real pendente |
-| `GET /instance/connectionState/{instanceName}` | Implementação / homologação real pendente |
-| `GET /instance/fetchInstances` | Implementação / homologação real pendente |
-| `GET /label/findLabels/{instanceName}` | Implementação / homologação real pendente |
-| `GET /localTemplate/find/{instanceName}` | Implementação / homologação real pendente |
-| `GET /manager-api/v1/embedding` | Implementação / homologação real pendente |
-| `GET /manager-api/v1/storage/executions` | Implementação local SQLite status; não é gestão de S3 |
-| `GET /manager-api/v1/storage/overview` | Implementação local SQLite status; não é gestão de S3 |
-| `GET /manager-api/v1/storage/policy` | Implementação local SQLite status; não é gestão de S3 |
-| `GET /metrics` | Métricas locais Prometheus; nomes connect_go_* |
-| `GET /n8n/fetch/{n8nId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /n8n/fetchSessions/{n8nId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /n8n/fetchSettings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /n8n/find/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /openai/creds/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /openai/fetch/{openaiBotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /openai/fetchSessions/{openaiBotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /openai/fetchSettings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /openai/find/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /openai/getModels/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /operations/archives` | Adapter HTTP real para agente externo opcional (503 se não configurado) |
-| `GET /operations/export` | Adapter HTTP real para agente externo opcional (503 se não configurado) |
-| `GET /operations/history` | Adapter HTTP real para agente externo opcional (503 se não configurado) |
-| `GET /operations/snapshot` | Adapter HTTP real para agente externo opcional (503 se não configurado) |
-| `GET /operations/statistics` | Adapter HTTP real para agente externo opcional (503 se não configurado) |
-| `GET /proxy/find/{instanceName}` | Implementação / homologação real pendente |
-| `GET /pusher/find/{instanceName}` | 501 — Adapter externo de mensageria ainda não implementado; fila durável SQLite HTTP disponível |
-| `GET /rabbitmq/find/{instanceName}` | 501 — Adapter externo de mensageria ainda não implementado; fila durável SQLite HTTP disponível |
-| `GET /settings/find/{instanceName}` | Implementação / homologação real pendente |
-| `GET /sqs/find/{instanceName}` | 501 — Adapter externo de mensageria ainda não implementado; fila durável SQLite HTTP disponível |
-| `GET /template/find/{instanceName}` | 501 — Templates oficiais Meta Graph exigem canal Graph/Credenciais separados |
-| `GET /typebot/fetch/{typebotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /typebot/fetchSessions/{typebotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /typebot/fetchSettings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /typebot/find/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `GET /v1/speech/dictation/{jobId}` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/health` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/instances/{instanceName}/dictation/{jobId}` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/instances/{instanceName}/health` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/instances/{instanceName}/live` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/instances/{instanceName}/models` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/instances/{instanceName}/ready` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/instances/{instanceName}/transcriptions` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/instances/{instanceName}/transcriptions/{jobId}` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/live` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/models` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/ready` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/transcriptions` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/speech/transcriptions/{jobId}` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/transcriptions` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/transcriptions/health` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /v1/transcriptions/{jobId}` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `GET /webhook/find/{instanceName}` | Implementação / homologação real pendente |
-| `GET /webhook/meta` | 501 — Webhook oficial Meta Graph exige canal Graph/Credenciais separados |
-| `GET /websocket/find/{instanceName}` | 501 — Contrato Socket.IO, rooms e adaptadores ainda não implementados; WebSocket puro não é equivalente |
-| `POST /baileys/assertSessions/{instanceName}` | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
-| `POST /baileys/createParticipantNodes/{instanceName}` | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
-| `POST /baileys/generateMessageTag/{instanceName}` | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
-| `POST /baileys/getAuthState/{instanceName}` | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
-| `POST /baileys/getUSyncDevices/{instanceName}` | Alias de descoberta real WhatsMeow; contrato específico limitado |
-| `POST /baileys/onWhatsapp/{instanceName}` | Alias de descoberta real WhatsMeow; contrato específico limitado |
-| `POST /baileys/profilePictureUrl/{instanceName}` | Alias de descoberta real WhatsMeow; contrato específico limitado |
-| `POST /baileys/sendNode/{instanceName}` | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
-| `POST /baileys/signalRepositoryDecryptMessage/{instanceName}` | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
-| `POST /business/getCatalog/{instanceName}` | 501 — Catálogo e coleções sem interface pública equivalente no SDK WhatsMeow utilizado |
-| `POST /business/getCollections/{instanceName}` | 501 — Catálogo e coleções sem interface pública equivalente no SDK WhatsMeow utilizado |
-| `POST /call/accept/{instanceName}` | 501 — Ausência de motor VoIP/mídia para aceitar/iniciar/controlar chamada |
-| `POST /call/end/{instanceName}` | 501 — Ausência de motor VoIP/mídia para aceitar/iniciar/controlar chamada |
-| `POST /call/mediaTicket/{instanceName}` | 501 — Ausência de motor VoIP/mídia para aceitar/iniciar/controlar chamada |
-| `POST /call/mute/{instanceName}` | 501 — Ausência de motor VoIP/mídia para aceitar/iniciar/controlar chamada |
-| `POST /call/offer/{instanceName}` | 501 — Ausência de motor VoIP/mídia para aceitar/iniciar/controlar chamada |
-| `POST /call/reject/{instanceName}` | Implementação / homologação real pendente |
-| `POST /call/videoMediaTicket/{instanceName}` | 501 — Ausência de motor VoIP/mídia para aceitar/iniciar/controlar chamada |
-| `POST /chat/archiveChat/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/fetchBusinessProfile/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/fetchProfile/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/fetchProfilePictureUrl/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/findChats/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/findContacts/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/findMessages/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/findStatusMessage/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/getBase64FromMediaMessage/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/markChatUnread/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/markMessageAsPlayed/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/markMessageAsRead/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/sendPresence/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/updateBlockStatus/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/updateMessage/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/updatePrivacySettings/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/updateProfileName/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/updateProfilePicture/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/updateProfileStatus/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chat/whatsappNumbers/{instanceName}` | Implementação / homologação real pendente |
-| `POST /chatwoot/set/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /chatwoot/webhook/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /connectAI/changeStatus/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /connectAI/create/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /connectAI/ignoreJid/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /connectAI/settings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /connectBot/changeStatus/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /connectBot/create/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /connectBot/ignoreJid/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /connectBot/settings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /diagnostics/cleanup/execute` | Implementação / homologação real pendente |
-| `POST /diagnostics/cleanup/preview` | Implementação / homologação real pendente |
-| `POST /diagnostics/client-events` | Implementação / homologação real pendente |
-| `POST /dify/changeStatus/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /dify/create/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /dify/ignoreJid/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /dify/settings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /findhub/auth/browser/cancel/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/auth/browser/complete/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/auth/browser/exchange/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/auth/browser/start/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/auth/import/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/auth/start/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/devices/refresh/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/disconnect/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/locate/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/positions/reconcile/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/positions/reconcile/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/protocol/capture/archive/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/protocol/capture/catalog/{catalog}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/protocol/capture/device-update/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/protocol/capture/eid-info/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/protocol/capture/request/action/{action}/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/protocol/capture/request/catalog/{catalog}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/protocol/capture/request/eid-info/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/protocol/capture/request/security-unlock/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/sound/start/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/sound/stop/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/traccar/provision/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/tracking/start/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /findhub/tracking/stop/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `POST /flowise/changeStatus/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /flowise/create/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /flowise/ignoreJid/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /flowise/settings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /group/create/{instanceName}` | Implementação / homologação real pendente |
-| `POST /group/revokeInviteCode/{instanceName}` | Implementação / homologação real pendente |
-| `POST /group/sendInvite/{instanceName}` | Implementação / homologação real pendente |
-| `POST /group/toggleEphemeral/{instanceName}` | Implementação / homologação real pendente |
-| `POST /group/updateGroupDescription/{instanceName}` | Implementação / homologação real pendente |
-| `POST /group/updateGroupPicture/{instanceName}` | Implementação / homologação real pendente |
-| `POST /group/updateGroupSubject/{instanceName}` | Implementação / homologação real pendente |
-| `POST /group/updateParticipant/{instanceName}` | Implementação / homologação real pendente |
-| `POST /group/updateSetting/{instanceName}` | Implementação / homologação real pendente |
-| `POST /instance/create` | Implementação / homologação real pendente |
-| `POST /instance/migrateProvider/{instanceName}` | 501 — Migração de sessões/provedores não implementada; formatos distintos |
-| `POST /instance/restart/{instanceName}` | Implementação / homologação real pendente |
-| `POST /instance/setPresence/{instanceName}` | Implementação / homologação real pendente |
-| `POST /label/handleLabel/{instanceName}` | Implementação / homologação real pendente |
-| `POST /localTemplate/create/{instanceName}` | Implementação / homologação real pendente |
-| `POST /localTemplate/edit/{instanceName}` | Implementação / homologação real pendente |
-| `POST /manager-api/v1/storage/cleanup` | Implementação local SQLite status; não é gestão de S3 |
-| `POST /manager-api/v1/storage/cleanup/preview` | Implementação local SQLite status; não é gestão de S3 |
-| `POST /message/sendButtons/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendContact/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendList/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendLocation/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendMedia/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendPoll/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendPtv/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendReaction/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendStatus/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendSticker/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendTemplate/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendText/{instanceName}` | Implementação / homologação real pendente |
-| `POST /message/sendWhatsAppAudio/{instanceName}` | Implementação / homologação real pendente |
-| `POST /n8n/changeStatus/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /n8n/create/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /n8n/ignoreJid/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /n8n/settings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /openai/changeStatus/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /openai/create/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /openai/creds/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /openai/ignoreJid/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /openai/settings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /proxy/set/{instanceName}` | Implementação / homologação real pendente |
-| `POST /pusher/set/{instanceName}` | 501 — Adapter externo de mensageria ainda não implementado; fila durável SQLite HTTP disponível |
-| `POST /rabbitmq/set/{instanceName}` | 501 — Adapter externo de mensageria ainda não implementado; fila durável SQLite HTTP disponível |
-| `POST /s3/getMedia/{instanceName}` | 501 — Armazenamento persistente S3 externo ainda não integrado (mídia transitória, status local e áudio speech local disponíveis) |
-| `POST /s3/getMediaUrl/{instanceName}` | 501 — Armazenamento persistente S3 externo ainda não integrado (mídia transitória, status local e áudio speech local disponíveis) |
-| `POST /settings/set/{instanceName}` | Implementação / homologação real pendente |
-| `POST /sqs/set/{instanceName}` | 501 — Adapter externo de mensageria ainda não implementado; fila durável SQLite HTTP disponível |
-| `POST /template/create/{instanceName}` | 501 — Templates oficiais Meta Graph exigem canal Graph/Credenciais separados |
-| `POST /template/edit/{instanceName}` | 501 — Templates oficiais Meta Graph exigem canal Graph/Credenciais separados |
-| `POST /typebot/changeStatus/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /typebot/create/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /typebot/ignoreJid/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /typebot/settings/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /typebot/start/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `POST /v1/speech/dictation` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/dictation/{jobId}/cancel` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/instances/{instanceName}/dictation` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/instances/{instanceName}/dictation/{jobId}/cancel` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/instances/{instanceName}/models/{modelId}/activate` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/instances/{instanceName}/models/{modelId}/download` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/instances/{instanceName}/transcriptions` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/instances/{instanceName}/transcriptions/upload` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/instances/{instanceName}/transcriptions/{jobId}/cancel` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/instances/{instanceName}/transcriptions/{jobId}/retry` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/models/{modelId}/activate` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/models/{modelId}/download` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/transcriptions` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/transcriptions/upload` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/transcriptions/{jobId}/cancel` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/speech/transcriptions/{jobId}/retry` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/transcriptions` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/transcriptions/cleanup` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/transcriptions/upload` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/transcriptions/{jobId}/cancel` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /v1/transcriptions/{jobId}/retry` | Implementação cloud opcional (OpenAI/Google); download local indisponível |
-| `POST /verify-creds` | Implementação / homologação real pendente |
-| `POST /webhook/meta` | 501 — Webhook oficial Meta Graph exige canal Graph/Credenciais separados |
-| `POST /webhook/set/{instanceName}` | Implementação / homologação real pendente |
-| `POST /websocket/set/{instanceName}` | 501 — Contrato Socket.IO, rooms e adaptadores ainda não implementados; WebSocket puro não é equivalente |
-| `PUT /compat/meta/{instanceName}` | 501 — Contrato Meta/Baileys específico sem equivalência no adapter |
-| `PUT /connectAI/update/{connectAIId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `PUT /connectBot/update/{connectBotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `PUT /diagnostics/settings` | Implementação / homologação real pendente |
-| `PUT /dify/update/{difyId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `PUT /findhub/device/avatar/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `PUT /findhub/traccar/configuration/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `PUT /findhub/traccar/{deviceId}/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `PUT /findhub/tracking/settings/{instanceName}` | 501 — Protocolo Google Find Hub e autorização de localização são independentes de WhatsMeow |
-| `PUT /flowise/update/{flowiseId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `PUT /manager-api/v1/embedding` | Implementação / homologação real pendente |
-| `PUT /manager-api/v1/storage/policy` | Implementação local SQLite status; não é gestão de S3 |
-| `PUT /n8n/update/{n8nId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `PUT /openai/update/{openaiBotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
-| `PUT /typebot/update/{typebotId}/{instanceName}` | 501 — Executor e contrato do chatbot externo ainda não implementados; webhook HTTP disponível como integração genérica; speech OpenAI é independente |
+- 101 core Go/WhatsMeow/SQLite.
+- 127 executores Go com provedor externo opcional (speech, chatbots, brokers, S3).
+- 49 adapters de compatibilidade externos (44 Find Hub, 5 Operations), sem afirmar implementação nativa.
+- 25 não implementadas.
+
+Nenhuma homologação real inferida. Opções não implementadas são explicitamente recusadas.
+
+| Método e caminho | Categoria | Estado e limite |
+|---|---|---|
+| `DELETE /chat/deleteMessageForEveryone/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `DELETE /chat/deleteStatus/{instanceName}/{statusId}` | native-core | Go nativo; homologação real pendente |
+| `DELETE /chat/removeProfilePicture/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `DELETE /connectAI/delete/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `DELETE /connectBot/delete/{connectBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `DELETE /dify/delete/{difyId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `DELETE /findhub/traccar/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `DELETE /flowise/delete/{flowiseId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `DELETE /group/leaveGroup/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `DELETE /instance/delete/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `DELETE /instance/logout/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `DELETE /localTemplate/delete/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `DELETE /n8n/delete/{n8nId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `DELETE /openai/creds/{openaiCredsId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `DELETE /openai/delete/{openaiBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `DELETE /template/delete/{instanceName}` | unsupported | 501 — Templates oficiais de Meta exigem integração Graph separada; templates locais disponíveis |
+| `DELETE /typebot/delete/{typebotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `DELETE /v1/speech/instances/{instanceName}/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `DELETE /v1/speech/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `DELETE /v1/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /` | native-core | Go nativo; homologação real pendente |
+| `GET /call/capabilities/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /call/list/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /chat/fetchPrivacySettings/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /chat/findChatByRemoteJid/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /chat/findPublishedStatusViews/{instanceName}/{statusId}` | native-core | Go nativo; homologação real pendente |
+| `GET /chat/findPublishedStatuses/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /chatwoot/find/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
+| `GET /compat/meta/{instanceName}` | unsupported | 501 — Contrato Meta Graph compatível com outro provedor ainda não implementado |
+| `GET /connectAI/fetch/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /connectAI/fetchSessions/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /connectAI/fetchSettings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /connectAI/find/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /connectBot/fetch/{connectBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /connectBot/fetchSessions/{connectBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /connectBot/fetchSettings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /connectBot/find/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /diagnostics/events` | native-core | Go nativo; homologação real pendente |
+| `GET /diagnostics/export` | native-core | Go nativo; homologação real pendente |
+| `GET /diagnostics/status` | native-core | Go nativo; homologação real pendente |
+| `GET /dify/fetch/{difyId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /dify/fetchSessions/{difyId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /dify/fetchSettings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /dify/find/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /findhub/auth/extension/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/auth/status/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/device/avatar/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/device/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/devices/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/positions/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/protocol/flow/snapshot/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/protocol/flow/stream/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/protocol/inventory/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/protocol/state/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/traccar/configuration/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/traccar/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/tracking/settings/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/tracking/snapshot/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/tracking/stream/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /flowise/fetch/{flowiseId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /flowise/fetchSessions/{flowiseId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /flowise/fetchSettings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /flowise/find/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /group/acceptInviteCode/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /group/fetchAllGroups/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /group/findGroupInfos/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /group/inviteCode/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /group/inviteInfo/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /group/participants/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /health` | native-core | Go nativo; homologação real pendente |
+| `GET /instance/connect/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /instance/connectionState/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /instance/fetchInstances` | native-core | Go nativo; homologação real pendente |
+| `GET /label/findLabels/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /localTemplate/find/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /manager-api/v1/embedding` | native-core | Go nativo; homologação real pendente |
+| `GET /manager-api/v1/storage/executions` | native-core | Go nativo: limpeza status SQLite; não é gestão S3 |
+| `GET /manager-api/v1/storage/overview` | native-core | Go nativo: limpeza status SQLite; não é gestão S3 |
+| `GET /manager-api/v1/storage/policy` | native-core | Go nativo: limpeza status SQLite; não é gestão S3 |
+| `GET /metrics` | native-core | Go nativo; homologação real pendente |
+| `GET /n8n/fetch/{n8nId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /n8n/fetchSessions/{n8nId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /n8n/fetchSettings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /n8n/find/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /openai/creds/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /openai/fetch/{openaiBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /openai/fetchSessions/{openaiBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /openai/fetchSettings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /openai/find/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /openai/getModels/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /operations/archives` | external-adapter | Adapter externo HTTP para agente operacional opcional; 503 sem configuração |
+| `GET /operations/export` | external-adapter | Adapter externo HTTP para agente operacional opcional; 503 sem configuração |
+| `GET /operations/history` | external-adapter | Adapter externo HTTP para agente operacional opcional; 503 sem configuração |
+| `GET /operations/snapshot` | external-adapter | Adapter externo HTTP para agente operacional opcional; 503 sem configuração |
+| `GET /operations/statistics` | external-adapter | Adapter externo HTTP para agente operacional opcional; 503 sem configuração |
+| `GET /proxy/find/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /pusher/find/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
+| `GET /rabbitmq/find/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
+| `GET /settings/find/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /sqs/find/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
+| `GET /template/find/{instanceName}` | unsupported | 501 — Templates oficiais de Meta exigem integração Graph separada; templates locais disponíveis |
+| `GET /typebot/fetch/{typebotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /typebot/fetchSessions/{typebotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /typebot/fetchSettings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /typebot/find/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `GET /v1/speech/dictation/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/health` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/instances/{instanceName}/dictation/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/instances/{instanceName}/health` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/instances/{instanceName}/live` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/instances/{instanceName}/models` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/instances/{instanceName}/ready` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/instances/{instanceName}/transcriptions` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/instances/{instanceName}/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/live` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/models` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/ready` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/transcriptions` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/speech/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/transcriptions` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/transcriptions/health` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /v1/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `GET /webhook/find/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /webhook/meta` | unsupported | 501 — Webhook oficial Meta Graph exige canal Graph/credenciais separados |
+| `GET /websocket/find/{instanceName}` | unsupported | 501 — Contrato Socket.IO, rooms e adapters ainda ausente; WebSocket puro não é equivalente |
+| `POST /baileys/assertSessions/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
+| `POST /baileys/createParticipantNodes/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
+| `POST /baileys/generateMessageTag/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
+| `POST /baileys/getAuthState/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
+| `POST /baileys/getUSyncDevices/{instanceName}` | native-core | Go nativo: alias de descoberta via WhatsMeow; API interna não exposta |
+| `POST /baileys/onWhatsapp/{instanceName}` | native-core | Go nativo: alias de descoberta via WhatsMeow; API interna não exposta |
+| `POST /baileys/profilePictureUrl/{instanceName}` | native-core | Go nativo: alias de descoberta via WhatsMeow; API interna não exposta |
+| `POST /baileys/sendNode/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
+| `POST /baileys/signalRepositoryDecryptMessage/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
+| `POST /business/getCatalog/{instanceName}` | unsupported | 501 — Catálogo/coleções sem interface pública equivalente no SDK WhatsMeow utilizado |
+| `POST /business/getCollections/{instanceName}` | unsupported | 501 — Catálogo/coleções sem interface pública equivalente no SDK WhatsMeow utilizado |
+| `POST /call/accept/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
+| `POST /call/end/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
+| `POST /call/mediaTicket/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
+| `POST /call/mute/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
+| `POST /call/offer/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
+| `POST /call/reject/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /call/videoMediaTicket/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
+| `POST /chat/archiveChat/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/fetchBusinessProfile/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/fetchProfile/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/fetchProfilePictureUrl/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/findChats/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/findContacts/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/findMessages/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/findStatusMessage/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/getBase64FromMediaMessage/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/markChatUnread/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/markMessageAsPlayed/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/markMessageAsRead/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/sendPresence/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/updateBlockStatus/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/updateMessage/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/updatePrivacySettings/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/updateProfileName/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/updateProfilePicture/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/updateProfileStatus/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/whatsappNumbers/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chatwoot/set/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
+| `POST /chatwoot/webhook/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
+| `POST /connectAI/changeStatus/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /connectAI/create/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /connectAI/ignoreJid/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /connectAI/settings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /connectBot/changeStatus/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /connectBot/create/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /connectBot/ignoreJid/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /connectBot/settings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /diagnostics/cleanup/execute` | native-core | Go nativo; homologação real pendente |
+| `POST /diagnostics/cleanup/preview` | native-core | Go nativo; homologação real pendente |
+| `POST /diagnostics/client-events` | native-core | Go nativo; homologação real pendente |
+| `POST /dify/changeStatus/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /dify/create/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /dify/ignoreJid/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /dify/settings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /findhub/auth/browser/cancel/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/auth/browser/complete/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/auth/browser/exchange/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/auth/browser/start/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/auth/import/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/auth/start/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/devices/refresh/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/disconnect/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/locate/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/positions/reconcile/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/positions/reconcile/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/protocol/capture/archive/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/protocol/capture/catalog/{catalog}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/protocol/capture/device-update/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/protocol/capture/eid-info/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/protocol/capture/request/action/{action}/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/protocol/capture/request/catalog/{catalog}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/protocol/capture/request/eid-info/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/protocol/capture/request/security-unlock/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/sound/start/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/sound/stop/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/traccar/provision/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/tracking/start/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/tracking/stop/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /flowise/changeStatus/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /flowise/create/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /flowise/ignoreJid/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /flowise/settings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /group/create/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /group/revokeInviteCode/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /group/sendInvite/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /group/toggleEphemeral/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /group/updateGroupDescription/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /group/updateGroupPicture/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /group/updateGroupSubject/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /group/updateParticipant/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /group/updateSetting/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /instance/create` | native-core | Go nativo; homologação real pendente |
+| `POST /instance/migrateProvider/{instanceName}` | unsupported | 501 — Migração de sessões/provedores não implementada: formatos criptográficos distintos |
+| `POST /instance/restart/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /instance/setPresence/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /label/handleLabel/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /localTemplate/create/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /localTemplate/edit/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /manager-api/v1/storage/cleanup` | native-core | Go nativo: limpeza status SQLite; não é gestão S3 |
+| `POST /manager-api/v1/storage/cleanup/preview` | native-core | Go nativo: limpeza status SQLite; não é gestão S3 |
+| `POST /message/sendButtons/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendContact/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendList/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendLocation/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendMedia/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendPoll/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendPtv/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendReaction/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendStatus/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendSticker/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendTemplate/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendText/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /message/sendWhatsAppAudio/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /n8n/changeStatus/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /n8n/create/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /n8n/ignoreJid/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /n8n/settings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /openai/changeStatus/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /openai/create/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /openai/creds/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /openai/ignoreJid/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /openai/settings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /proxy/set/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /pusher/set/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
+| `POST /rabbitmq/set/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
+| `POST /s3/getMedia/{instanceName}` | native-optional-provider | Go nativo: consulta de mídia enviada a bucket privado externo e URL assinada; depende configuração |
+| `POST /s3/getMediaUrl/{instanceName}` | native-optional-provider | Go nativo: consulta de mídia enviada a bucket privado externo e URL assinada; depende configuração |
+| `POST /settings/set/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /sqs/set/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
+| `POST /template/create/{instanceName}` | unsupported | 501 — Templates oficiais de Meta exigem integração Graph separada; templates locais disponíveis |
+| `POST /template/edit/{instanceName}` | unsupported | 501 — Templates oficiais de Meta exigem integração Graph separada; templates locais disponíveis |
+| `POST /typebot/changeStatus/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /typebot/create/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /typebot/ignoreJid/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /typebot/settings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /typebot/start/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `POST /v1/speech/dictation` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/dictation/{jobId}/cancel` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/instances/{instanceName}/dictation` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/instances/{instanceName}/dictation/{jobId}/cancel` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/instances/{instanceName}/models/{modelId}/activate` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/instances/{instanceName}/models/{modelId}/download` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/instances/{instanceName}/transcriptions` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/instances/{instanceName}/transcriptions/upload` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/instances/{instanceName}/transcriptions/{jobId}/cancel` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/instances/{instanceName}/transcriptions/{jobId}/retry` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/models/{modelId}/activate` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/models/{modelId}/download` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/transcriptions` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/transcriptions/upload` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/transcriptions/{jobId}/cancel` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/speech/transcriptions/{jobId}/retry` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/transcriptions` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/transcriptions/cleanup` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/transcriptions/upload` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/transcriptions/{jobId}/cancel` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /v1/transcriptions/{jobId}/retry` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
+| `POST /verify-creds` | native-core | Go nativo; homologação real pendente |
+| `POST /webhook/meta` | unsupported | 501 — Webhook oficial Meta Graph exige canal Graph/credenciais separados |
+| `POST /webhook/set/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /websocket/set/{instanceName}` | unsupported | 501 — Contrato Socket.IO, rooms e adapters ainda ausente; WebSocket puro não é equivalente |
+| `PUT /compat/meta/{instanceName}` | unsupported | 501 — Contrato Meta Graph compatível com outro provedor ainda não implementado |
+| `PUT /connectAI/update/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `PUT /connectBot/update/{connectBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `PUT /diagnostics/settings` | native-core | Go nativo; homologação real pendente |
+| `PUT /dify/update/{difyId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `PUT /findhub/device/avatar/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `PUT /findhub/traccar/configuration/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `PUT /findhub/traccar/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `PUT /findhub/tracking/settings/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `PUT /flowise/update/{flowiseId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `PUT /manager-api/v1/embedding` | native-core | Go nativo; homologação real pendente |
+| `PUT /manager-api/v1/storage/policy` | native-core | Go nativo: limpeza status SQLite; não é gestão S3 |
+| `PUT /n8n/update/{n8nId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `PUT /openai/update/{openaiBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+| `PUT /typebot/update/{typebotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |

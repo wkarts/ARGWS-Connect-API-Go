@@ -65,5 +65,22 @@ var supportedRoutes = func() map[string]bool {
 	add("GET", "proxy", "find")
 	add("POST", "proxy", "set")
 	v["GET /metrics"] = true
+	for _, route := range upstreamRoutes() {
+		if strings.HasPrefix(strings.SplitN(route, " ", 2)[1], "/findhub/") {
+			v[route] = true
+		}
+	}
+	for _, route := range upstreamRoutes() {
+		if isBotProvider(strings.Split(strings.SplitN(route, " ", 2)[1], "/")[1]) {
+			v[route] = true
+		}
+	}
+	add("GET", "chatwoot", "find")
+	add("POST", "chatwoot", "set webhook")
+	for _, p := range []string{"pusher", "rabbitmq", "sqs"} {
+		add("GET", p, "find")
+		add("POST", p, "set")
+	}
+	add("POST", "s3", "getMedia getMediaUrl")
 	return v
 }()
