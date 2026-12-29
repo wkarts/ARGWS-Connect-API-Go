@@ -1,0 +1,117 @@
+{
+  "reference": "9d56d96e3eaaa62e1d98a2d59e411ebc15611122",
+  "candidate": "3564ed594ed412dae8e8adc282504d737f976023",
+  "rest": {
+    "original": 302,
+    "candidate": 292,
+    "missing": [
+      "POST /baileys/createParticipantNodes/{instanceName}",
+      "POST /baileys/sendNode/{instanceName}",
+      "POST /baileys/signalRepositoryDecryptMessage/{instanceName}",
+      "POST /call/accept/{instanceName}",
+      "POST /call/end/{instanceName}",
+      "POST /call/mediaTicket/{instanceName}",
+      "POST /call/mute/{instanceName}",
+      "POST /call/offer/{instanceName}",
+      "POST /call/videoMediaTicket/{instanceName}",
+      "POST /instance/migrateProvider/{instanceName}"
+    ],
+    "sharedFieldDifferences": {
+      "parameters": 0,
+      "requestBody": 3,
+      "responses": 3,
+      "security": 0,
+      "operationId": 0,
+      "tags": 0
+    },
+    "differences": [
+      {
+        "operation": "POST /baileys/assertSessions/{instanceName}",
+        "fields": [
+          "requestBody",
+          "responses"
+        ]
+      },
+      {
+        "operation": "POST /baileys/generateMessageTag/{instanceName}",
+        "fields": [
+          "requestBody",
+          "responses"
+        ]
+      },
+      {
+        "operation": "POST /baileys/getAuthState/{instanceName}",
+        "fields": [
+          "requestBody",
+          "responses"
+        ]
+      }
+    ],
+    "schemasDifferent": [
+      "CreateInstanceRequest"
+    ]
+  },
+  "cloud": {
+    "original": 12,
+    "operations": [
+      "POST /{version}/{phoneNumberId}/messages",
+      "POST /{version}/{phoneNumberId}/media",
+      "POST /{version}/{phoneNumberId}/status",
+      "GET /{version}/{phoneNumberId}/statuses",
+      "DELETE /{version}/{phoneNumberId}/statuses/{statusId}",
+      "GET /{version}/{phoneNumberId}/statuses/{statusId}/views",
+      "POST /{version}/{phoneNumberId}/transcriptions",
+      "GET /{version}/{phoneNumberId}/transcriptions/{jobId}",
+      "DELETE /{version}/{phoneNumberId}/transcriptions/{jobId}",
+      "POST /{version}/{phoneNumberId}/transcriptions/{jobId}/retry",
+      "GET /{version}/{businessAccountId}/message_templates",
+      "GET /{version}/{mediaId}"
+    ],
+    "validated": false
+  },
+  "asyncapi": {
+    "original": 38,
+    "channels": [
+      "application.startup",
+      "instance.create",
+      "instance.delete",
+      "qrcode.updated",
+      "connection.update",
+      "status.instance",
+      "messages.set",
+      "messages.upsert",
+      "messages.edited",
+      "messages.update",
+      "messages.delete",
+      "send.message",
+      "send.message.update",
+      "contacts.set",
+      "contacts.upsert",
+      "contacts.update",
+      "presence.update",
+      "chats.set",
+      "chats.update",
+      "chats.upsert",
+      "chats.delete",
+      "groups.upsert",
+      "groups.update",
+      "group-participants.update",
+      "call",
+      "typebot.start",
+      "typebot.change-status",
+      "labels.edit",
+      "labels.association",
+      "creds.update",
+      "messaging-history.set",
+      "remove.instance",
+      "logout.instance",
+      "findhub.auth.update",
+      "findhub.devices.updated",
+      "findhub.location.updated",
+      "findhub.tracking.update",
+      "findhub.error"
+    ],
+    "validated": false
+  },
+  "parityCertified": false
+}

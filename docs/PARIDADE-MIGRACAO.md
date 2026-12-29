@@ -1,0 +1,108 @@
+# Contrato de migração e paridade — Connect API Go
+
+Referência funcional: [Connect API Node develop](https://github.com/wkarts/ARGWS-Connect-API/tree/9d56d96e3eaaa62e1d98a2d59e411ebc15611122). Candidato analisado: `3564ed594ed412dae8e8adc282504d737f976023` (0.6.0). Esta é uma matriz de auditoria, não uma certificação de portabilidade.
+
+## Critério de conclusão
+
+A mudança de linguagem e biblioteca não deve alterar o contrato do consumidor. Após homologação e migração dos dados, os clientes existentes devem poder trocar somente o apontamento da API. Preservar REST e Cloud API, autenticação, status HTTP/erros, schemas, valores default, regras de negócio, eventos, mídia, integrações, Manager e documentação de uso. A publicação como substituto integral depende de teste diferencial de comportamento e ensaio de dados e sessões com rollback.
+
+## Inventário medido
+
+| Superfície | Original | Candidato | Estado |
+|---|---:|---:|---|
+| REST OpenAPI | 302 | 292 | 10 operações pendentes |
+| Cloud/Meta OpenAPI separado | 12 | não certificado | comparar cada rota e contrato |
+| AsyncAPI | 38 canais | não certificado | comparar eventos e payloads |
+| Schemas REST | 80 | 80 | CreateInstanceRequest divergente |
+
+Nas 292 operações comuns não foram observadas diferenças estruturais em parâmetros, segurança, operationId e tags; três apresentam diferenças em requestBody e responses. Isso não demonstra paridade semântica.
+
+### Operações REST ainda ausentes
+- `POST /baileys/createParticipantNodes/{instanceName}`
+- `POST /baileys/sendNode/{instanceName}`
+- `POST /baileys/signalRepositoryDecryptMessage/{instanceName}`
+- `POST /call/accept/{instanceName}`
+- `POST /call/end/{instanceName}`
+- `POST /call/mediaTicket/{instanceName}`
+- `POST /call/mute/{instanceName}`
+- `POST /call/offer/{instanceName}`
+- `POST /call/videoMediaTicket/{instanceName}`
+- `POST /instance/migrateProvider/{instanceName}`
+
+### Operações com diferenças de contrato
+- `POST /baileys/assertSessions/{instanceName}`: requestBody, responses
+- `POST /baileys/generateMessageTag/{instanceName}`: requestBody, responses
+- `POST /baileys/getAuthState/{instanceName}`: requestBody, responses
+
+### Operações Cloud/Meta a validar
+- `POST /{version}/{phoneNumberId}/messages`
+- `POST /{version}/{phoneNumberId}/media`
+- `POST /{version}/{phoneNumberId}/status`
+- `GET /{version}/{phoneNumberId}/statuses`
+- `DELETE /{version}/{phoneNumberId}/statuses/{statusId}`
+- `GET /{version}/{phoneNumberId}/statuses/{statusId}/views`
+- `POST /{version}/{phoneNumberId}/transcriptions`
+- `GET /{version}/{phoneNumberId}/transcriptions/{jobId}`
+- `DELETE /{version}/{phoneNumberId}/transcriptions/{jobId}`
+- `POST /{version}/{phoneNumberId}/transcriptions/{jobId}/retry`
+- `GET /{version}/{businessAccountId}/message_templates`
+- `GET /{version}/{mediaId}`
+
+### Eventos AsyncAPI a validar
+- `application.startup`
+- `instance.create`
+- `instance.delete`
+- `qrcode.updated`
+- `connection.update`
+- `status.instance`
+- `messages.set`
+- `messages.upsert`
+- `messages.edited`
+- `messages.update`
+- `messages.delete`
+- `send.message`
+- `send.message.update`
+- `contacts.set`
+- `contacts.upsert`
+- `contacts.update`
+- `presence.update`
+- `chats.set`
+- `chats.update`
+- `chats.upsert`
+- `chats.delete`
+- `groups.upsert`
+- `groups.update`
+- `group-participants.update`
+- `call`
+- `typebot.start`
+- `typebot.change-status`
+- `labels.edit`
+- `labels.association`
+- `creds.update`
+- `messaging-history.set`
+- `remove.instance`
+- `logout.instance`
+- `findhub.auth.update`
+- `findhub.devices.updated`
+- `findhub.location.updated`
+- `findhub.tracking.update`
+- `findhub.error`
+
+## Arquitetura e portabilidade
+
+- O `compose.yaml` e `deploy/compose.yaml` atuais definem apenas o container Go. O Dockerfile compila o Manager com Node exclusivamente no build e incorpora os arquivos estáticos; o runtime inclui FFmpeg. Persistência `./data`, banco SQLite WAL. Não assumir que todos os recursos já têm implementação local.
+- PostgreSQL e MySQL são opções documentadas e versionadas no original (`prisma/postgresql-schema.prisma`, `prisma/mysql-schema.prisma`, `.env.example` com PostgreSQL por padrão). O candidato tem apenas SQLite no `internal/connect/store.go`. Definir abstração de persistência, migrations, testes por backend e conversão a partir de cópias autorizadas. Não obrigar a troca por SQLite nem apontar para o banco de produção em teste. Validar migração de instâncias, configuração, sessões, mensagens, contatos, chats, etiquetas, mídias, webhooks, templates e integrações.
+- Redis original é opcional. `src/cache/cacheengine.ts`, `src/cache/rediscache.ts`, `src/cache/localcache.ts` e `src/config/env.config.ts` evidenciam cache Redis/local configurável; `src/utils/use-multi-file-auth-state-redis-db.ts` armazena credenciais e chaves de sessão em hash quando esse modo é utilizado. Não tratar Redis como dado descartável nessas instalações. Preservar configuração, migrar estado de forma explícita e verificar incompatibilidade entre formatos de sessão das bibliotecas.
+- Preferir perfil de instalação única sem dependências externas obrigatórias: cache local, fila/outbox durável, armazenamento local e recuperação em reinícios, mantendo alternativas Redis, RabbitMQ, MinIO/S3. O candidato já parametriza AMQP e S3, mas a equivalência local de mídias, retenção e integrações precisa de implementação e teste.
+- PostgreSQL: opção para bases e concorrência maiores; pode usar servidor existente. Sem números de desempenho presumidos. SQLite no mesmo host não implica compartilhamento multi-host; Redis isoladamente não garante propriedade do socket nem entrega exatamente uma vez.
+- Benchmark reproduzível pendente: mesma máquina, cenários frios/quentes, instâncias e carga idênticas, p50/p95/p99, CPU/RSS, throughput, erros, reinício e recuperação, comparar SQLite e PostgreSQL, cache local e Redis e armazenamento local/S3. Decidir default pelos resultados, não pela quantidade de containers. Compatibilidade com MySQL precisa de evidência equivalente.
+- Kafka, ZooKeeper, NATS e Traccar interno não devem voltar como dependências obrigatórias, conforme arquitetura enxuta do original.
+
+## Ordem de homologação
+
+1. Matriz de operações e eventos por fonte, implementação e teste diferencial: sucesso, entradas inválidas, autenticação, erro upstream, persistência e isolamento por instância. Incluir Chatwoot, chatbots, webhooks por envio, status, preview, mídias e provedores; registrar cada lacuna.
+2. Fechar chamadas de áudio/vídeo usando motor nativo e driver original; demonstrar integração real do ciclo de vida e mídia. Não confundir teste isolado de codec/relay com chamada WhatsApp operacional.
+3. Testar contratos REST/Cloud/eventos e Manager integralmente; portar documentação oficial, exemplos, deploy e configuração, sem anunciar recursos não comprovados.
+4. Ensaiar portabilidade e rollback em cópia com registros e sessões autorizados; comparar contagens, chaves de integração e comportamento; identificar explicitamente formato de sessão não migrável e necessidade eventual de novo pareamento. Nenhum tráfego real ou mudança de produção sem autorização.
+5. Executar testes de carga, persistência, recuperação e configuração opcional. Só declarar substituição por troca de URL após homologar critérios anteriores.
+
