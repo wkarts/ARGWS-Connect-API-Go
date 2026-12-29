@@ -201,9 +201,17 @@ func (s *Server) graphSend(w http.ResponseWriter, r *http.Request) {
 		writeError(w, e)
 		return
 	}
+	if product, exists := v["messaging_product"]; exists && product != "whatsapp" {
+		writeError(w, bad("messaging_product must be whatsapp"))
+		return
+	}
+	if str(v, "status") == "read" {
+		s.graphMarkRead(w, r, i, engine, v)
+		return
+	}
 	number := digitsPhone(str(v, "to"))
-	if number == "" || str(v, "messaging_product") != "whatsapp" {
-		writeError(w, bad("Invalid recipient or messaging_product"))
+	if number == "" {
+		writeError(w, bad("Invalid recipient"))
 		return
 	}
 	typ := str(v, "type")
@@ -224,26 +232,67 @@ func (s *Server) graphSend(w http.ResponseWriter, r *http.Request) {
 		}
 	case "location":
 		op = "sendLocation"
-		q.Latitude, _ = body["latitude"].(float64)
-		q.Longitude, _ = body["longitude"].(float64)
-		q.Name = str(body, "name")
-		q.Address = str(body, "address")
+		if e = graphLocation(body, &q); e != nil {
+			writeError(w, e)
+			return
+		}
+	case "contacts":
+		op = "sendContact"
+		q.Contact, e = graphContacts(v["contacts"])
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+	case "interactive":
+		if i.Integration != "WHATSAPP-BUSINESS" {
+			header := asObject(body["header"])
+			if typ := str(header, "type"); typ != "" && typ != "text" {
+				writeError(w, ErrUnsupported)
+				return
+			}
+		}
+		op, e = graphInteractive(body, &q)
+		if e != nil {
+			writeError(w, e)
+			return
+		}
 	case "image", "video", "document":
 		op = "sendMedia"
 		q.MediaType = typ
 		q.Media = str(body, "link")
 		q.Caption = str(body, "caption")
 		q.Filename = str(body, "filename")
+		q.MIME = str(body, "mime_type")
 	case "audio":
 		op = "sendWhatsAppAudio"
 		q.Audio = str(body, "link")
+		q.MIME = str(body, "mime_type")
+		if boolv(body, "voice") {
+			q.Intent = "voice_note"
+		} else {
+			q.Intent = "generic_audio"
+		}
 	case "sticker":
 		op = "sendSticker"
 		q.Sticker = str(body, "link")
 	case "reaction":
 		op = "sendReaction"
-		q.Key = Object{"id": str(body, "message_id"), "remoteJid": number + "@s.whatsapp.net", "fromMe": false}
-		q.Reaction = str(body, "emoji")
+		id := str(body, "message_id")
+		emoji, ok := body["emoji"].(string)
+		if id == "" || !ok {
+			writeError(w, bad("reaction.message_id and reaction.emoji are required"))
+			return
+		}
+		q.Key = Object{"id": id, "remoteJid": number + "@s.whatsapp.net", "fromMe": false}
+		if i.Integration != "WHATSAPP-BUSINESS" {
+			m, x := s.store.Message(i.ID, id, number+"@s.whatsapp.net")
+			if x != nil {
+				writeError(w, x)
+				return
+			}
+			q.Key = m.Key
+		}
+		q.Reaction = emoji
 	default:
 		writeError(w, ErrUnsupported)
 		return
@@ -251,12 +300,28 @@ func (s *Server) graphSend(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	if typ == "image" || typ == "video" || typ == "document" || typ == "audio" || typ == "sticker" {
+		if str(body, "link") == "" && str(body, "id") != "" {
+			writeError(w, ErrUnsupported)
+			return
+		}
 		if e = s.resolveMedia(ctx, &q, op); e != nil {
 			writeError(w, e)
 			return
 		}
 	}
-	m, e := engine.Send(ctx, op, q)
+	var m Message
+	if meta, ok := engine.(*MetaEngine); ok && (typ == "contacts" || typ == "interactive") {
+		kind := "contactMessage"
+		stored := Object{}
+		if typ == "interactive" {
+			kind = "interactiveMessage"
+		}
+		stored[kind] = v[typ]
+		payload := Object{"messaging_product": "whatsapp", "to": number, "type": typ, typ: v[typ]}
+		m, _, e = meta.sendPayloadResult(ctx, payload, number, kind, stored)
+	} else {
+		m, e = engine.Send(ctx, op, q)
+	}
 	if e != nil {
 		writeError(w, e)
 		return
@@ -270,7 +335,10 @@ func (s *Server) graphSend(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, Object{"messaging_product": "whatsapp", "contacts": []Object{{"input": number, "wa_id": number}}, "messages": []Object{{"id": str(m.Key, "id")}}})
 }
 func (s *Server) graphEvent(i Instance, e Event) {
-	if !s.graphEnabled() || e.Name != "messages.upsert" || e.Message == nil || boolv(e.Message.Key, "fromMe") {
+	if !s.graphEnabled() {
+		return
+	}
+	if e.Name != "messages.upsert" && e.Name != "messages.update" && e.Name != "messages.delete" {
 		return
 	}
 	u := s.graphWebhookURL(i)
@@ -281,27 +349,21 @@ func (s *Server) graphEvent(i Instance, e Event) {
 	if err != nil {
 		return
 	}
-	jid := str(e.Message.Key, "remoteJid")
-	if !strings.HasSuffix(jid, "@s.whatsapp.net") {
+	var data Object
+	if e.Name == "messages.upsert" && e.Message != nil {
+		data = graphIncoming(i, id, *e.Message)
+	} else if e.Name == "messages.update" || e.Name == "messages.delete" {
+		statuses := graphStatus(e.Data)
+		if len(statuses) > 0 {
+			data = Object{"statuses": statuses}
+		}
+	}
+	if data == nil {
 		return
 	}
-	phone := digitsPhone(jid)
-	if phone == "" {
-		return
+	raw, err := json.Marshal(graphEnvelope(id, data))
+	if err == nil {
+		_ = s.store.Queue(Target{URL: u, Enabled: true}, raw)
 	}
-	var v Object
-	if json.Unmarshal(e.Message.Message, &v) != nil {
-		return
-	}
-	text := str(v, "conversation")
-	if text == "" {
-		text = str(asObject(v["extendedTextMessage"]), "text")
-	}
-	if text == "" {
-		return
-	}
-	change := Object{"messaging_product": "whatsapp", "metadata": Object{"display_phone_number": id.Display, "phone_number_id": id.Phone}, "contacts": []Object{{"wa_id": phone}}, "messages": []Object{{"id": str(e.Message.Key, "id"), "from": phone, "timestamp": fmtTimestamp(e.Message.Timestamp), "type": "text", "text": Object{"body": text}}}}
-	raw, _ := json.Marshal(Object{"object": "whatsapp_business_account", "entry": []Object{{"id": id.Business, "changes": []Object{{"field": "messages", "value": change}}}}})
-	_ = s.store.Queue(Target{URL: u, Enabled: true}, raw)
 }
 func fmtTimestamp(t int64) string { return strconv.FormatInt(t, 10) }

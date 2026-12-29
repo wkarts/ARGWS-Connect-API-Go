@@ -419,6 +419,86 @@ func (m *MetaEngine) Send(ctx context.Context, op string, r Request) (Message, e
 		payload["location"] = Object{"latitude": r.Latitude, "longitude": r.Longitude, "name": r.Name, "address": r.Address}
 		kind = "locationMessage"
 		stored[kind] = Object{"degreesLatitude": r.Latitude, "degreesLongitude": r.Longitude, "name": r.Name, "address": r.Address}
+	case "sendContact":
+		if len(r.Contact) == 0 {
+			return Message{}, bad("contact list required")
+		}
+		contacts := []Object{}
+		for _, c := range r.Contact {
+			p := digitsPhone(str(c, "phoneNumber"))
+			if p == "" {
+				p = digitsPhone(str(c, "wuid"))
+			}
+			name := str(c, "fullName")
+			if p == "" || name == "" {
+				return Message{}, bad("invalid contact")
+			}
+			card := Object{"name": Object{"formatted_name": name, "first_name": name}, "phones": []Object{{"phone": p, "wa_id": p}}}
+			if org := str(c, "organization"); org != "" {
+				card["org"] = Object{"company": org}
+			}
+			if email := str(c, "email"); email != "" {
+				card["emails"] = []Object{{"email": email}}
+			}
+			if url := str(c, "url"); url != "" {
+				card["urls"] = []Object{{"url": url}}
+			}
+			contacts = append(contacts, card)
+		}
+		payload["type"] = "contacts"
+		payload["contacts"] = contacts
+		kind = "contactMessage"
+		stored[kind] = contacts
+	case "sendButtons":
+		if r.ThumbnailURL != "" || len(r.Bytes) > 0 {
+			return Message{}, ErrUnsupported
+		}
+		buttons := []Object{}
+		for _, b := range r.Buttons {
+			if str(b, "type") != "reply" {
+				return Message{}, ErrUnsupported
+			}
+			buttons = append(buttons, Object{"type": "reply", "reply": Object{"id": str(b, "id"), "title": str(b, "displayText")}})
+		}
+		if _, e := buildInteractive(ctx, nil, r, nil); e != nil {
+			return Message{}, e
+		}
+		interactive := Object{"type": "button", "body": Object{"text": r.Title}, "action": Object{"buttons": buttons}}
+		if r.Description != "" {
+			interactive["header"] = Object{"type": "text", "text": r.Description}
+		}
+		if r.Footer != "" {
+			interactive["footer"] = Object{"text": r.Footer}
+		}
+		payload["type"] = "interactive"
+		payload["interactive"] = interactive
+		kind = "interactiveMessage"
+		stored[kind] = interactive
+	case "sendList":
+		if _, e := buildList(r, nil); e != nil {
+			return Message{}, e
+		}
+		sections := []Object{}
+		for _, s := range r.Sections {
+			rows := []Object{}
+			for _, raw := range objectArray(s["rows"]) {
+				v := asObject(raw)
+				rows = append(rows, Object{"id": str(v, "rowId"), "title": str(v, "title"), "description": str(v, "description")})
+			}
+			sections = append(sections, Object{"title": str(s, "title"), "rows": rows})
+		}
+		body := r.Description
+		if body == "" {
+			body = r.Title
+		}
+		interactive := Object{"type": "list", "header": Object{"type": "text", "text": r.Title}, "body": Object{"text": body}, "action": Object{"button": r.ButtonText, "sections": sections}}
+		if r.FooterText != "" {
+			interactive["footer"] = Object{"text": r.FooterText}
+		}
+		payload["type"] = "interactive"
+		payload["interactive"] = interactive
+		kind = "interactiveMessage"
+		stored[kind] = interactive
 	case "sendReaction":
 		payload["type"] = "reaction"
 		payload["reaction"] = Object{"message_id": str(r.Key, "id"), "emoji": r.Reaction}
@@ -795,7 +875,13 @@ func (s *Server) metaWebhook(w http.ResponseWriter, r *http.Request) {
 				case "image", "audio", "video", "document", "sticker":
 					kind = typ + "Message"
 					d := asObject(m[typ])
-					body[kind] = Object{"metaMediaId": str(d, "id"), "mimetype": str(d, "mime_type"), "caption": str(d, "caption")}
+					body[kind] = Object{"metaMediaId": str(d, "id"), "mimetype": str(d, "mime_type"), "caption": str(d, "caption"), "fileName": str(d, "filename"), "ptt": boolv(d, "voice")}
+				case "contacts":
+					kind = "contactMessage"
+					if len(objectArray(m["contacts"])) == 0 {
+						continue
+					}
+					body[kind] = m["contacts"]
 				case "location":
 					kind = "locationMessage"
 					body[kind] = m["location"]
@@ -842,6 +928,13 @@ func (s *Server) metaWebhook(w http.ResponseWriter, r *http.Request) {
 				}
 				data, _ := json.Marshal(body)
 				msg := Message{Key: Object{"id": id, "remoteJid": from + "@s.whatsapp.net", "fromMe": false}, Timestamp: ts, Message: data, MessageType: kind}
+				for _, contact := range objectArray(v["contacts"]) {
+					c := asObject(contact)
+					if digitsPhone(str(c, "wa_id")) == from {
+						msg.PushName = str(asObject(c["profile"]), "name")
+						break
+					}
+				}
 				if e := s.store.SaveMessage(i.ID, msg); e != nil {
 					writeError(w, e)
 					return
@@ -873,7 +966,7 @@ func (s *Server) metaWebhook(w http.ResponseWriter, r *http.Request) {
 				}
 				n, _ := res.RowsAffected()
 				if n == 1 {
-					s.event(i, Event{Name: "messages.update", Data: []Object{{"key": Object{"id": id, "remoteJid": recipient + "@s.whatsapp.net"}, "update": Object{"status": mapped}}}})
+					s.event(i, Event{Name: "messages.update", Data: []Object{{"key": Object{"id": id, "remoteJid": recipient + "@s.whatsapp.net"}, "update": Object{"status": mapped, "timestamp": str(m, "timestamp")}}}})
 				}
 			}
 		}

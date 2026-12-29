@@ -555,7 +555,7 @@ func (s *Store) StatusViews(i, id string) ([]Object, error) {
 	return out, r.Err()
 }
 func (s *Store) PublishedStatuses(i string, limit, offset int) ([]Message, int, error) {
-	r, e := s.db.Query("SELECT body FROM messages WHERE instance_id=? AND remote_jid='status@broadcast' AND json_extract(body,'$.key.fromMe')=1 ORDER BY ts DESC LIMIT ? OFFSET ?", i, limit, offset)
+	r, e := s.db.Query("SELECT body FROM messages WHERE instance_id=? AND remote_jid='status@broadcast' AND json_extract(body,'$.key.fromMe')=1 AND COALESCE(json_extract(body,'$.status'),'')<>'DELETED' ORDER BY ts DESC LIMIT ? OFFSET ?", i, limit, offset)
 	if e != nil {
 		return nil, 0, e
 	}
@@ -579,7 +579,7 @@ func (s *Store) PublishedStatuses(i string, limit, offset int) ([]Message, int, 
 		return nil, 0, e
 	}
 	var count int
-	e = s.db.QueryRow("SELECT count(*) FROM messages WHERE instance_id=? AND remote_jid='status@broadcast' AND json_extract(body,'$.key.fromMe')=1", i).Scan(&count)
+	e = s.db.QueryRow("SELECT count(*) FROM messages WHERE instance_id=? AND remote_jid='status@broadcast' AND json_extract(body,'$.key.fromMe')=1 AND COALESCE(json_extract(body,'$.status'),'')<>'DELETED'", i).Scan(&count)
 	return out, count, e
 }
 func (s *Store) DeleteStatus(i, id string) error {

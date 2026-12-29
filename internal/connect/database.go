@@ -124,6 +124,7 @@ func postgresQuery(q string) string {
 		q = strings.Replace(q, "INSERT OR IGNORE INTO ", "INSERT INTO ", 1) + " ON CONFLICT DO NOTHING"
 	}
 	q = strings.ReplaceAll(q, "json_extract(body,'$.key.fromMe')=1", "(body::jsonb->'key'->>'fromMe')='true'")
+	q = strings.ReplaceAll(q, "COALESCE(json_extract(body,'$.status'),'')<>'DELETED'", "COALESCE(body::jsonb->>'status','')<>'DELETED'")
 	q = strings.ReplaceAll(q, "MAX(ts,excluded.ts)", "GREATEST(status_views.ts,excluded.ts)")
 	q = strings.ReplaceAll(q, "ts DESC,rowid DESC", "ts DESC,seq DESC")
 	var b strings.Builder

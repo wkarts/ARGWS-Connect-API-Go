@@ -1,0 +1,433 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Connect API Go - Graph Compatibility",
+    "version": "0.6.0",
+    "description": "Subconjunto Graph da Connect API Go. Consulte GRAPH-COMPAT.md; templates/Flows têm OpenAPI suplementar separado."
+  },
+  "paths": {
+    "/graph/{version}/{phoneNumberId}/messages": {
+      "post": {
+        "operationId": "graphSend",
+        "summary": "Enviar mensagem ou marcar mensagem recebida como lida",
+        "security": [
+          {
+            "instanceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "phoneNumberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo provider ou consulta ao histórico"
+          },
+          "202": {
+            "description": "Provider aceitou; armazenamento local incerto. Não reenviar automaticamente."
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Token ou identidade fora do escopo"
+          },
+          "404": {
+            "description": "Registro não encontrado"
+          },
+          "409": {
+            "description": "Instância desconectada ou registro ambíguo"
+          },
+          "501": {
+            "description": "Operação indisponível para este provider"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "messaging_product": {
+                    "const": "whatsapp"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "text",
+                      "location",
+                      "reaction",
+                      "contacts",
+                      "interactive",
+                      "image",
+                      "video",
+                      "document",
+                      "audio",
+                      "sticker",
+                      "template"
+                    ]
+                  },
+                  "status": {
+                    "const": "read"
+                  },
+                  "message_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graph/{version}/{phoneNumberId}/status": {
+      "post": {
+        "operationId": "graphPublishStatus",
+        "summary": "Publicar status WhatsMeow de audiência explícita",
+        "security": [
+          {
+            "instanceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "phoneNumberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo provider ou consulta ao histórico"
+          },
+          "202": {
+            "description": "Provider aceitou; armazenamento local incerto. Não reenviar automaticamente."
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Token ou identidade fora do escopo"
+          },
+          "404": {
+            "description": "Registro não encontrado"
+          },
+          "409": {
+            "description": "Instância desconectada ou registro ambíguo"
+          },
+          "501": {
+            "description": "Operação indisponível para este provider"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "type",
+                  "all_contacts"
+                ],
+                "properties": {
+                  "messaging_product": {
+                    "const": "whatsapp"
+                  },
+                  "type": {
+                    "enum": [
+                      "text",
+                      "image",
+                      "video",
+                      "audio"
+                    ]
+                  },
+                  "all_contacts": {
+                    "const": true
+                  },
+                  "status_jid_list": {
+                    "type": "array",
+                    "maxItems": 0
+                  },
+                  "content": {
+                    "type": "string"
+                  },
+                  "caption": {
+                    "type": "string"
+                  },
+                  "background_color": {
+                    "type": "string"
+                  },
+                  "font": {
+                    "type": "integer"
+                  }
+                },
+                "additionalProperties": true
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "type",
+                  "all_contacts",
+                  "file"
+                ],
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "image",
+                      "video",
+                      "audio"
+                    ]
+                  },
+                  "all_contacts": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "1",
+                      "yes",
+                      "on"
+                    ]
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "caption": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graph/{version}/{phoneNumberId}/statuses": {
+      "get": {
+        "operationId": "graphListStatuses",
+        "summary": "Listar status próprios",
+        "security": [
+          {
+            "instanceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "phoneNumberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo provider ou consulta ao histórico"
+          },
+          "202": {
+            "description": "Provider aceitou; armazenamento local incerto. Não reenviar automaticamente."
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Token ou identidade fora do escopo"
+          },
+          "404": {
+            "description": "Registro não encontrado"
+          },
+          "409": {
+            "description": "Instância desconectada ou registro ambíguo"
+          },
+          "501": {
+            "description": "Operação indisponível para este provider"
+          }
+        }
+      }
+    },
+    "/graph/{version}/{phoneNumberId}/statuses/{statusId}/views": {
+      "get": {
+        "operationId": "graphStatusViews",
+        "summary": "Consultar visualizações reais",
+        "security": [
+          {
+            "instanceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "phoneNumberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "statusId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo provider ou consulta ao histórico"
+          },
+          "202": {
+            "description": "Provider aceitou; armazenamento local incerto. Não reenviar automaticamente."
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Token ou identidade fora do escopo"
+          },
+          "404": {
+            "description": "Registro não encontrado"
+          },
+          "409": {
+            "description": "Instância desconectada ou registro ambíguo"
+          },
+          "501": {
+            "description": "Operação indisponível para este provider"
+          }
+        }
+      }
+    },
+    "/graph/{version}/{phoneNumberId}/statuses/{statusId}": {
+      "delete": {
+        "operationId": "graphDeleteStatus",
+        "summary": "Revogar status próprio",
+        "security": [
+          {
+            "instanceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "phoneNumberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "statusId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo provider ou consulta ao histórico"
+          },
+          "202": {
+            "description": "Provider aceitou; armazenamento local incerto. Não reenviar automaticamente."
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Token ou identidade fora do escopo"
+          },
+          "404": {
+            "description": "Registro não encontrado"
+          },
+          "409": {
+            "description": "Instância desconectada ou registro ambíguo"
+          },
+          "501": {
+            "description": "Operação indisponível para este provider"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "instanceBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Token local específico da instância; não é o token Meta."
+      }
+    }
+  }
+}

@@ -50,6 +50,10 @@ func (f *fakeEngine) Send(_ context.Context, op string, r Request) (Message, err
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, r)
 	f.ops = append(f.ops, op)
+	if op == "sendStatus" {
+		raw, _ := json.Marshal(Object{"extendedTextMessage": Object{"text": r.Content}})
+		return Message{Key: Object{"id": "fixture-status-id", "remoteJid": "status@broadcast", "fromMe": true}, Message: raw, Timestamp: 1730000000, MessageType: "extendedTextMessage"}, nil
+	}
 	return Message{Key: Object{"id": "fake-message-id", "remoteJid": "123456789@s.whatsapp.net", "fromMe": true}, Message: json.RawMessage(`{"conversation":"fixture"}`), Timestamp: 1, MessageType: "conversation"}, nil
 }
 func (f *fakeEngine) Call(_ context.Context, op string, b Object) (any, error) {

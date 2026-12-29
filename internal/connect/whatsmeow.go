@@ -260,6 +260,7 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		m, e := messageObject(v.Info.ID, v.Info.Chat.String(), v.Info.IsFromMe, v.Info.Sender.String(), v.Info.Timestamp, v.Message)
 		if e == nil {
 			m.PushName = v.Info.PushName
+			nativeMessageAliases(w.ctx, c, v.Info.MessageSource, m.Key)
 			w.emit(Event{Name: "messages.upsert", Data: m, Message: &m})
 		}
 	case *events.Receipt:
@@ -276,8 +277,17 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		if status == "" {
 			return
 		}
+		key := Object{"remoteJid": v.Chat.String()}
+		if v.Chat.Server == types.GroupServer {
+			key["participant"] = v.Sender.String()
+		}
+		nativeMessageAliases(w.ctx, c, v.MessageSource, key)
 		for _, id := range v.MessageIDs {
-			updates = append(updates, Object{"key": Object{"id": id, "remoteJid": v.Chat.String()}, "update": Object{"status": status, "participant": v.Sender.String(), "timestamp": v.Timestamp.Unix()}})
+			k := Object{"id": id}
+			for field, value := range key {
+				k[field] = value
+			}
+			updates = append(updates, Object{"key": k, "update": Object{"status": status, "participant": v.Sender.String(), "timestamp": v.Timestamp.Unix()}})
 		}
 		w.emit(Event{Name: "messages.update", Data: updates})
 	}
@@ -741,8 +751,15 @@ func (w *WA) Send(ctx context.Context, op string, r Request) (Message, error) {
 			if !phonePattern.MatchString(number) || name == "" {
 				return Message{}, bad("invalid contact")
 			}
-			escaped := strings.NewReplacer("\\", "\\\\", ";", "\\;", ",", "\\,").Replace(name)
-			vc := "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:" + escaped + "\r\nTEL;TYPE=CELL;waid=" + strings.TrimPrefix(number, "+") + ":" + number + "\r\nEND:VCARD"
+			escape := strings.NewReplacer("\\", "\\\\", ";", "\\;", ",", "\\,", "\r\n", "\\n", "\r", "\\n", "\n", "\\n")
+			escaped := escape.Replace(name)
+			vc := "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:" + escaped + "\r\nTEL;TYPE=CELL;waid=" + strings.TrimPrefix(number, "+") + ":" + number + "\r\n"
+			for _, f := range [][2]string{{"organization", "ORG"}, {"email", "EMAIL"}, {"url", "URL"}} {
+				if value := str(v, f[0]); value != "" {
+					vc += f[1] + ":" + escape.Replace(value) + "\r\n"
+				}
+			}
+			vc += "END:VCARD"
 			contacts = append(contacts, &waE2E.ContactMessage{DisplayName: proto.String(name), Vcard: proto.String(vc)})
 		}
 		if len(contacts) == 1 {
