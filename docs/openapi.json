@@ -3,7 +3,7 @@
   "info": {
     "title": "Connect API Go",
     "version": "0.6.0",
-    "description": "292 de 302 operações disponíveis ou adaptadas; 108 core, 135 opcionais, 49 adapters externos, 10 ainda não implementadas. Motor de mídia VoIP Go em desenvolvimento; homologação real pendente."
+    "description": "298 de 302 operações implementadas ou adaptadas; 108 core, 141 opcionais (incluindo seis ações VoIP experimentais opt-in), 49 adapters externos, 4 ainda não implementadas. Mídia VoIP em homologação isolada, NÃO validada externamente."
   },
   "servers": [
     {
@@ -723,7 +723,7 @@
         ],
         "summary": "Consultar capacidade efetiva de chamadas",
         "operationId": "get_call_capabilities_instancename",
-        "description": "Retorna o suporte da instância em execução. Vídeo exige Connect Video Adapter habilitado; voz continua no plugin validado. O nome do provider sozinho não comprova suporte a vídeo.\n\nConnect API Go: Go nativo; homologação real pendente\n\nDetalhes:  Reporta sinalização de rejeição e ausência de suporte a mídia.",
+        "description": "Capacidades efetivas em runtime; áudio/vídeo apenas no modo experimental explicitamente habilitado e build MLow.",
         "parameters": [
           {
             "name": "instanceName",
@@ -764,7 +764,7 @@
         ],
         "summary": "List",
         "operationId": "get_call_list_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/call.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente\n\nDetalhes:  Ofertas recebidas na sessão corrente, sem motor de mídia.",
+        "description": "Snapshots de chamadas da instância autorizada; mediaReady distingue oferta/aceitação de uma sessão de mídia disponível.",
         "parameters": [
           {
             "name": "instanceName",
@@ -824,7 +824,7 @@
         ],
         "summary": "Reject",
         "operationId": "post_call_reject_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/call.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente\n\nDetalhes:  Somente rejeição de chamada recebida conhecida, sem motor de mídia.",
+        "description": "Rejeição de chamada recebida conhecida. Controle nativo adicional quando VoIP experimental habilitado.",
         "parameters": [
           {
             "name": "instanceName",
@@ -21871,6 +21871,549 @@
           }
         },
         "x-connect-go-category": "native-core"
+      }
+    },
+    "/call/accept/{instanceName}": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Atender chamada",
+        "operationId": "post_call_accept_instancename",
+        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "501": {
+            "description": "VoIP experimental desabilitado ou provider incompatível."
+          },
+          "409": {
+            "description": "Chamada/instância indisponível no estado atual."
+          }
+        },
+        "x-source-file": "src/api/routes/call.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "callId"
+                ],
+                "properties": {
+                  "callId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
+    "/call/end/{instanceName}": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Encerrar chamada",
+        "operationId": "post_call_end_instancename",
+        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "501": {
+            "description": "VoIP experimental desabilitado ou provider incompatível."
+          },
+          "409": {
+            "description": "Chamada/instância indisponível no estado atual."
+          }
+        },
+        "x-source-file": "src/api/routes/call.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "callId"
+                ],
+                "properties": {
+                  "callId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
+    "/call/mediaTicket/{instanceName}": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Emitir ticket de áudio",
+        "operationId": "post_call_mediaticket_instancename",
+        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real. Ticket efêmero de uso único, 30 segundos, vinculado à instância, chamada e geração. Primeiro frame JSON {ticket} em /voice/media; não use URL ou logs. Emitido apenas quando a sessão de mídia correspondente existe.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Ticket descartável e metadados de mídia. Cache-Control: no-store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ticket",
+                    "expiresAt",
+                    "expiresInSeconds",
+                    "mediaPath"
+                  ],
+                  "properties": {
+                    "ticket": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "expiresInSeconds": {
+                      "type": "integer",
+                      "const": 30
+                    },
+                    "mediaPath": {
+                      "type": "string",
+                      "const": "/voice/media"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "501": {
+            "description": "VoIP experimental desabilitado ou provider incompatível."
+          },
+          "409": {
+            "description": "Chamada/instância indisponível no estado atual."
+          }
+        },
+        "x-source-file": "src/api/routes/call.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "callId"
+                ],
+                "properties": {
+                  "callId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
+    "/call/mute/{instanceName}": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Alterar mute",
+        "operationId": "post_call_mute_instancename",
+        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "501": {
+            "description": "VoIP experimental desabilitado ou provider incompatível."
+          },
+          "409": {
+            "description": "Chamada/instância indisponível no estado atual."
+          }
+        },
+        "x-source-file": "src/api/routes/call.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "callId",
+                  "muted"
+                ],
+                "properties": {
+                  "callId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "muted": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
+    "/call/offer/{instanceName}": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Iniciar chamada de voz ou vídeo",
+        "operationId": "post_call_offer_instancename",
+        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "501": {
+            "description": "VoIP experimental desabilitado ou provider incompatível."
+          },
+          "409": {
+            "description": "Chamada/instância indisponível no estado atual."
+          }
+        },
+        "x-source-file": "src/api/routes/call.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "number"
+                ],
+                "properties": {
+                  "number": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "isVideo": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "callDuration": {
+                    "type": "number",
+                    "description": "Encerramento automático opcional em segundos."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
+    "/call/videoMediaTicket/{instanceName}": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Emitir ticket de vídeo",
+        "operationId": "post_call_videomediaticket_instancename",
+        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real. Ticket efêmero de uso único, 30 segundos, vinculado à instância, chamada e geração. Primeiro frame JSON {ticket} em /video/media; não use URL ou logs. Emitido apenas quando a sessão de mídia correspondente existe.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Ticket descartável e metadados de mídia. Cache-Control: no-store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ticket",
+                    "expiresAt",
+                    "expiresInSeconds",
+                    "mediaPath",
+                    "codec",
+                    "format",
+                    "maxFrameBytes",
+                    "maxFps",
+                    "width",
+                    "height",
+                    "bitrate"
+                  ],
+                  "properties": {
+                    "ticket": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "expiresInSeconds": {
+                      "type": "integer",
+                      "const": 30
+                    },
+                    "mediaPath": {
+                      "type": "string",
+                      "const": "/video/media"
+                    },
+                    "codec": {
+                      "type": "string",
+                      "const": "h264"
+                    },
+                    "format": {
+                      "type": "string",
+                      "const": "annexb"
+                    },
+                    "maxFrameBytes": {
+                      "type": "integer",
+                      "const": 8388608
+                    },
+                    "maxFps": {
+                      "type": "integer",
+                      "const": 30
+                    },
+                    "width": {
+                      "type": "integer",
+                      "const": 640
+                    },
+                    "height": {
+                      "type": "integer",
+                      "const": 480
+                    },
+                    "bitrate": {
+                      "type": "integer",
+                      "const": 800000
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "501": {
+            "description": "VoIP experimental desabilitado ou provider incompatível."
+          },
+          "409": {
+            "description": "Chamada/instância indisponível no estado atual."
+          }
+        },
+        "x-source-file": "src/api/routes/call.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "callId"
+                ],
+                "properties": {
+                  "callId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-optional-provider"
       }
     }
   },

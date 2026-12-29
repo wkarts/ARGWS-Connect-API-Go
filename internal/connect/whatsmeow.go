@@ -42,6 +42,7 @@ type WA struct {
 	calls           map[string]types.BasicCallMeta
 	offerAcks       *offerAckGate
 	voipCalls       *waCallTracker
+	nativeVoIP      bool
 	settings        Object
 }
 
@@ -58,7 +59,7 @@ func WhatsMeowFactory(dir string) Factory {
 		}
 		_ = os.Chmod(dbPath, 0600)
 		ctx, cancel := context.WithCancel(context.Background())
-		w := &WA{db: db, ctx: ctx, cancel: cancel, emit: emit, state: "close", calls: map[string]types.BasicCallMeta{}, settings: Object{}}
+		w := &WA{db: db, nativeVoIP: nativeVoIPConfigured(), ctx: ctx, cancel: cancel, emit: emit, state: "close", calls: map[string]types.BasicCallMeta{}, settings: Object{}}
 		if e = w.newClient(); e != nil {
 			cancel()
 			db.Close()
@@ -83,6 +84,9 @@ func (w *WA) newClient() error {
 		w.voipCalls.reset()
 	}
 	w.voipCalls = newWACallTracker()
+	if w.nativeVoIP {
+		w.voipCalls.limit = nativeVoIPLimit()
+	}
 	w.offerAcks = newOfferAckGate(w.ctx, 8)
 	w.client = c
 	w.qr = QR{}

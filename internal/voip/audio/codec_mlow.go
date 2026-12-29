@@ -132,3 +132,6 @@ func (c *mlow) Close() error {
 	}
 	return nil
 }
+
+// Available reports that this binary includes the source-built MLow codec.
+func Available() bool { return true }

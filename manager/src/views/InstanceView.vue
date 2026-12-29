@@ -22,6 +22,7 @@ const session = useSessionStore()
 const route = useRoute()
 const router = useRouter()
 const data = ref<any>(null)
+const nativeCallAvailable = ref(false)
 const error = ref('')
 const feedback = ref('')
 const busy = ref(false)
@@ -43,7 +44,10 @@ let watchTimer: number | undefined
 const connected = computed(() => ['open', 'connected'].includes(String(data.value?.connectionStatus || data.value?.status || '').toLowerCase()))
 const provider = computed<WhatsAppProvider>(() => data.value?.provider || data.value?.integration || '')
 const providerLabel = computed(() => data.value?.providerLabel || provider.value || '—')
-const capabilities = computed(() => data.value?.capabilities || {})
+const capabilities = computed(() => {
+  const original = data.value?.capabilities || {}
+  return provider.value === 'WHATSAPP-WHATSMEOW' ? { ...original, calls: nativeCallAvailable.value, voice: nativeCallAvailable.value } : original
+})
 const migrationTarget = computed<WhatsAppProvider>(() => provider.value === 'WHATSAPP-ZAPO' ? 'WHATSAPP-BAILEYS' : 'WHATSAPP-ZAPO')
 const migrationTargetLabel = computed(() => migrationTarget.value === 'WHATSAPP-ZAPO' ? 'ZAPO' : 'Baileys')
 const canMigrate = computed(() => ['WHATSAPP-BAILEYS', 'WHATSAPP-ZAPO'].includes(String(provider.value)))
@@ -70,7 +74,10 @@ const capabilityGroups = computed(() => [
 
 async function load() {
   error.value = ''
-  try { data.value = await connect.connection(id) }
+  try {
+    data.value = await connect.connection(id)
+    nativeCallAvailable.value = provider.value === 'WHATSAPP-WHATSMEOW' && (await connect.callCapabilities(id).catch(() => null))?.audio === true
+  }
   catch (e) { error.value = friendlyError(e) }
 }
 

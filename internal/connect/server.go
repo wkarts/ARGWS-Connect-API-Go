@@ -32,6 +32,7 @@ var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 type Server struct {
 	metaRequest    metaRequester
 	sockets        *SocketRuntime
+	callMedia      *mediaGateway
 	externalEvents *EventRuntime
 	bots           *BotRuntime
 	proxyMu        sync.Mutex
@@ -86,6 +87,7 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	s.wg.Add(1)
 	go s.storage.worker()
 	s.sockets = newSocketRuntime(s)
+	s.callMedia = newMediaGateway(s)
 	s.routes()
 	s.wg.Add(1)
 	go s.speech.worker()
@@ -100,6 +102,9 @@ func (s *Server) admin(r *http.Request) bool {
 }
 func (s *Server) Close() error {
 	s.cancel()
+	if s.callMedia != nil {
+		s.callMedia.close()
+	}
 	if s.sockets != nil {
 		s.sockets.close()
 	}
@@ -156,7 +161,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, &ResponseError{500, "Internal server error"})
 		}
 	}()
-	if strings.HasPrefix(r.URL.Path, "/socket.io/") {
+	if strings.HasPrefix(r.URL.Path, "/socket.io/") || r.URL.Path == "/voice/media" || r.URL.Path == "/video/media" {
 		s.mux.ServeHTTP(w, r)
 		return
 	}
@@ -471,10 +476,16 @@ func (s *Server) routes() {
 		x := x
 		s.mux.HandleFunc(x.Method+" /"+x.Group+"/"+x.Op+"/{instanceName}", func(w http.ResponseWriter, r *http.Request) { s.call(w, r, x.Op) })
 	}
-	for _, x := range []struct{ Method, Group, Op string }{{"POST", "chat", "archiveChat"}, {"POST", "chat", "markChatUnread"}, {"POST", "chat", "updateProfileName"}, {"POST", "chat", "updateProfileStatus"}, {"POST", "chat", "updatePrivacySettings"}, {"POST", "chat", "fetchBusinessProfile"}, {"POST", "chat", "updateProfilePicture"}, {"DELETE", "chat", "removeProfilePicture"}, {"POST", "group", "updateGroupPicture"}, {"POST", "group", "sendInvite"}, {"POST", "label", "handleLabel"}, {"GET", "call", "capabilities"}, {"GET", "call", "list"}, {"POST", "call", "reject"}} {
+	for _, x := range []struct{ Method, Group, Op string }{{"POST", "chat", "archiveChat"}, {"POST", "chat", "markChatUnread"}, {"POST", "chat", "updateProfileName"}, {"POST", "chat", "updateProfileStatus"}, {"POST", "chat", "updatePrivacySettings"}, {"POST", "chat", "fetchBusinessProfile"}, {"POST", "chat", "updateProfilePicture"}, {"DELETE", "chat", "removeProfilePicture"}, {"POST", "group", "updateGroupPicture"}, {"POST", "group", "sendInvite"}, {"POST", "label", "handleLabel"}} {
 		x := x
 		s.mux.HandleFunc(x.Method+" /"+x.Group+"/"+x.Op+"/{instanceName}", func(w http.ResponseWriter, r *http.Request) { s.call(w, r, x.Op) })
 	}
+	for op, method := range map[string]string{"offer": "POST", "accept": "POST", "end": "POST", "reject": "POST", "mute": "POST", "mediaTicket": "POST", "videoMediaTicket": "POST", "list": "GET", "capabilities": "GET"} {
+		op := op
+		s.mux.HandleFunc(method+" /call/"+op+"/{instanceName}", func(w http.ResponseWriter, r *http.Request) { s.callVoIP(w, r, op) })
+	}
+	s.mux.HandleFunc("GET /voice/media", func(w http.ResponseWriter, r *http.Request) { s.callMedia.serve(w, r, false) })
+	s.mux.HandleFunc("GET /video/media", func(w http.ResponseWriter, r *http.Request) { s.callMedia.serve(w, r, true) })
 	s.mux.HandleFunc("GET /label/findLabels/{instanceName}", s.labels)
 	for op, method := range map[string]string{"find": "GET", "create": "POST", "edit": "POST", "delete": "DELETE"} {
 		op := op

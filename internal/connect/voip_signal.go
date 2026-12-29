@@ -211,12 +211,12 @@ func verifiedCallAlias(ctx context.Context, c *whatsmeow.Client, meta types.Basi
 // Internal entry point for the forthcoming media driver. The public call
 // routes remain unsupported until authenticated media is ready; no network
 // signaling is started simply by constructing a server or receiving an event.
-func (w *WA) prepareNativeOffer(ctx context.Context, peer types.JID, video bool, key [32]byte) (voip.SignalID, voip.RelayAck, error) {
+func (w *WA) prepareNativeOffer(ctx context.Context, peer types.JID, video bool, key [32]byte, expectedGeneration uint64) (voip.SignalID, voip.RelayAck, error) {
 	var signal voip.SignalID
 	var ack voip.RelayAck
 	w.mu.RLock()
 	client, gate, tracker := w.client, w.offerAcks, w.voipCalls
-	closed := w.closed
+	closed := w.closed || w.generation != expectedGeneration
 	w.mu.RUnlock()
 	if closed || client == nil || gate == nil || tracker == nil {
 		return signal, ack, ErrDisconnected
@@ -232,6 +232,12 @@ func (w *WA) prepareNativeOffer(ctx context.Context, peer types.JID, video bool,
 		alt = lid
 	} else if signal.Creator.ToNonAD() == lid.ToNonAD() {
 		alt = own
+	}
+	w.mu.RLock()
+	stillCurrent := !w.closed && w.generation == expectedGeneration && w.client == client && w.voipCalls == tracker
+	w.mu.RUnlock()
+	if !stillCurrent {
+		return signal, ack, ErrDisconnected
 	}
 	if _, err = tracker.outgoing(signal, frame, video, alt); err != nil {
 		return signal, ack, err

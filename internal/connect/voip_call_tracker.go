@@ -38,6 +38,7 @@ type trackedVoIPCall struct {
 	mediaStarting     bool
 	mediaCancel       context.CancelFunc
 	mediaExpiry       *time.Timer
+	autoEnd           *time.Timer
 	media             *voip.MediaSession
 	created           time.Time
 }
@@ -45,10 +46,11 @@ type waCallTracker struct {
 	mu    sync.Mutex
 	calls map[string]*trackedVoIPCall
 	now   func() time.Time
+	limit int
 }
 
 func newWACallTracker() *waCallTracker {
-	return &waCallTracker{calls: map[string]*trackedVoIPCall{}, now: time.Now}
+	return &waCallTracker{calls: map[string]*trackedVoIPCall{}, now: time.Now, limit: maxTrackedVoIPCalls}
 }
 func (t *waCallTracker) prune() {
 	for id, r := range t.calls {
@@ -91,7 +93,7 @@ func (t *waCallTracker) incoming(meta types.BasicCallMeta, offer *waBinary.Node,
 	if old := t.calls[meta.CallID]; old != nil {
 		return nil, errors.New("voip: duplicate call offer")
 	}
-	if len(t.calls) >= maxTrackedVoIPCalls {
+	if len(t.calls) >= t.limit {
 		return nil, errors.New("voip: call capacity reached")
 	}
 	copy := cloneCallNode(*offer)
@@ -131,7 +133,7 @@ func (t *waCallTracker) outgoing(signal voip.SignalID, frame waBinary.Node, vide
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.prune()
-	if t.calls[signal.Call] != nil || len(t.calls) >= maxTrackedVoIPCalls {
+	if t.calls[signal.Call] != nil || len(t.calls) >= t.limit {
 		return nil, errors.New("voip: call capacity reached or duplicate")
 	}
 	entry := &trackedVoIPCall{signal: signal, call: call, creatorAliases: creatorSet(signal.Creator, verifiedOwnAlt), allowedDevices: allowed, created: t.now(), preaccepted: map[types.JID]bool{}, rejected: map[types.JID]bool{}}
@@ -285,6 +287,10 @@ func boundedOffer(root waBinary.Node) bool {
 // releasePrivate is called under the tracker mutex. Cancellation never waits
 // for the media worker while holding that mutex.
 func (r *trackedVoIPCall) releasePrivate() {
+	if r.autoEnd != nil {
+		r.autoEnd.Stop()
+		r.autoEnd = nil
+	}
 	if r.mediaExpiry != nil {
 		r.mediaExpiry.Stop()
 		r.mediaExpiry = nil
@@ -610,4 +616,60 @@ func (t *waCallTracker) activeNativeMedia(id string) (voip.SignalID, *voip.Media
 	route := r.signal
 	route.Peer = r.selectedDevice
 	return route, r.media, nil
+}
+
+func (t *waCallTracker) callEntry(id string) *trackedVoIPCall {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.calls[id]
+}
+func (t *waCallTracker) listNativeCalls() []*trackedVoIPCall {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.prune()
+	out := make([]*trackedVoIPCall, 0, len(t.calls))
+	for _, r := range t.calls {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].signal.Call < out[j].signal.Call })
+	return out
+}
+func (t *waCallTracker) mediaBinding(id string, video bool) (callMediaStream, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.prune()
+	r := t.calls[id]
+	if r == nil || r.media == nil {
+		return nil, voip.ErrMediaNotReady
+	}
+	state := r.call.Snapshot()
+	if (state.State != voip.Active && state.State != voip.Connecting) || (video && !state.Video) {
+		return nil, voip.ErrMediaNotReady
+	}
+	select {
+	case <-r.media.Done():
+		return nil, voip.ErrMediaNotReady
+	default:
+	}
+	return r.media, nil
+}
+func (t *waCallTracker) setCallDuration(id string, delay time.Duration, fn func()) bool {
+	if delay <= 0 || fn == nil {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	r := t.calls[id]
+	if r == nil || r.autoEnd != nil || r.call.Snapshot().State == voip.Ended {
+		return false
+	}
+	r.autoEnd = time.AfterFunc(delay, func() {
+		t.mu.Lock()
+		active := t.calls[id] == r && r.call.Snapshot().State != voip.Ended
+		t.mu.Unlock()
+		if active {
+			fn()
+		}
+	})
+	return true
 }

@@ -56,8 +56,9 @@ let mediaCallMissingSince = 0
 const MEDIA_CALL_MISSING_GRACE_MS = 8_000
 
 const selectedInstance = computed(() => instances.value.find((item) => item.id === selected.value))
-const supportsCalls = computed(() => Boolean(selectedInstance.value?.capabilities.calls))
-const supportsVoice = computed(() => Boolean(selectedInstance.value?.capabilities.voice))
+const nativeWhatsMeow = computed(() => selectedInstance.value?.provider === "WHATSAPP-WHATSMEOW")
+const supportsCalls = computed(() => nativeWhatsMeow.value ? callCapabilities.value?.audio === true : Boolean(selectedInstance.value?.capabilities.calls))
+const supportsVoice = computed(() => nativeWhatsMeow.value ? callCapabilities.value?.audio === true : Boolean(selectedInstance.value?.capabilities.voice))
 const supportsVideo = computed(() => callCapabilities.value?.video === true && callCapabilities.value?.videoCodec === 'h264')
 const activeCalls = computed(() => calls.value.filter(isCallActive))
 const rejectsIncoming = computed(() => Boolean(instanceSettings.value?.rejectCall))
@@ -173,7 +174,10 @@ function callAvatar(call: WhatsAppCall): string | undefined {
   return callContact(call)?.avatar || call.avatar
 }
 
+let pendingNativeMedia: { callId: string; instanceId: string; preparation?: VideoMediaPreparation } | undefined
+
 function closeMedia() {
+  if (pendingNativeMedia) { releaseVideoPreparation(pendingNativeMedia.preparation); pendingNativeMedia = undefined }
   mediaGeneration += 1
   mediaCallMissingSince = 0
   voiceSession?.stop()
@@ -218,6 +222,17 @@ function handleVideoModalKeydown(event: KeyboardEvent) {
 function releaseVideoPreparation(preparation?: VideoMediaPreparation) {
   if (pendingVideoPreparation === preparation) pendingVideoPreparation = undefined
   preparation?.stream.getTracks().forEach(track => track.stop())
+}
+
+function attachNativeWhenReady(callId: string, preparation?: VideoMediaPreparation) {
+  // The native candidate issues tickets only for an actual accepted media
+  // session, not the offered/ringing call. Keep the UI responsive while
+  // waiting and release the prepared camera on end/change of instance.
+  if (pendingVideoPreparation === preparation) pendingVideoPreparation = undefined
+  closeMedia()
+  pendingNativeMedia = { callId, instanceId: selected.value, preparation }
+  mediaCallId.value = callId
+  mediaState.value = 'connecting'
 }
 
 async function attachMedia(callId: string, preparation?: VideoMediaPreparation) {
@@ -303,7 +318,8 @@ async function loadCapabilities() {
 }
 
 async function refreshCalls() {
-  await Promise.all([loadCalls(), loadCapabilities()])
+  await loadCapabilities()
+  await loadCalls()
 }
 
 async function prepareVideo() {
@@ -416,6 +432,15 @@ async function loadCalls(silent = false) {
     if (!current()) return
     instanceDetails.value = details
     calls.value = result
+    if (pendingNativeMedia?.instanceId === instanceId) {
+      const pending = pendingNativeMedia
+      const active = result.find(call => call.callId === pending.callId)
+      if (active?.raw?.mediaReady === true) {
+        pendingNativeMedia = undefined
+        void attachMedia(pending.callId, pending.preparation)
+        return
+      }
+    }
     void loadContacts()
     if (mediaCallId.value && !busy.value) {
       const current = calls.value.find((call) => call.callId === mediaCallId.value)
@@ -477,7 +502,11 @@ async function makeTestCall(isVideo = false) {
     if (disposed || selected.value !== instanceId || (preparation && pendingVideoPreparation !== preparation)) return
     const callId = String(result?.callId || result?.id || '')
     feedback.value = 'Chamada de teste iniciada. A lista será atualizada automaticamente.'
-    if (callId && supportsVoice.value) { await attachMedia(callId, preparation); preparation = undefined }
+    if (callId && supportsVoice.value) {
+      if (nativeWhatsMeow.value) attachNativeWhenReady(callId, preparation)
+      else await attachMedia(callId, preparation)
+      preparation = undefined
+    }
     await loadCalls(true)
   } catch (e) {
     if (!disposed && selected.value === instanceId) error.value = friendlyError(e)
@@ -505,7 +534,8 @@ async function action(call: WhatsAppCall, next: 'accept' | 'reject' | 'end' | 'm
     if (disposed || selected.value !== instanceId || (preparation && pendingVideoPreparation !== preparation)) return
 
     if (next === 'accept' && supportsVoice.value) {
-      await attachMedia(call.callId, preparation)
+      if (nativeWhatsMeow.value) attachNativeWhenReady(call.callId, preparation)
+      else await attachMedia(call.callId, preparation)
       preparation = undefined
       if (disposed || selected.value !== instanceId) return
       feedback.value = 'Atendimento solicitado. Acompanhe o estado da chamada e da mídia.'
@@ -552,7 +582,8 @@ onMounted(async () => {
   if (!selected.value || !instances.value.some((item) => item.id === selected.value)) {
     selected.value = instances.value.find((item) => item.capabilities.calls)?.id || instances.value[0]?.id || ''
   }
-  await Promise.all([loadCalls(), loadBehavior(), loadContacts(true), loadCapabilities()])
+  await loadCapabilities()
+  await Promise.all([loadCalls(), loadBehavior(), loadContacts(true)])
   startPolling()
 })
 watch(selected, async () => {
@@ -560,7 +591,8 @@ watch(selected, async () => {
   mediaError.value = ''
   contactsLoadedAt = 0
   closeMedia()
-  await Promise.all([loadCalls(), loadBehavior(), loadContacts(true), loadCapabilities()])
+  await loadCapabilities()
+  await Promise.all([loadCalls(), loadBehavior(), loadContacts(true)])
   startPolling()
 })
 onBeforeUnmount(() => {

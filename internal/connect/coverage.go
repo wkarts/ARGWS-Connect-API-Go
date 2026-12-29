@@ -37,7 +37,7 @@ var supportedRoutes = func() map[string]bool {
 	add("GET", "label", "findLabels")
 	add("POST", "label", "handleLabel")
 	add("GET", "call", "capabilities list")
-	add("POST", "call", "reject")
+	add("POST", "call", "reject offer accept end mute mediaTicket videoMediaTicket")
 	add("GET", "localTemplate", "find")
 	add("POST", "localTemplate", "create edit")
 	add("DELETE", "localTemplate", "delete")

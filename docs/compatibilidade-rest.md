@@ -2,12 +2,12 @@
 
 Referência develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249 head `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`.
 
-286 caminhos; 302 operações. **292 disponíveis em Go ou adapter condicionado; 10 HTTP 501.**
+286 caminhos; 302 operações. **298 operações implementadas em Go ou adapter condicionado; 4 HTTP 501.** As seis ações de mídia VoIP estão condicionadas ao modo experimental e ao codec nativo; homologação externa ainda pendente.
 
 - 108 core Go/WhatsMeow/SQLite.
-- 135 executores Go com provedor externo opcional (speech, chatbots, brokers, S3).
+- 141 executores Go condicionados a configuração/provedor opcional (speech, chatbots, brokers, S3 e VoIP experimental).
 - 49 adapters de compatibilidade externos (44 Find Hub, 5 Operations), sem afirmar implementação nativa.
-- 10 não implementadas.
+- 4 não implementadas.
 
 Nenhuma homologação real inferida. Opções não implementadas são explicitamente recusadas.
 
@@ -149,13 +149,13 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /baileys/signalRepositoryDecryptMessage/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
 | `POST /business/getCatalog/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
 | `POST /business/getCollections/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
-| `POST /call/accept/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
-| `POST /call/end/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
-| `POST /call/mediaTicket/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
-| `POST /call/mute/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
-| `POST /call/offer/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
+| `POST /call/accept/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
+| `POST /call/end/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
+| `POST /call/mediaTicket/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
+| `POST /call/mute/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
+| `POST /call/offer/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
 | `POST /call/reject/{instanceName}` | native-core | Go nativo; homologação real pendente |
-| `POST /call/videoMediaTicket/{instanceName}` | unsupported | 501 — Ausência de motor de mídia VoIP para esta ação |
+| `POST /call/videoMediaTicket/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
 | `POST /chat/archiveChat/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/fetchBusinessProfile/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/fetchProfile/{instanceName}` | native-core | Go nativo; homologação real pendente |

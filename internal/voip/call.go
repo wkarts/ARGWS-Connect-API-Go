@@ -20,11 +20,11 @@ const (
 var ErrTransition = errors.New("voip: invalid call transition")
 
 type Snapshot struct {
-	ID                              string
-	State                           State
-	Incoming, Video, Muted          bool
-	CreatedAt, ConnectedAt, EndedAt time.Time
-	Reason                          string
+	ID                                          string
+	State                                       State
+	Incoming, Video, Muted                      bool
+	CreatedAt, AcceptedAt, ConnectedAt, EndedAt time.Time
+	Reason                                      string
 }
 type Call struct {
 	mu           sync.Mutex
@@ -70,11 +70,13 @@ func (c *Call) Transition(event string, remote SignalID) error {
 			return ErrTransition
 		}
 		v.State = Connecting
+		v.AcceptedAt = time.Now().UTC()
 	case "local-accepted":
 		if !v.Incoming || v.State != IncomingRinging {
 			return ErrTransition
 		}
 		v.State = Connecting
+		v.AcceptedAt = time.Now().UTC()
 	case "authenticated-media":
 		if v.State != Connecting {
 			return ErrTransition
