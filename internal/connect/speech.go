@@ -19,6 +19,9 @@ import (
 )
 
 type SpeechJob struct {
+	Historical     bool   `json:"historical,omitempty"`
+	HistoryCipher  string `json:"historyCipher,omitempty"`
+	historyPublic  json.RawMessage
 	ID             string `json:"id"`
 	InstanceID     string `json:"instanceId,omitempty"`
 	MessageID      string `json:"messageId,omitempty"`
@@ -131,16 +134,55 @@ func (s *SpeechService) instanceID(id string) (string, error) {
 	e := s.s.store.db.QueryRow("SELECT id FROM instances WHERE id=?", id).Scan(&v)
 	return v, e
 }
-func (s *SpeechService) get(scope, id, mode string) (SpeechJob, error) {
-	var raw string
+func (s *SpeechService) decodeJob(raw, instance, id string) (SpeechJob, error) {
 	var j SpeechJob
-	e := s.s.store.db.QueryRow("SELECT body FROM speech_jobs WHERE id=? AND mode=? AND (?='' OR instance_id=?)", id, mode, scope, scope).Scan(&raw)
-	if e == nil {
-		e = json.Unmarshal([]byte(raw), &j)
+	if e := json.Unmarshal([]byte(raw), &j); e != nil {
+		return j, errors.New("speech data unavailable")
 	}
-	return j, e
+	if !j.Historical {
+		if j.HistoryCipher != "" {
+			return j, errors.New("speech history unavailable")
+		}
+		return j, nil
+	}
+	if j.InstanceID != instance || j.ID != id || j.HistoryCipher == "" || (j.Status != "completed" && j.Status != "failed" && j.Status != "cancelled") {
+		return j, errors.New("speech history unavailable")
+	}
+	plain, e := s.s.store.openValue(speechHistoryAAD(instance, id), j.HistoryCipher)
+	if e != nil {
+		return j, errors.New("speech history unavailable")
+	}
+	var snapshot struct {
+		Public json.RawMessage `json:"public"`
+	}
+	if e = json.Unmarshal([]byte(plain), &snapshot); e != nil || len(snapshot.Public) == 0 {
+		return j, errors.New("speech history unavailable")
+	}
+	j.historyPublic = snapshot.Public
+	// Never expose encrypted archiving internals to API consumers.
+	j.HistoryCipher = ""
+	return j, nil
+}
+
+func speechOutput(j SpeechJob) any {
+	if j.Historical {
+		return j.historyPublic
+	}
+	return j
+}
+
+func (s *SpeechService) get(scope, id, mode string) (SpeechJob, error) {
+	var raw, instance string
+	e := s.s.store.db.QueryRow("SELECT body,instance_id FROM speech_jobs WHERE id=? AND mode=? AND (?='' OR instance_id=?)", id, mode, scope, scope).Scan(&raw, &instance)
+	if e != nil {
+		return SpeechJob{}, e
+	}
+	return s.decodeJob(raw, instance, id)
 }
 func (s *SpeechService) save(j SpeechJob, condition string) (bool, error) {
+	if j.Historical {
+		return false, errors.New("historical speech job is immutable")
+	}
 	j.Updated = nowISO()
 	b, e := json.Marshal(j)
 	if e != nil {
@@ -157,19 +199,19 @@ func (s *SpeechService) list(scope string, limit int) ([]SpeechJob, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
-	rs, e := s.s.store.db.Query("SELECT body FROM speech_jobs WHERE mode='transcription' AND (?='' OR instance_id=?) ORDER BY created DESC,id DESC LIMIT ?", scope, scope, limit)
+	rs, e := s.s.store.db.Query("SELECT body,instance_id,id FROM speech_jobs WHERE mode='transcription' AND (?='' OR instance_id=?) ORDER BY created DESC,id DESC LIMIT ?", scope, scope, limit)
 	if e != nil {
 		return nil, e
 	}
 	defer rs.Close()
 	out := []SpeechJob{}
 	for rs.Next() {
-		var raw string
-		var j SpeechJob
-		if e = rs.Scan(&raw); e != nil {
+		var raw, instance, id string
+		if e = rs.Scan(&raw, &instance, &id); e != nil {
 			return nil, e
 		}
-		if e = json.Unmarshal([]byte(raw), &j); e != nil {
+		j, e := s.decodeJob(raw, instance, id)
+		if e != nil {
 			return nil, e
 		}
 		out = append(out, j)
@@ -385,6 +427,10 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 		var old SpeechJob
 		if json.Unmarshal([]byte(existing), &old) != nil {
 			writeError(w, &ResponseError{500, "Speech data unavailable"})
+			return
+		}
+		if old.Historical {
+			writeError(w, conflict("Historical job cannot be replayed"))
 			return
 		}
 		writeSpeechQueued(w, old, graph)
@@ -648,7 +694,11 @@ func (s *SpeechService) action(w http.ResponseWriter, r *http.Request) {
 			writeError(w, e)
 			return
 		}
-		write(w, 200, v)
+		out := make([]any, 0, len(v))
+		for _, j := range v {
+			out = append(out, speechOutput(j))
+		}
+		write(w, 200, out)
 		return
 	}
 	s.jobAction(w, r, scope, mode, id, false)
@@ -658,6 +708,34 @@ func (s *SpeechService) jobAction(w http.ResponseWriter, r *http.Request, scope,
 	j, e := s.get(scope, id, mode)
 	if e != nil {
 		writeError(w, e)
+		return
+	}
+	if j.Historical {
+		// Never requeue, resume, or delete an external audio source from a
+		// read-only import of historical metadata.
+		if strings.HasSuffix(path, "/retry") {
+			writeError(w, &ResponseError{410, "Historical audio not recovered; submit a new job"})
+			return
+		}
+		if r.Method == "DELETE" {
+			res, e := s.s.store.db.Exec("DELETE FROM speech_jobs WHERE id=? AND instance_id=? AND status=?", j.ID, j.InstanceID, j.Status)
+			if e != nil {
+				writeError(w, e)
+				return
+			}
+			n, _ := res.RowsAffected()
+			if n != 1 {
+				writeError(w, conflict("Historical job changed"))
+				return
+			}
+			if graph {
+				write(w, 200, Object{"messaging_product": "whatsapp", "id": id, "deleted": true, "cancelled": false, "source_removed": false, "source_retained": nil, "source_available": false})
+			} else {
+				write(w, 200, Object{"id": id, "deleted": true, "cancelled": false, "sourceRemoved": false, "sourceRetained": nil, "sourceAvailable": false})
+			}
+			return
+		}
+		write(w, 200, speechOutput(j))
 		return
 	}
 	if strings.HasSuffix(path, "/cancel") {

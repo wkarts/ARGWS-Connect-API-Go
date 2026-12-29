@@ -1,6 +1,7 @@
 package connect
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"os"
@@ -49,6 +50,10 @@ func storageMigrationFixture(t *testing.T, dir string, o databaseOptions) {
 	}
 	mediaRow := Object{"id": "history-media", "instanceId": i.ID, "messageId": "history-message", "fileName": "private-fixture.pdf", "type": "document", "mimetype": "application/pdf", "createdAt": "2026-01-01", "parentInstance": i.ID, "parentKeyId": "a", "parentRemoteJid": "50000@s.whatsapp.net"}
 	if e = writeNodeIntegrationRecord(s, tx, "Media", mediaRow); e != nil {
+		tx.Rollback()
+		t.Fatal(e)
+	}
+	if e = writeNodeSpeechHistory(s, tx, speechNodeFixture(t, "history-speech", i.ID)); e != nil {
 		tx.Rollback()
 		t.Fatal(e)
 	}
@@ -135,6 +140,7 @@ func TestStorageMigrationSQLiteRoundtrip(t *testing.T) {
 	if e != nil || str(archived, "fileName") != "private-fixture.pdf" || archived["bytesRecovered"] != false {
 		t.Fatal("historical media metadata lost or falsely recovered")
 	}
+	assertStorageSpeechHistory(t, s)
 	// Source is still intact and dry-run produces the original digest.
 	after, e := MigrateStorage(ctx, StorageMigrationOptions{SourceDir: src, TargetDir: dst, SourceProvider: "sqlite", TargetProvider: "sqlite"})
 	if e != nil || after.PlanSHA256 != plan.PlanSHA256 {
@@ -294,6 +300,7 @@ func testStorageRemoteRoundtrip(t *testing.T, remote databaseOptions, remoteDir 
 	if e != nil || str(archived, "fileName") != "private-fixture.pdf" || archived["bytesRecovered"] != false {
 		t.Fatal("historical media metadata lost or falsely recovered")
 	}
+	assertStorageSpeechHistory(t, s)
 	var id string
 	if e = s.db.QueryRow("SELECT id FROM messages ORDER BY ts DESC,rowid DESC LIMIT 1").Scan(&id); e != nil || id != "new" {
 		t.Fatal("remote roundtrip ordering changed")
@@ -409,5 +416,14 @@ func TestStorageMigrationLegacyWithoutIntegrationRecords(t *testing.T) {
 	}
 	if e = ActivateStorageMigration(ctx, dst, "sqlite", "", "", p.PlanSHA256); e != nil {
 		t.Fatal(e)
+	}
+}
+
+func assertStorageSpeechHistory(t *testing.T, s *Store) {
+	t.Helper()
+	svc := newSpeech(&Server{store: s})
+	j, e := svc.get("fixture-instance", "history-speech", "transcription")
+	if e != nil || !j.Historical || !bytes.Contains(j.historyPublic, []byte("historico privado")) || !bytes.Contains(j.historyPublic, []byte("9007199254740997")) {
+		t.Fatal("encrypted speech history lost across store migration")
 	}
 }

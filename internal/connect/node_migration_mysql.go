@@ -52,8 +52,8 @@ func openMySQLNodeSource(ctx context.Context, o NodeMigrationOptions) (*sql.DB, 
 	return db, name, nil
 }
 
-var mysqlNodeBoolFields = map[string]bool{"awaitUser": true, "configured": true, "pendingDisable": true, "orphanCleanupEnabled": true, "enabled": true, "rejectCall": true, "groupsIgnore": true, "alwaysOnline": true, "readMessages": true, "readStatus": true, "syncFullHistory": true, "webhookByEvents": true, "webhookBase64": true, "fromMe": true, "useTLS": true, "duplicateStatus": true, "signMsg": true, "reopenConversation": true, "conversationPending": true, "mergeBrazilContacts": true, "importContacts": true, "importMessages": true}
-var mysqlNodeJSONFields = map[string]bool{"Template.template": true, "IntegrationSession.context": true, "IntegrationSession.parameters": true, "ManagerEmbeddingSetting.allowedOrigins": true, "StorageCleanupPolicy.rules": true, "Webhook.headers": true, "Webhook.events": true, "Webhook.phoneNumbers": true, "Webhook.additionalTargets": true, "Rabbitmq.events": true, "Sqs.events": true, "Websocket.events": true, "Pusher.events": true, "Message.key": true, "Message.message": true, "Message.contextInfo": true, "MessageUpdate.pollUpdates": true, "Chat.labels": true, "LocalTemplate.components": true, "Chatwoot.ignoreJids": true}
+var mysqlNodeBoolFields = map[string]bool{"durationKnown": true, "awaitUser": true, "configured": true, "pendingDisable": true, "orphanCleanupEnabled": true, "enabled": true, "rejectCall": true, "groupsIgnore": true, "alwaysOnline": true, "readMessages": true, "readStatus": true, "syncFullHistory": true, "webhookByEvents": true, "webhookBase64": true, "fromMe": true, "useTLS": true, "duplicateStatus": true, "signMsg": true, "reopenConversation": true, "conversationPending": true, "mergeBrazilContacts": true, "importContacts": true, "importMessages": true}
+var mysqlNodeJSONFields = map[string]bool{"TranscriptionJob.segments": true, "Template.template": true, "IntegrationSession.context": true, "IntegrationSession.parameters": true, "ManagerEmbeddingSetting.allowedOrigins": true, "StorageCleanupPolicy.rules": true, "Webhook.headers": true, "Webhook.events": true, "Webhook.phoneNumbers": true, "Webhook.additionalTargets": true, "Rabbitmq.events": true, "Sqs.events": true, "Websocket.events": true, "Pusher.events": true, "Message.key": true, "Message.message": true, "Message.contextInfo": true, "MessageUpdate.pollUpdates": true, "Chat.labels": true, "LocalTemplate.components": true, "Chatwoot.ignoreJids": true}
 
 func mysqlNodeValue(model, column string, v any) (any, error) {
 	if v == nil {
@@ -138,6 +138,12 @@ func mysqlNodeVisit(ctx context.Context, tx *sql.Tx, schema string, visit func(s
 			}
 		}
 		q := "SELECT " + strings.Join(cols, ",") + " FROM " + prefix + mysqlNodeQuote(model.name) + " WHERE " + filter + " ORDER BY " + mysqlNodeQuote(nodeManagerOrder(model.name))
+		if model.name == nodeSpeechTable {
+			for i := range cols {
+				cols[i] = "u." + cols[i]
+			}
+			q = "SELECT " + strings.Join(cols, ",") + ",CASE WHEN JSON_EXTRACT(u.`checkpoint`,'$.durationKnown')=CAST('true' AS JSON) THEN 1 ELSE 0 END AS durationKnown,m.`instanceId` AS parentInstance FROM " + prefix + "`TranscriptionJob` u LEFT JOIN " + prefix + "`Message` m ON u.`messageId`=m.`id` WHERE " + nodeSpeechPredicate(mysqlNodeQuote, "u.", mysqlNodeAllowed(schema), true) + " ORDER BY u.`id`"
+		}
 		if model.name == "Message" || model.name == "Media" {
 			for i := range cols {
 				cols[i] = "u." + cols[i]

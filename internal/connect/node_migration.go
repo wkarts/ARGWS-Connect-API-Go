@@ -26,7 +26,7 @@ import (
 )
 
 const NodeMigrationReference = "4610f24de9156cb551bff8f6fd6ec6c92ce47df4"
-const nodeMigrationFormat = "node-metadata/v5"
+const nodeMigrationFormat = "node-metadata/v6"
 
 type NodeMigrationOptions struct {
 	SourceURI, SourceSchema, DataDir, ExpectedPlan string
@@ -62,6 +62,7 @@ var nodeTables = append([]nodeTable{
 	{"Chat", `"id","instanceId","remoteJid","name","labels","createdAt","updatedAt","unreadMessages"`},
 	{"Contact", `"id","instanceId","remoteJid","pushName","profilePicUrl","createdAt","updatedAt"`},
 	{"Message", `"id","instanceId","key","pushName","participant","messageType","message","contextInfo","source","messageTimestamp","status","sessionId"`},
+	{nodeSpeechTable, `"id","workerId","messageId","instanceId","mode","sourceType","originalFilename","sizeBytes","audioHash","provider","model","requestedModel","effectiveModel","engine","modelRevision","language","status","stage","progressPercent","processedDurationMs","heartbeatAt","controlHeartbeatAt","engineProgressAt","generation","leaseExpiresAt","deadlineAt","cancelRequestedAt","text","detectedLanguage","durationMs","segments","errorCode","errorMessage","attempts","createdAt","startedAt","completedAt","updatedAt","scopeKey","sourceBucket","sourceKey","sourceMimeType","sourceDeletedAt","sourceExpiresAt","protocolVersion"`},
 	{"Media", `"id","instanceId","messageId","fileName","type","mimetype","createdAt"`},
 	{"MessageUpdate", `"id","instanceId","messageId","keyId","remoteJid","fromMe","participant","pollUpdates","status"`},
 	{"Label", `"id","instanceId","labelId","name","color","predefinedId","createdAt","updatedAt"`},
@@ -318,6 +319,9 @@ func nodeTemplate(row Object) ([]TemplateComponent, error) {
 }
 func (v *nodeMigrationValidator) adjust(key string) { v.report.Adjustments[key]++ }
 func (v *nodeMigrationValidator) validate(table string, row Object) error {
+	if table == nodeSpeechTable {
+		return v.validateNodeSpeechHistory(row)
+	}
 	if nodeManagerModel(table) {
 		return v.validateNodeManager(table, row)
 	}
@@ -543,6 +547,14 @@ func nodeVisit(ctx context.Context, tx *sql.Tx, schema string, visit func(string
 			}
 		}
 		q := "SELECT to_jsonb(source_row)::text FROM (SELECT " + t.columns + " FROM " + pq.QuoteIdentifier(schema) + "." + pq.QuoteIdentifier(t.name) + " WHERE " + filter + " ORDER BY " + order + ") source_row ORDER BY source_row." + order
+		if t.name == nodeSpeechTable {
+			cols := strings.Split(t.columns, ",")
+			for i := range cols {
+				cols[i] = "u." + cols[i]
+			}
+			prefix := pq.QuoteIdentifier(schema) + "."
+			q = "SELECT to_jsonb(source_row)::text FROM (SELECT " + strings.Join(cols, ",") + `, COALESCE(u."checkpoint"->'durationKnown'='true'::jsonb,false) AS "durationKnown", m."instanceId" AS "parentInstance" FROM ` + prefix + `"TranscriptionJob" u LEFT JOIN ` + prefix + `"Message" m ON u."messageId"=m."id" WHERE ` + nodeSpeechPredicate(pq.QuoteIdentifier, "u.", nodeAllowedInstanceIDs(schema), false) + `) source_row ORDER BY source_row."id"`
+		}
 		if t.name == "Message" || t.name == "Media" {
 			cols := strings.Split(t.columns, ",")
 			for i := range cols {
@@ -660,6 +672,17 @@ func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string, mysqlSource bo
 		}
 	}
 	for _, model := range nodeTables {
+		if model.name == nodeSpeechTable {
+			var count int64
+			predicate := nodeSpeechPredicate(quote, "", allowed, mysqlSource)
+			if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(schema)+"."+quote(model.name)+" WHERE NOT COALESCE("+predicate+",false)").Scan(&count); e != nil {
+				return nil, errors.New("cannot inventory nonterminal or unscoped source speech jobs")
+			}
+			if count > 0 {
+				out[model.name+".nonterminalOrUnscoped"] = count
+			}
+			continue
+		}
 		if nodeManagerModel(model.name) && model.name != "StorageCleanupExecution" {
 			continue
 		}
@@ -784,7 +807,7 @@ func MigrateNode(ctx context.Context, o NodeMigrationOptions) (NodeMigrationRepo
 	b, _ = json.Marshal(r.Adjustments)
 	nodeHash(h, "adjustments", b)
 	r.PlanSHA256 = hex.EncodeToString(h.Sum(nil))
-	r.RequiresPartialApproval = len(r.Unmapped) > 0 || r.Adjustments["receiptPollDataNotMapped"] > 0 || r.Adjustments["receiptParticipantNotMapped"] > 0 || r.Adjustments["duplicateReceiptStatusCoalesced"] > 0 || r.Adjustments["missingSettingsUseSafeDefaults"] > 0 || r.Adjustments["pusherPrivateChannelDerived"] > 0 || r.Adjustments["pusherTLSRequired"] > 0 || r.Adjustments["chatwootRequiresSecretAndInboxValidation"] > 0 || r.Adjustments["chatwootBulkImportOrMergeNotSupported"] > 0 || r.Adjustments["metaCompatibilityRequiresActivation"] > 0 || r.Adjustments["botRequiresActivation"] > 0 || r.Adjustments["botCredentialNeedsReview"] > 0 || r.Adjustments["botSourceOptionsRequireReview"] > 0 || r.Adjustments["botFallbackNotMapped"] > 0 || r.Adjustments["metaBusinessLocalTokenRotated"] > 0 || r.Adjustments["metaBusinessRequiresVerification"] > 0 || r.Adjustments["managerSettingsRequireReview"] > 0 || r.Adjustments["cleanupExecutionInterrupted"] > 0 || r.Adjustments["integrationSnapshotRequiresVerification"] > 0 || r.Adjustments["mediaBytesRequireRecovery"] > 0
+	r.RequiresPartialApproval = len(r.Unmapped) > 0 || r.Adjustments["receiptPollDataNotMapped"] > 0 || r.Adjustments["receiptParticipantNotMapped"] > 0 || r.Adjustments["duplicateReceiptStatusCoalesced"] > 0 || r.Adjustments["missingSettingsUseSafeDefaults"] > 0 || r.Adjustments["pusherPrivateChannelDerived"] > 0 || r.Adjustments["pusherTLSRequired"] > 0 || r.Adjustments["chatwootRequiresSecretAndInboxValidation"] > 0 || r.Adjustments["chatwootBulkImportOrMergeNotSupported"] > 0 || r.Adjustments["metaCompatibilityRequiresActivation"] > 0 || r.Adjustments["botRequiresActivation"] > 0 || r.Adjustments["botCredentialNeedsReview"] > 0 || r.Adjustments["botSourceOptionsRequireReview"] > 0 || r.Adjustments["botFallbackNotMapped"] > 0 || r.Adjustments["metaBusinessLocalTokenRotated"] > 0 || r.Adjustments["metaBusinessRequiresVerification"] > 0 || r.Adjustments["managerSettingsRequireReview"] > 0 || r.Adjustments["cleanupExecutionInterrupted"] > 0 || r.Adjustments["integrationSnapshotRequiresVerification"] > 0 || r.Adjustments["mediaBytesRequireRecovery"] > 0 || r.Adjustments["speechHistoryRequiresRecovery"] > 0
 	if r.Mapped["Instance"] == 0 {
 		return r, errors.New("source contains no supported WhatsApp instances")
 	}
@@ -853,6 +876,9 @@ func applyNodeSnapshot(ctx context.Context, source *sql.Tx, schema, dir string, 
 	return nil
 }
 func writeNodeRow(s *Store, tx *portableTx, table string, row Object) error {
+	if table == nodeSpeechTable {
+		return writeNodeSpeechHistory(s, tx, row)
+	}
 	if nodeManagerModel(table) {
 		return writeNodeManager(tx, table, row)
 	}
