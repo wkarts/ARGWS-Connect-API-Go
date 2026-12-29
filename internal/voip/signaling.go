@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
 	"strings"
@@ -134,7 +135,7 @@ func BuildReject(v SignalID) (waBinary.Node, error) {
 }
 func BuildTerminate(v SignalID, reason string) (waBinary.Node, error) {
 	switch reason {
-	case "", "hangup", "timeout", "busy", "rejected", "accepted_elsewhere":
+	case "", "hangup", "timeout", "busy", "rejected", "accepted_elsewhere", "failed":
 	default:
 		return waBinary.Node{}, ErrSignal
 	}
@@ -156,4 +157,46 @@ func BuildMute(v SignalID, muted bool) (waBinary.Node, error) {
 // the correlated remote accept. It never claims connectivity by itself.
 func BuildAcceptedTransport(v SignalID) (waBinary.Node, error) {
 	return callNode(v, "transport", waBinary.Attrs{"transport-message-type": "1", "p2p-cand-round": "1"}, []waBinary.Node{node("net", waBinary.Attrs{"medium": "2", "protocol": "0"})})
+}
+
+// BuildRelayLatency reports only the announced public relay addresses and
+// measured/advertised latency; no token, ICE password or media key is sent.
+// The caller supplies participants verified as belonging to this call.
+func BuildRelayLatency(v SignalID, ack RelayAck, destinations []types.JID) (waBinary.Node, error) {
+	if len(destinations) > 16 {
+		return waBinary.Node{}, ErrSignal
+	}
+	seen := map[string]bool{}
+	var children []waBinary.Node
+	for _, candidate := range ack.Candidates {
+		if candidate.Name == "" || seen[candidate.Name] || !dialableRelayAddress(candidate.Address) {
+			continue
+		}
+		seen[candidate.Name] = true
+		ip := candidate.Address.Addr().AsSlice()
+		raw := append([]byte{}, ip...)
+		raw = append(raw, byte(candidate.Address.Port()>>8), byte(candidate.Address.Port()))
+		var latency uint64 = 0x2000000
+		if candidate.RTT != nil {
+			latency += uint64(*candidate.RTT)
+		}
+		children = append(children, waBinary.Node{Tag: "te", Attrs: waBinary.Attrs{"latency": fmt.Sprint(latency), "relay_name": candidate.Name}, Content: raw})
+	}
+	if len(children) == 0 {
+		return waBinary.Node{}, ErrRelayUnavailable
+	}
+	if len(destinations) > 0 {
+		var list []waBinary.Node
+		unique := map[types.JID]bool{}
+		for _, d := range destinations {
+			if !validPeer(d) || unique[d] {
+				return waBinary.Node{}, ErrSignal
+			}
+			unique[d] = true
+			list = append(list, node("to", waBinary.Attrs{"jid": d}))
+		}
+		children = append(children, waBinary.Node{Tag: "destination", Content: list})
+	}
+	v.Peer = v.Peer.ToNonAD()
+	return callNode(v, "relaylatency", nil, children)
 }

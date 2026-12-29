@@ -87,3 +87,39 @@ func TestRelayAddressRejectsUnsafe(t *testing.T) {
 		t.Fatal("IPv6 endpoint parsing")
 	}
 }
+
+func TestIncomingRelayEnvelopeRequiresExactCompleteMaterial(t *testing.T) {
+	creator := types.NewJID("54321", types.DefaultUserServer)
+	fixture := ackFixture()
+	n := waBinary.Node{Tag: "offer", Attrs: waBinary.Attrs{"call-id": "call1", "call-creator": creator}, Content: fixture.GetChildren()}
+	r, e := ParseIncomingRelayEnvelope(n, "call1", creator)
+	if e != nil || r.SelfPID == nil || r.PeerPID == nil || len(r.Candidates) != 3 {
+		t.Fatalf("complete offer relay: %v", e)
+	}
+	r.ClearSecrets()
+	if _, e = ParseIncomingRelayEnvelope(n, "wrong", creator); e == nil {
+		t.Fatal("wrong call accepted")
+	}
+	if _, e = ParseIncomingRelayEnvelope(n, "call1", types.NewJID("11111", types.DefaultUserServer)); e == nil {
+		t.Fatal("wrong creator accepted")
+	}
+	n.Tag = "transport"
+	if _, e = ParseIncomingRelayEnvelope(n, "call1", creator); e != nil {
+		t.Fatal("complete transport rejected")
+	}
+	children := n.GetChildren()
+	for i := range children {
+		if children[i].Tag == "relay" {
+			delete(children[i].Attrs, "self_pid")
+		}
+	}
+	n.Content = children
+	if _, e = ParseIncomingRelayEnvelope(n, "call1", creator); e == nil {
+		t.Fatal("missing PID accepted")
+	}
+	n.Content = []waBinary.Node{{Tag: "te", Attrs: waBinary.Attrs{"latency": "1", "relay_name": "fixture"}, Content: []byte{1, 1, 1, 1, 13, 150}}}
+	n.Tag = "relaylatency"
+	if _, e = ParseIncomingRelayEnvelope(n, "call1", creator); e == nil {
+		t.Fatal("latency only treated as credentials")
+	}
+}

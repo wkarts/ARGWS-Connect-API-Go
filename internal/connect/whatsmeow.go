@@ -157,15 +157,21 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 			tracker.observe("preaccept", v.BasicCallMeta)
 		}
 	case *events.CallAccept:
-		if tracker != nil && tracker.observeAccept(v.BasicCallMeta, v.Data) {
-			w.maybeStartNativeOutgoingMedia(c, tracker, v.CallID)
+		if tracker != nil {
+			if tracker.observeAccept(v.BasicCallMeta, v.Data) {
+				w.maybeStartNativeOutgoingMedia(c, tracker, v.CallID)
+			} else if c.Store != nil {
+				tracker.observeOwnCompanionAccept(v.BasicCallMeta, c.Store.GetJID(), c.Store.GetLID())
+			}
 		}
 	case *events.CallTransport:
 		if tracker != nil {
+			tracker.observeIncomingRelay(v.BasicCallMeta, v.Data)
 			tracker.observe("transport", v.BasicCallMeta)
 		}
 	case *events.CallRelayLatency:
 		if tracker != nil {
+			tracker.observeIncomingRelay(v.BasicCallMeta, v.Data)
 			tracker.observe("relaylatency", v.BasicCallMeta)
 		}
 	case *events.CallReject:

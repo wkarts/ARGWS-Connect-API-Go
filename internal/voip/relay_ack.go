@@ -235,7 +235,38 @@ func ParseOfferRelayAck(ack waBinary.Node, requestID, callID string) (RelayAck, 
 	if _, exists := ack.Attrs["error"]; exists {
 		return result, ErrRelayAck
 	}
-	children := ack.GetChildren()
+	return parseRelayEnvelope(ack.GetChildren())
+}
+
+// ParseIncomingRelayEnvelope consumes only a complete authenticated offer or
+// correlated transport/relaylatency node. The owning tracker verifies the
+// event's exact sender device before calling this parser; this is not an
+// arbitrary HTTP protocol-node API. Never combine tokens from separate frames.
+func ParseIncomingRelayEnvelope(n waBinary.Node, callID string, creator types.JID) (RelayAck, error) {
+	if callID == "" || creator.IsEmpty() || n.Attrs["call-id"] != callID || n.Attrs["call-creator"] != creator {
+		return RelayAck{}, ErrRelayAck
+	}
+	switch n.Tag {
+	case "offer", "transport", "relaylatency":
+	default:
+		return RelayAck{}, ErrRelayAck
+	}
+	if _, err := n.Attrs["error"]; err {
+		return RelayAck{}, ErrRelayAck
+	}
+	r, e := parseRelayEnvelope(n.GetChildren())
+	if e != nil {
+		return RelayAck{}, e
+	}
+	if r.SelfPID == nil || r.PeerPID == nil {
+		r.ClearSecrets()
+		return RelayAck{}, ErrRelayUnavailable
+	}
+	return r, nil
+}
+
+func parseRelayEnvelope(children []waBinary.Node) (RelayAck, error) {
+	var result RelayAck
 	if len(children) > 256 {
 		return result, ErrRelayAck
 	}

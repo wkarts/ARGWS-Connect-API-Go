@@ -70,24 +70,6 @@ func authenticatedPeerAlias(ctx context.Context, c *whatsmeow.Client, device, ac
 	}
 	return account.ToNonAD(), nil
 }
-func participantMatches(ctx context.Context, c *whatsmeow.Client, participants []types.JID, device types.JID) bool {
-	// Some relay ACKs omit participant entries. The authenticated offer's
-	// destination/selected device still supplies the identity in that case.
-	if len(participants) == 0 {
-		return true
-	}
-	for _, p := range participants {
-		if p == device {
-			return true
-		}
-		if p.Device == device.Device && p.RawAgent == device.RawAgent && p.Integrator == device.Integrator && p.Server != device.Server {
-			if _, err := authenticatedPeerAlias(ctx, c, device, p); err == nil {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 // maybeStartNativeOutgoingMedia is reachable only from an explicit internal
 // offer followed by a correlated remote accept and authenticated relay ACK.
@@ -131,10 +113,8 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 		stop()
 		return nil, err
 	}
-	if !participantMatches(ctx, client, claim.ack.Participants, own) || !participantMatches(ctx, client, claim.ack.Participants, claim.peer) {
-		stop()
-		return nil, voip.ErrSignal
-	}
+	// Participant hints may omit our own device or include only other
+	// companions. They cannot replace the exact store/offer/accept identity.
 	encrypted, err := inspectAcceptMedia(claim.accept, claim.call.Snapshot().Video)
 	if err != nil {
 		stop()
@@ -203,6 +183,26 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 	}
 	route := claim.signal
 	route.Peer = claim.peer // route to accepted device, not the account-level alias
+	// Stop ringing other devices only when their account mapping is already
+	// verified. A same device under another PN/LID is never terminated.
+	othersCtx, othersCancel := context.WithTimeout(claim.ctx, 4*time.Second)
+	for _, other := range claim.otherDevices {
+		if othersCtx.Err() != nil || other.Device == claim.peer.Device || other.ToNonAD() == pn.ToNonAD() || (!lid.IsEmpty() && other.ToNonAD() == lid.ToNonAD()) {
+			continue
+		}
+		if _, e := authenticatedPeerAlias(othersCtx, client, other, claim.signal.Peer); e != nil {
+			continue
+		}
+		loser := claim.signal
+		loser.Peer = other
+		if frame, e := voip.BuildTerminate(loser, "accepted_elsewhere"); e == nil {
+			_ = (waVoIPSignal{client: client}).Send(othersCtx, frame)
+		}
+	}
+	othersCancel()
+	if claim.ctx.Err() != nil || claim.call.Snapshot().State != voip.Connecting {
+		return nil, voip.ErrTransition
+	}
 	transport, err := voip.BuildAcceptedTransport(route)
 	if err != nil {
 		return nil, err
