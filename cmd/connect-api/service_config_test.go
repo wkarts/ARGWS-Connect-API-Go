@@ -63,3 +63,24 @@ func TestServiceConfigPatchPreservesSecrets(t *testing.T) {
 		t.Fatal("safe field unavailable")
 	}
 }
+
+func TestServiceDatabaseConfiguration(t *testing.T) {
+	good := `{"AUTHENTICATION_API_KEY":"synthetic-fixture-key","DATABASE_PROVIDER":"postgresql","DATABASE_CONNECTION_URI":"postgresql://fixture:secret@db/connect?sslmode=require","DATABASE_SCHEMA":"connect_api_go"}`
+	cfg, e := decodeServiceConfig(strings.NewReader(good))
+	if e != nil {
+		t.Fatal(e)
+	}
+	info := serviceConfigInfo(cfg)["fields"].(map[string]string)
+	if info["DATABASE_PROVIDER"] != "postgresql" || info["DATABASE_SCHEMA"] != "connect_api_go" || info["DATABASE_CONNECTION_URI"] != "" || strings.Contains(strings.Join([]string{info["DATABASE_PROVIDER"], info["DATABASE_SCHEMA"]}, " "), "secret") {
+		t.Fatal("database configuration visibility")
+	}
+	if _, e = mergeServiceConfig(cfg, map[string]string{"DATABASE_PROVIDER": "sqlite", "DATABASE_CONNECTION_URI": "", "DATABASE_SCHEMA": ""}); e == nil {
+		t.Fatal("implicit storage migration accepted")
+	}
+	if _, e = mergeServiceConfig(cfg, map[string]string{"DATABASE_SCHEMA": "other"}); e == nil {
+		t.Fatal("schema change accepted")
+	}
+	if _, e = mergeServiceConfig(cfg, map[string]string{"DATABASE_CONNECTION_URI": "postgresql://fixture:new-secret@db/connect?sslmode=require"}); e != nil {
+		t.Fatal("credential rotation blocked")
+	}
+}

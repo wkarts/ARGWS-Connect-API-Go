@@ -16494,7 +16494,7 @@
         ],
         "summary": "Set",
         "operationId": "post_settings_set_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/settings.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente",
+        "description": "Endpoint descoberto do código em `src/api/routes/settings.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente\n\nA opção voipMaxConcurrentCalls depende do motor nativo explicitamente habilitado; sem esse modo, o ajuste retorna 501.",
         "parameters": [
           {
             "name": "instanceName",
@@ -16550,7 +16550,14 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": true
+                "additionalProperties": true,
+                "properties": {
+                  "voipMaxConcurrentCalls": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Capacidade por instância do motor VoIP nativo experimental. Quando habilitado, utiliza o menor valor entre este inteiro positivo e a capacidade global ZAPO_VOIP_MAX_CONCURRENT_CALLS."
+                  }
+                }
               }
             }
           }
@@ -26320,6 +26327,11 @@
             "type": "string",
             "writeOnly": true,
             "description": "Token exclusivo de instância externa, diferente do token local. Preferir segredo FINDHUB_UPSTREAM_INSTANCES_JSON."
+          },
+          "voipMaxConcurrentCalls": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Capacidade por instância do motor VoIP nativo experimental. Quando habilitado, utiliza o menor valor entre este inteiro positivo e a capacidade global ZAPO_VOIP_MAX_CONCURRENT_CALLS."
           }
         },
         "required": [

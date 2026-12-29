@@ -64,7 +64,7 @@ const adminKey = "fixture-global-key-only"
 func setup(t *testing.T) (*Server, map[string]*fakeEngine) {
 	t.Helper()
 	fakes := map[string]*fakeEngine{}
-	s, e := NewServer(t.TempDir(), adminKey, "https://fixture.invalid", func(i Instance, emit func(Event)) (Engine, error) {
+	s, e := newContractTestServer(t, t.TempDir(), adminKey, "https://fixture.invalid", func(i Instance, emit func(Event)) (Engine, error) {
 		f := &fakeEngine{state: "close", emit: emit}
 		fakes[i.Name] = f
 		return f, nil
@@ -180,7 +180,7 @@ func TestWebhookDeliveryAndSSRF(t *testing.T) {
 		t.Fatal("SSRF protection failed")
 	}
 	f := map[string]*fakeEngine{}
-	s, err := NewServer(t.TempDir(), adminKey, "", func(i Instance, emit func(Event)) (Engine, error) {
+	s, err := newContractTestServer(t, t.TempDir(), adminKey, "", func(i Instance, emit func(Event)) (Engine, error) {
 		x := &fakeEngine{state: "close", emit: emit}
 		f[i.Name] = x
 		return x, nil
@@ -206,7 +206,7 @@ func TestStorePersistsAcrossRestart(t *testing.T) {
 	factory := func(i Instance, emit func(Event)) (Engine, error) {
 		return &fakeEngine{state: "close", emit: emit}, nil
 	}
-	s, e := NewServer(dir, adminKey, "", factory, nil)
+	s, e := newContractTestServer(t, dir, adminKey, "", factory, nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -214,7 +214,7 @@ func TestStorePersistsAcrossRestart(t *testing.T) {
 	if e = s.Close(); e != nil {
 		t.Fatal(e)
 	}
-	s, e = NewServer(dir, adminKey, "", factory, nil)
+	s, e = newContractTestServer(t, dir, adminKey, "", factory, nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -222,7 +222,7 @@ func TestStorePersistsAcrossRestart(t *testing.T) {
 	want(t, s, "GET", "/instance/connectionState/one", "one-token", "", 200)
 }
 func TestRealWhatsMeowStoreOffline(t *testing.T) {
-	s, e := NewServer(t.TempDir(), adminKey, "", nil, nil)
+	s, e := newContractTestServer(t, t.TempDir(), adminKey, "", nil, nil)
 	if e != nil {
 		t.Fatal(e)
 	}

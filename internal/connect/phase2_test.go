@@ -128,7 +128,7 @@ func TestWebhookBase64ExplicitAndNoToken(t *testing.T) {
 	}))
 	defer remote.Close()
 	f := map[string]*fakeEngine{}
-	s, e := NewServer(t.TempDir(), adminKey, "", func(i Instance, emit func(Event)) (Engine, error) {
+	s, e := newContractTestServer(t, t.TempDir(), adminKey, "", func(i Instance, emit func(Event)) (Engine, error) {
 		x := &fakeEngine{state: "open", emit: emit}
 		f[i.Name] = x
 		return x, nil
@@ -151,7 +151,7 @@ func TestWebhookBase64ExplicitAndNoToken(t *testing.T) {
 	}
 }
 func TestRealWAExplicitNoVoIPCapability(t *testing.T) {
-	s, e := NewServer(t.TempDir(), adminKey, "", nil, nil)
+	s, e := newContractTestServer(t, t.TempDir(), adminKey, "", nil, nil)
 	if e != nil {
 		t.Fatal(e)
 	}

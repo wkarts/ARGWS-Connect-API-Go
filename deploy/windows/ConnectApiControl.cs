@@ -98,6 +98,7 @@ namespace ConnectApiGo.Windows {
     sealed class ConfigWindow:Form {
         readonly TableLayoutPanel table=new TableLayoutPanel();
         readonly Dictionary<string,TextBox> edits=new Dictionary<string,TextBox>();
+        readonly ComboBox database=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
         readonly CheckBox s3=new CheckBox(),rabbit=new CheckBox(),auto=new CheckBox(),showKey=new CheckBox();
         readonly Label status=new Label(),note=new Label();
         readonly FlowLayoutPanel actions=new FlowLayoutPanel();
@@ -117,7 +118,12 @@ namespace ConnectApiGo.Windows {
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,220));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             scroll.Controls.Add(table);outer.Controls.Add(scroll,0,1);
             AddText("Status do serviço",status);
-            AddText("Banco de dados",new Label{Text="SQLite integrado (PostgreSQL, MySQL e Redis ainda não homologados)",AutoSize=true,MaximumSize=new Size(460,0)});
+            database.Items.AddRange(new object[]{"SQLite integrado (local)","PostgreSQL (metadados externos)"});
+            database.SelectedIndex=0;AddText("Banco de dados",database);
+            AddEdit("DATABASE_CONNECTION_URI","URI PostgreSQL (secreto)","").UseSystemPasswordChar=true;
+            AddEdit("DATABASE_SCHEMA","Schema PostgreSQL","connect_api_go");
+            AddText("",new Label{Text="As sessões WhatsApp e a chave local permanecem na pasta de dados. A troca de banco exige migração explícita.",AutoSize=true,MaximumSize=new Size(460,0)});
+            database.SelectedIndexChanged+=(o,e)=>DatabaseFields();DatabaseFields();
             AddEdit("LISTEN_ADDR","IP e porta","127.0.0.1:8080");
             AddEdit("SERVER_URL","URL pública (opcional)","");
             var path=AddEdit("DATA_DIR","Diretório de dados",Path.Combine(Native.Root,"data"));
@@ -184,19 +190,30 @@ namespace ConnectApiGo.Windows {
                 if(!values.ContainsKey("DATA_DIR") || edits["DATA_DIR"].Text=="")edits["DATA_DIR"].Text=Path.Combine(Native.Root,"data");
             } else if(edits["AUTHENTICATION_API_KEY"].Text=="") edits["AUTHENTICATION_API_KEY"].Text=Native.NewKey();
             edits["DATA_DIR"].ReadOnly=configured;browse.Enabled=!configured;
+            database.SelectedIndex=(Value("DATABASE_PROVIDER")=="postgresql" || Value("DATABASE_PROVIDER")=="postgres")?1:0;
+            database.Enabled=!configured; edits["DATABASE_CONNECTION_URI"].Text="";
+            DatabaseFields();
             s3.Checked=Value("S3_ENABLED")=="true";rabbit.Checked=Value("RABBITMQ_ENABLED")=="true";
             auto.Checked=Value("AUTO_CONNECT")!="false";RefreshStatus();
+        }
+        void DatabaseFields(){
+            bool pg=database.SelectedIndex==1;
+            edits["DATABASE_CONNECTION_URI"].Enabled=pg;
+            edits["DATABASE_SCHEMA"].Enabled=pg && !configured;
         }
         string Value(string key){object o;return values.TryGetValue(key,out o)?Convert.ToString(o):"";}
         Dictionary<string,string> Snapshot() {
             var result=new Dictionary<string,string>();
             foreach(var kv in edits) {
                 if(kv.Key=="DATA_DIR" && configured)continue;
+                if(kv.Key=="DATABASE_CONNECTION_URI" && database.SelectedIndex!=1)continue;
+                if(kv.Key=="DATABASE_SCHEMA" && (database.SelectedIndex!=1 || configured))continue;
                 string text=kv.Value.Text.Trim();
                 if(text.Length==0 && kv.Key!="AUTHENTICATION_API_KEY" && kv.Key!="ALLOWED_PRIVATE_HOSTS" && kv.Key!="S3_BUCKET" && kv.Key!="S3_REGION")continue;
                 if(text.Length==0 && configured && kv.Key=="AUTHENTICATION_API_KEY")continue;
                 result.Add(kv.Key,text);
             }
+            if(!configured)result["DATABASE_PROVIDER"]=database.SelectedIndex==1?"postgresql":"sqlite";
             result["AUTO_CONNECT"]=auto.Checked?"true":"false";
             result["S3_ENABLED"]=s3.Checked?"true":"false";
             result["RABBITMQ_ENABLED"]=rabbit.Checked?"true":"false";

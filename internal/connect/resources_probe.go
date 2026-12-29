@@ -19,6 +19,9 @@ import (
 // or queues, upload files or publish messages. Do not log provider errors that
 // can include URI credentials.
 func ProbeConfiguredResources(ctx context.Context) error {
+	if e := probeDatabase(ctx); e != nil {
+		return e
+	}
 	if s3Enabled() {
 		server := &Server{network: NewNetwork(strings.Split(os.Getenv("ALLOWED_PRIVATE_HOSTS"), ","))}
 		client, bucket, err := server.s3Client(false)

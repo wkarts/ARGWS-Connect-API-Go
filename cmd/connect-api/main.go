@@ -86,6 +86,13 @@ func runServer(ctx context.Context, ready func()) error {
 			return nil
 		}
 		return err
+	case <-server.DatabaseLost():
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = h.Shutdown(c)
+		_ = h.Close()
+		<-finished
+		return errors.New("external database ownership lost; restart after recovery")
 	case <-ctx.Done():
 		c, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()

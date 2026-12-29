@@ -36,7 +36,7 @@ func TestSyntheticConcurrentInstances(t *testing.T) {
 	const perInstance = 20
 	for _, instances := range []int{100, 200, 500} {
 		t.Run(fmt.Sprint(instances), func(t *testing.T) {
-			s, err := NewServer(t.TempDir(), adminKey, "", func(i Instance, emit func(Event)) (Engine, error) {
+			s, err := newContractTestServer(t, t.TempDir(), adminKey, "", func(i Instance, emit func(Event)) (Engine, error) {
 				return &loadEngine{fakeEngine: fakeEngine{state: "open", emit: emit}}, nil
 			}, nil)
 			if err != nil {

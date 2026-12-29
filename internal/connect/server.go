@@ -52,13 +52,14 @@ type Server struct {
 	ctx            context.Context
 	cancel         context.CancelFunc
 	wg             sync.WaitGroup
+	databaseLost   chan struct{}
 }
 
 func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*Server, error) {
 	if len(key) < 16 {
 		return nil, errors.New("AUTHENTICATION_API_KEY must contain at least 16 characters")
 	}
-	store, e := OpenStore(dir)
+	store, e := openStoreConfigured(dir)
 	if e != nil {
 		return nil, e
 	}
@@ -70,6 +71,11 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{store: store, factory: factory, network: network, tokenHash: digest(key), dataDir: dir, serverURL: serverURL, mux: http.NewServeMux(), engines: map[string]Engine{}, ctx: ctx, cancel: cancel}
+	if store.db.postgres {
+		s.databaseLost = make(chan struct{})
+		s.wg.Add(1)
+		go s.watchDatabase()
+	}
 	s.metaRequest = s.metaHTTPRequest
 	s.bots = newBots(s)
 	s.externalEvents = newEvents(s)
@@ -153,7 +159,38 @@ func (s *Server) Restore(ctx context.Context) error {
 	}
 	return nil
 }
+
+// DatabaseLost is closed if an external metadata connection can no longer
+// prove ownership. The executable shuts down rather than reconnecting behind
+// the advisory lock. For the embedded database it is nil.
+func (s *Server) DatabaseLost() <-chan struct{} { return s.databaseLost }
+func (s *Server) watchDatabase() {
+	defer s.wg.Done()
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-tick.C:
+			ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+			e := s.store.db.PingContext(ctx)
+			cancel()
+			if e != nil && s.ctx.Err() == nil {
+				close(s.databaseLost)
+				s.cancel()
+				return
+			}
+		}
+	}
+}
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	select {
+	case <-s.databaseLost:
+		write(w, 503, Object{"status": "down"})
+		return
+	default:
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	defer func() {
@@ -1493,6 +1530,17 @@ func mergeSettings(old, b Object, allowOther bool) (Object, error) {
 		case "groupsIgnore", "rejectCall", "alwaysOnline", "readMessages", "readStatus", "syncFullHistory":
 			if _, ok := v.(bool); !ok {
 				return nil, bad("setting must be boolean")
+			}
+			old[k] = v
+		case "voipMaxConcurrentCalls":
+			if !nativeVoIPConfigured() {
+				if !allowOther {
+					return nil, ErrUnsupported
+				}
+				continue
+			}
+			if _, ok := nativeInstanceLimit(v); !ok {
+				return nil, bad("voipMaxConcurrentCalls must be a positive integer")
 			}
 			old[k] = v
 		case "msgCall":

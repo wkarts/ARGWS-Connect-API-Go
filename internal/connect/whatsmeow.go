@@ -85,7 +85,7 @@ func (w *WA) newClient() error {
 	}
 	w.voipCalls = newWACallTracker()
 	if w.nativeVoIP {
-		w.voipCalls.limit = nativeVoIPLimit()
+		w.voipCalls.limit = effectiveNativeLimit(nativeVoIPLimit(), w.settings)
 	}
 	w.offerAcks = newOfferAckGate(w.ctx, 8)
 	w.client = c
@@ -1313,6 +1313,11 @@ func (w *WA) Configure(settings Object) {
 	w.settings = Object{}
 	for k, v := range settings {
 		w.settings[k] = v
+	}
+	if w.nativeVoIP && w.voipCalls != nil {
+		w.voipCalls.mu.Lock()
+		w.voipCalls.limit = effectiveNativeLimit(nativeVoIPLimit(), w.settings)
+		w.voipCalls.mu.Unlock()
 	}
 	w.mu.Unlock()
 }

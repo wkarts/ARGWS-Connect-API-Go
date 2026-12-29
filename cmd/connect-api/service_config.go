@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"connect-api-go/internal/connect"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,9 +15,9 @@ import (
 const maxServiceConfig = 1 << 20
 
 // Explicit allowlist: never accept PATH, DLL search settings, arbitrary
-// environment names or a provider presented as supported before it is wired.
+// environment names. Database options use the same validation as runtime.
 var serviceKeys = map[string]bool{
-	"AUTHENTICATION_API_KEY": true, "LISTEN_ADDR": true, "DATA_DIR": true, "SERVER_URL": true, "AUTO_CONNECT": true,
+	"AUTHENTICATION_API_KEY": true, "LISTEN_ADDR": true, "DATA_DIR": true, "SERVER_URL": true, "AUTO_CONNECT": true, "DATABASE_PROVIDER": true, "DATABASE_CONNECTION_URI": true, "DATABASE_SCHEMA": true,
 	"ALLOW_LEGACY_BAILEYS_ALIAS": true, "CONNECT_NATIVE_VOIP_ENABLED": true, "ZAPO_VOIP_ENABLED": true, "ZAPO_VOIP_MAX_CONCURRENT_CALLS": true, "ALLOWED_PRIVATE_HOSTS": true, "ALLOWED_PROXY_HOSTS": true,
 	"SPEECH_ENABLED": true, "DICTATION_ENABLED": true, "SPEECH_PROVIDER": true, "SPEECH_MODEL": true, "SPEECH_OPENAI_API_KEY": true, "SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON": true, "SPEECH_LANGUAGE": true,
 	"OPERATIONS_AGENT_URL": true, "OPERATIONS_AGENT_TOKEN": true, "MANAGER_IFRAME_ENABLED": true, "MANAGER_FRAME_ANCESTORS": true,
@@ -92,7 +93,7 @@ func validateServiceConfig(values map[string]string) error {
 	if dir := values["DATA_DIR"]; dir != "" && !filepath.IsAbs(dir) {
 		return errors.New("data directory must be absolute")
 	}
-	return nil
+	return connect.ValidateDatabaseConfiguration(values["DATABASE_PROVIDER"], values["DATABASE_CONNECTION_URI"], values["DATABASE_SCHEMA"])
 }
 
 // The configurator may change a subset of fields; absent values are retained.
@@ -110,6 +111,29 @@ func mergeServiceConfig(old, patch map[string]string) (map[string]string, error)
 		if key == "DATA_DIR" && old != nil && value != old[key] {
 			return nil, errors.New("data directory cannot be changed through settings; migrate and back up separately")
 		}
+		if old != nil && (key == "DATABASE_PROVIDER" || key == "DATABASE_SCHEMA") {
+			prior := old[key]
+			if key == "DATABASE_PROVIDER" {
+				if prior == "" || prior == "sqlite3" {
+					prior = "sqlite"
+				}
+				if value == "sqlite3" {
+					value = "sqlite"
+				}
+				if prior == "postgres" {
+					prior = "postgresql"
+				}
+				if value == "postgres" {
+					value = "postgresql"
+				}
+			}
+			if key == "DATABASE_SCHEMA" && (old["DATABASE_PROVIDER"] == "postgresql" || old["DATABASE_PROVIDER"] == "postgres") && prior == "" {
+				prior = "connect_api_go"
+			}
+			if value != prior {
+				return nil, errors.New("database backend or schema cannot be changed through settings; migrate and back up separately")
+			}
+		}
 		values[key] = value
 	}
 	if err := validateServiceConfig(values); err != nil {
@@ -121,7 +145,7 @@ func mergeServiceConfig(old, patch map[string]string) (map[string]string, error)
 // Explicit non-secret allowlist rather than a denylist. URI fields can contain credentials.
 func serviceConfigInfo(cfg map[string]string) map[string]any {
 	fields := map[string]string{}
-	for _, key := range []string{"LISTEN_ADDR", "DATA_DIR", "SERVER_URL", "AUTO_CONNECT", "ALLOWED_PRIVATE_HOSTS", "S3_ENABLED", "S3_BUCKET", "S3_ENDPOINT", "S3_REGION", "S3_USE_SSL", "S3_PORT", "RABBITMQ_ENABLED", "RABBITMQ_AUTO_DECLARE", "SPEECH_ENABLED", "SPEECH_PROVIDER", "SPEECH_MODEL"} {
+	for _, key := range []string{"LISTEN_ADDR", "DATA_DIR", "SERVER_URL", "AUTO_CONNECT", "DATABASE_PROVIDER", "DATABASE_SCHEMA", "ALLOWED_PRIVATE_HOSTS", "S3_ENABLED", "S3_BUCKET", "S3_ENDPOINT", "S3_REGION", "S3_USE_SSL", "S3_PORT", "RABBITMQ_ENABLED", "RABBITMQ_AUTO_DECLARE", "SPEECH_ENABLED", "SPEECH_PROVIDER", "SPEECH_MODEL"} {
 		if value, ok := cfg[key]; ok {
 			// URLs may include userinfo, signed paths or query; do not echo those.
 			switch key {

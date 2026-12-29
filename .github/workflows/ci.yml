@@ -12,6 +12,18 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres-fixture:
+        image: postgres:17.6
+        env:
+          POSTGRES_DB: connect_fixture
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: synthetic-fixture-password
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U fixture -d connect_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -27,6 +39,11 @@ jobs:
       - run: go mod verify
       - run: go vet ./...
       - run: go test -race -count=1 ./...
+      - name: PostgreSQL real contract suite (disposable fixture)
+        env:
+          CONNECT_TEST_POSTGRES_URI: postgresql://fixture:synthetic-fixture-password@127.0.0.1:${{ job.services['postgres-fixture'].ports[5432] }}/connect_fixture?sslmode=disable
+          CONNECT_TEST_POSTGRES_ALL: postgresql://fixture:synthetic-fixture-password@127.0.0.1:${{ job.services['postgres-fixture'].ports[5432] }}/connect_fixture?sslmode=disable
+        run: go test -race -count=1 ./internal/connect
       - name: Build pinned native MLow codec and test audio
         run: |
           sh scripts/build-mlow.sh "$RUNNER_TEMP/connect-mlow"

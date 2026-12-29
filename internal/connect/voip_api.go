@@ -29,6 +29,28 @@ func nativeVoIPLimit() int {
 	// is still required for any production sizing claim.
 	return n
 }
+
+// The per-instance limit is optional, follows the original positive integer
+// schema, and cannot exceed the operator's global configured capacity.
+func nativeInstanceLimit(value any) (int, bool) {
+	switch v := value.(type) {
+	case int:
+		return v, v > 0
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) || v < 1 || v != math.Trunc(v) || v > float64(1<<53-1) || uint64(v) > uint64(^uint(0)>>1) {
+			return 0, false
+		}
+		return int(v), true
+	default:
+		return 0, false
+	}
+}
+func effectiveNativeLimit(global int, settings Object) int {
+	if v, ok := nativeInstanceLimit(settings["voipMaxConcurrentCalls"]); ok && v < global {
+		return v
+	}
+	return global
+}
 func (w *WA) VoIPEnabled() bool { return w.nativeVoIP && voipAudio.Available() }
 
 type callMediaStream interface {

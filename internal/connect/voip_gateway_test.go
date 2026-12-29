@@ -87,7 +87,7 @@ func (f *nativeFixtureEngine) Close() error {
 func mediaSetup(t *testing.T) (*Server, map[string]*nativeFixtureEngine, *httptest.Server) {
 	t.Helper()
 	engines := map[string]*nativeFixtureEngine{}
-	s, e := NewServer(t.TempDir(), adminKey, "https://fixture.invalid", func(i Instance, emit func(Event)) (Engine, error) {
+	s, e := newContractTestServer(t, t.TempDir(), adminKey, "https://fixture.invalid", func(i Instance, emit func(Event)) (Engine, error) {
 		x := &nativeFixtureEngine{fakeEngine: &fakeEngine{state: "open", emit: emit}, stream: newMediaFixture(), generation: 1, enabled: true}
 		engines[i.Name] = x
 		return x, nil
@@ -291,5 +291,31 @@ func TestMediaWireValidationAndClock(t *testing.T) {
 	bts, ok := clock.timestamp(0x100, false)
 	if !ok || bts != 512*1000000/90000 {
 		t.Fatal("rollover")
+	}
+}
+
+func TestNativeInstanceCallLimit(t *testing.T) {
+	for _, v := range []any{nil, false, "2", 0, -1, 1.25, float64(1 << 53)} {
+		if _, ok := nativeInstanceLimit(v); ok {
+			t.Fatalf("invalid limit %v", v)
+		}
+	}
+	for _, v := range []any{2, float64(2)} {
+		if n, ok := nativeInstanceLimit(v); !ok || n != 2 {
+			t.Fatal("positive integer rejected")
+		}
+	}
+	if effectiveNativeLimit(4, Object{"voipMaxConcurrentCalls": float64(2)}) != 2 || effectiveNativeLimit(4, Object{"voipMaxConcurrentCalls": float64(100)}) != 4 || effectiveNativeLimit(4, Object{}) != 4 {
+		t.Fatal("instance/global capacity mismatch")
+	}
+	t.Setenv("CONNECT_NATIVE_VOIP_ENABLED", "true")
+	t.Setenv("ZAPO_VOIP_ENABLED", "true")
+	if nativeVoIPConfigured() {
+		if _, e := mergeSettings(Object{}, Object{"voipMaxConcurrentCalls": float64(2)}, false); e != nil {
+			t.Fatal(e)
+		}
+		if _, e := mergeSettings(Object{}, Object{"voipMaxConcurrentCalls": float64(1.5)}, false); e == nil {
+			t.Fatal("invalid setting accepted")
+		}
 	}
 }

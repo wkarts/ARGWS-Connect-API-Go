@@ -73,7 +73,7 @@ func (d *Diagnostics) status() Object {
 		}
 		rs.Close()
 	}
-	return Object{"ready": err == nil, "persistent": true, "storageError": err != nil, "diskBytes": size, "maxDiskBytes": intv(cfg, "maxDiskMB") << 20, "retentionDays": cfg["retentionDays"], "storedEvents": count, "dropped": 0, "counts": counts, "categories": categories, "version": Version, "startedAt": d.started, "schemaVersion": 1, "service": "ARGWS Connect API Go", "privacy": "technical_metadata_only", "storageAccounting": "logical JSON bytes; SQLite allocation may differ"}
+	return Object{"ready": err == nil, "persistent": true, "storageError": err != nil, "diskBytes": size, "maxDiskBytes": intv(cfg, "maxDiskMB") << 20, "retentionDays": cfg["retentionDays"], "storedEvents": count, "dropped": 0, "counts": counts, "categories": categories, "version": Version, "startedAt": d.started, "schemaVersion": 1, "service": "ARGWS Connect API Go", "privacy": "technical_metadata_only", "storageAccounting": "logical JSON bytes; database allocation may differ"}
 }
 func (d *Diagnostics) filter(r *http.Request, paged bool) (string, []any, int, error) {
 	q := " WHERE 1=1"

@@ -16,6 +16,7 @@ Dependencies are pinned in go.mod/go.sum. Source code for all modules remains av
 | github.com/golang/protobuf | v1.5.0 | See upstream pinned module repository |
 | github.com/google/go-cmp | v0.7.0 | licenses/github.com__google__go-cmp/LICENSE |
 | github.com/google/uuid | v1.6.0 | licenses/github.com__google__uuid/LICENSE |
+| github.com/lib/pq | v1.10.9 | licenses/github.com__lib__pq@v1.10.9/LICENSE.md |
 | github.com/mattn/go-colorable | v0.1.14 | licenses/github.com__mattn__go-colorable/LICENSE |
 | github.com/mattn/go-isatty | v0.0.20 | licenses/github.com__mattn__go-isatty/LICENSE |
 | github.com/mattn/go-sqlite3 | v1.14.55 | licenses/github.com__mattn__go-sqlite3/LICENSE |

@@ -18,43 +18,81 @@ import (
 )
 
 type Store struct {
-	db  *sql.DB
+	db  *portableDB
 	box cipher.AEAD
 }
 
 func OpenStore(dir string) (*Store, error) {
+	return openStoreWithOptions(dir, databaseOptions{provider: "sqlite"})
+}
+func openStoreConfigured(dir string) (*Store, error) {
+	o, e := databaseOptionsFromEnvironment()
+	if e != nil {
+		return nil, e
+	}
+	return openStoreWithOptions(dir, o)
+}
+func openStoreWithOptions(dir string, o databaseOptions) (*Store, error) {
+	if o.provider != "sqlite" && o.provider != "postgresql" {
+		return nil, errors.New("unsupported database backend")
+	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, "connect.db")
-	db, err := sql.Open("sqlite3", "file:"+path+"?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000")
+	pg := o.provider == "postgresql"
+	marker, err := markerFor(dir, pg)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	key, err := loadKey(filepath.Join(dir, "token.key"))
+	var key []byte
+	if marker != "" {
+		key, err = os.ReadFile(filepath.Join(dir, "token.key"))
+		if err != nil || len(key) != 32 {
+			return nil, errors.New("PostgreSQL installation requires its original token encryption key")
+		}
+	} else {
+		key, err = loadKey(filepath.Join(dir, "token.key"))
+	}
 	if err != nil {
-		db.Close()
 		return nil, err
 	}
+	defer clear(key)
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		db.Close()
 		return nil, err
 	}
 	box, err := cipher.NewGCM(block)
 	if err != nil {
-		db.Close()
+		return nil, err
+	}
+	var db *portableDB
+	path := filepath.Join(dir, "connect.db")
+	if pg {
+		db, _, err = openPostgres(dir, o, key, marker)
+	} else {
+		var native *sql.DB
+		native, err = sql.Open("sqlite3", "file:"+path+"?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000")
+		if err == nil {
+			native.SetMaxOpenConns(1)
+			db = &portableDB{DB: native}
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
 	s := &Store{db: db, box: box}
 	if err = s.init(); err != nil {
 		db.Close()
+		if pg {
+			return nil, errors.New("PostgreSQL schema initialization failed")
+		}
 		return nil, err
 	}
-	if err = os.Chmod(path, 0600); err != nil {
-		db.Close()
-		return nil, err
+	if !pg {
+		if err = os.Chmod(path, 0600); err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
 	return s, nil
 }
