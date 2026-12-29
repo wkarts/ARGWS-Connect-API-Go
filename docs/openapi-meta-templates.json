@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go — templates locais REST/Cloud",
-    "version": "0.6.3",
+    "version": "0.6.4",
     "description": "Fachada interna conforme Node.js, sem Graph API externa; renderer textual."
   },
   "paths": {
@@ -513,11 +513,11 @@
           "components": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 3,
+            "maxItems": 4,
             "items": {
               "$ref": "#/components/schemas/LocalTemplateComponent"
             },
-            "description": "BODY obrigatório; HEADER/FOOTER opcionais e fixos. Somente BODY aceita variáveis consecutivas {{1}} a {{20}}. Total renderizado: até 4096 caracteres."
+            "description": "BODY obrigatório; HEADER, FOOTER e BUTTONS opcionais. BODY aceita variáveis consecutivas {{1}} a {{20}}. A URL de botão pode terminar com {{1}}. Total textual renderizado até 4096 caracteres."
           },
           "enabled": {
             "type": "boolean"
@@ -618,7 +618,7 @@
           },
           "components": {
             "type": "array",
-            "description": "Parâmetros BODY textuais e HEADER de mídia (IMAGE/VIDEO/DOCUMENT). Informe objeto de mídia com link HTTP(S) ou ID local da mesma instância. Não informe definição arbitrária no envio.",
+            "description": "BODY textual, HEADER mídia por link seguro ou ID local, BUTTONS com índice textual e sub_type para parâmetros dinâmicos; quick_reply usa payload, copy_code usa coupon_code e URL dinâmica usa text.",
             "items": {
               "type": "object",
               "properties": {
@@ -631,6 +631,17 @@
                     "type": "object",
                     "additionalProperties": true
                   }
+                },
+                "sub_type": {
+                  "enum": [
+                    "quick_reply",
+                    "copy_code",
+                    "url"
+                  ]
+                },
+                "index": {
+                  "type": "string",
+                  "pattern": "^[0-9]$"
                 }
               },
               "required": [
@@ -663,11 +674,11 @@
           "components": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 3,
+            "maxItems": 4,
             "items": {
               "$ref": "#/components/schemas/LocalTemplateComponent"
             },
-            "description": "BODY obrigatório; HEADER/FOOTER opcionais e fixos. Somente BODY aceita variáveis consecutivas {{1}} a {{20}}. Total renderizado: até 4096 caracteres."
+            "description": "BODY obrigatório; HEADER, FOOTER e BUTTONS opcionais. BODY aceita variáveis consecutivas {{1}} a {{20}}. A URL de botão pode terminar com {{1}}. Total textual renderizado até 4096 caracteres."
           },
           "enabled": {
             "type": "boolean",
@@ -730,7 +741,8 @@
           "execution": {
             "enum": [
               "rendered_text",
-              "native_media"
+              "native_media",
+              "native_interactive"
             ]
           },
           "category": {
@@ -892,6 +904,114 @@
             "required": [
               "type",
               "format"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "BUTTONS"
+              },
+              "text": {
+                "const": ""
+              },
+              "buttons": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "QUICK_REPLY"
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 25
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "URL"
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 25
+                        },
+                        "url": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "text",
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "PHONE_NUMBER"
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 25
+                        },
+                        "phone_number": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "text",
+                        "phone_number"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "COPY_CODE"
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 25
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "description": "Até três QUICK_REPLY ou até dez ações URL, PHONE_NUMBER, COPY_CODE; sem misturar respostas rápidas e ações."
+              }
+            },
+            "required": [
+              "type",
+              "buttons"
             ],
             "additionalProperties": false
           }

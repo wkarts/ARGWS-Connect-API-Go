@@ -8,7 +8,7 @@ import AppModal from '@/components/AppModal.vue'
 import { connect } from '@/services/connect'
 import { friendlyError } from '@/services/errors'
 import { instanceTokenSupported } from '@/services/instance-token'
-import { archiveLocalTemplate, listLocalTemplates, saveLocalTemplate, type LocalTemplate } from '@/services/local-templates'
+import { archiveLocalTemplate, listLocalTemplates, saveLocalTemplate, type LocalTemplate, type LocalTemplateButton } from '@/services/local-templates'
 
 const route = useRoute()
 const router = useRouter()
@@ -29,6 +29,7 @@ const header = ref('')
 const headerFormat = ref<'NONE' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT'>('NONE')
 const body = ref('')
 const footer = ref('')
+const buttons = ref<LocalTemplateButton[]>([])
 const enabled = ref(true)
 const available = computed(() => instanceTokenSupported() && ['WHATSAPP-WHATSMEOW'].includes(instance.value?.integration || instance.value?.provider))
 const instanceName = computed(() => String(instance.value?.name || instance.value?.instanceName || ''))
@@ -63,6 +64,7 @@ function edit(item: LocalTemplate | null = null) {
   header.value = headerComponent?.text || ''
   body.value = item?.components.find(c => c.type === 'BODY')?.text || ''
   footer.value = item?.components.find(c => c.type === 'FOOTER')?.text || ''
+  buttons.value = (item?.components.find(c => c.type === 'BUTTONS')?.buttons || []).map(b => ({ ...b }))
   enabled.value = item?.enabled ?? true
   error.value = ''
   editor.value = true
@@ -76,6 +78,11 @@ async function save() {
       ...(headerFormat.value === 'TEXT' && header.value.trim() ? [{ type: 'HEADER', format: 'TEXT', text: header.value }] : headerFormat.value !== 'NONE' && headerFormat.value !== 'TEXT' ? [{ type: 'HEADER', format: headerFormat.value }] : []),
       { type: 'BODY', text: body.value },
       ...(footer.value.trim() ? [{ type: 'FOOTER', text: footer.value }] : []),
+      ...(buttons.value.length ? [{ type: 'BUTTONS', buttons: buttons.value.map(b => ({
+        type: b.type, text: b.text,
+        ...(b.type === 'URL' ? { url: b.url || '' } : {}),
+        ...(b.type === 'PHONE_NUMBER' ? { phone_number: b.phone_number || '' } : {}),
+      })) }] : []),
     ]
     await saveLocalTemplate(instanceId.value, instanceName.value, {
       name: name.value, language: language.value, components, enabled: enabled.value,
@@ -87,6 +94,11 @@ async function save() {
   } catch (e) { error.value = friendlyError(e) }
   finally { busy.value = false }
 }
+
+function addButton() {
+  if (buttons.value.length < 10) buttons.value.push({ type: 'QUICK_REPLY', text: '' })
+}
+function removeButton(index: number) { buttons.value.splice(index, 1) }
 
 async function toggle(item: LocalTemplate) {
   busy.value = true; error.value = ''; feedback.value = ''
@@ -136,7 +148,7 @@ watch(id, () => {
           <thead><tr><th>Modelo</th><th>Idioma</th><th>Situação</th><th>Ações</th></tr></thead>
           <tbody>
             <tr v-for="item in filtered" :key="item.id">
-              <td><strong>{{ item.name }}</strong><p>{{ item.components.find(c => c.type === 'BODY')?.text }}</p><small v-if="item.execution === 'native_media'">Modelo com mídia</small></td>
+              <td><strong>{{ item.name }}</strong><p>{{ item.components.find(c => c.type === 'BODY')?.text }}</p><small v-if="item.execution === 'native_media'">Modelo com mídia</small><small v-else-if="item.execution === 'native_interactive'">Modelo interativo</small></td>
               <td>{{ item.language }}</td><td>{{ item.enabled ? 'Disponível' : 'Desabilitado' }}</td>
               <td><div class="catalog-actions"><button class="btn ghost" :disabled="busy" @click="edit(item)">Editar</button><button class="btn ghost" :disabled="busy" @click="toggle(item)">{{ item.enabled ? 'Desabilitar' : 'Habilitar' }}</button><button class="btn danger" :disabled="busy" @click="archive = item; error = ''">Arquivar</button></div></td>
             </tr>
@@ -158,8 +170,21 @@ watch(id, () => {
         <label>Mensagem<textarea v-model="body" rows="5" required maxlength="4096" :disabled="busy" /></label>
         <p v-pre>Na mensagem, use {{1}}, {{2}} e assim por diante, sem pular posições. Cabeçalhos de texto e rodapés são fixos.</p>
         <label>Rodapé opcional<input v-model="footer" maxlength="60" :disabled="busy" /></label>
+        <fieldset class="button-editor">
+          <legend>Botões opcionais</legend>
+          <p>Até três respostas rápidas ou até dez ações. Não misture respostas rápidas com ações. Identificador da resposta, código de cópia e parte variável de URL são informados no envio.</p>
+          <div v-for="(button, index) in buttons" :key="index" class="button-row">
+            <label>Tipo<select v-model="button.type" :disabled="busy"><option value="QUICK_REPLY">Resposta rápida</option><option value="URL">Abrir link</option><option value="PHONE_NUMBER">Ligar</option><option value="COPY_CODE">Copiar código</option></select></label>
+            <label>Texto<input v-model="button.text" required maxlength="25" :disabled="busy" /></label>
+            <label v-if="button.type === 'URL'">URL<input v-model="button.url" required :disabled="busy" placeholder="https://exemplo.com.br/pedido" /></label>
+            <p v-if="button.type === 'URL'" v-pre>Opcional: use {{1}} no final do caminho ou parâmetro da URL.</p>
+            <label v-if="button.type === 'PHONE_NUMBER'">Telefone internacional<input v-model="button.phone_number" required pattern="[0-9]{8,15}" :disabled="busy" placeholder="5571999999999" /></label>
+            <button type="button" class="btn ghost" :disabled="busy" @click="removeButton(index)">Remover botão</button>
+          </div>
+          <button type="button" class="btn ghost" :disabled="busy || buttons.length >= 10" @click="addButton">Adicionar botão</button>
+        </fieldset>
         <label class="enabled-field"><input v-model="enabled" type="checkbox" :disabled="busy" /> Disponível para envio</label>
-        <div><strong>Prévia</strong><pre class="template-preview">{{ preview || 'Escreva a mensagem para visualizar.' }}</pre></div>
+        <div><strong>Prévia</strong><pre class="template-preview">{{ preview || 'Escreva a mensagem para visualizar.' }}</pre><div class="preview-buttons"><span v-for="(button, index) in buttons" :key="index">{{ button.text || 'Botão' }}</span></div></div>
         <button class="btn primary" :disabled="busy || !body.trim() || preview.length > 4096" type="submit">{{ busy ? 'Salvando…' : 'Salvar modelo' }}</button>
       </form>
     </AppModal>
@@ -183,4 +208,8 @@ watch(id, () => {
 .template-form .enabled-field { display: flex; align-items: center; }
 .template-form .enabled-field input { width: auto; }
 .template-preview { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; padding: 1rem; border: 1px solid var(--border); border-radius: .5rem; }
+.button-editor { display: grid; gap: .75rem; border: 1px solid var(--border); padding: .75rem; border-radius: .5rem; }
+.button-row { display: grid; gap: .5rem; }
+.preview-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+.preview-buttons span { padding: .4rem .8rem; border: 1px solid var(--border); border-radius: .4rem; }
 </style>

@@ -2,7 +2,7 @@
 
 Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local por padrão, admite PostgreSQL e MySQL 8.4 externos opcionais para os metadados e mantém as sessões no armazenamento local do próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
 
-## Escopo desta versão candidata 0.6.3
+## Escopo desta versão candidata 0.6.4
 
 Esta é uma implementação testável de 290 de 302 operações (seis de VoIP experimentais; oito operações da integração externa Meta foram desativadas por definição do produto) do contrato PR #249, não uma substituição integral já homologada de todos os canais, integrações e serviços do contrato 1.5.1. A [matriz REST](docs/compatibilidade-rest.md) registra todas as operações do contrato original e distingue as implementadas das que ainda retornam HTTP 501. O [OpenAPI do subconjunto](docs/openapi.json) serve como referência de desenvolvimento; GenericResponse da origem não prova equivalência sem homologação.
 
@@ -10,7 +10,7 @@ Esta é uma implementação testável de 290 de 302 operações (seis de VoIP ex
 - Token global no header `apikey`, tokens por instância e escopo na listagem; token de instância cifrado AES-256-GCM no banco, com hash separado para comparação; chave local 0600. A listagem devolve o token somente ao administrador global ou ao próprio titular, conforme o contrato legado.
 - Mensagens de texto, localização, contato, enquete, reação, imagem/vídeo/documento/áudio, sticker WebP e PTV; upload multipart, base64, data URI e URLs HTTP(S) validadas.
 - Grupos: criação, consulta, participantes, convite, imagem JPEG, configuração, descrição, assunto e mensagens temporárias. Perfil: status, nome, foto, privacidade e perfil comercial. Chat: presença, leitura, reprodução, arquivamento, marcação como não lida, bloqueio, edição e exclusão de mensagem.
-- Native Flow real via protobuf para botões reply/copy/url/call/PIX estático (sem transação), listas single-select, status com audiência global explicitamente autorizada, catálogo local de templates versionados com variáveis posicionais e cabeçalhos IMAGE/VIDEO/DOCUMENT executados via mídia nativa. Visualização no cliente WhatsApp ainda precisa de homologação.
+- Native Flow real via protobuf para botões reply/copy/url/call/PIX estático (sem transação), listas single-select, status com audiência global explicitamente autorizada, catálogo local de templates versionados com variáveis posicionais e cabeçalhos IMAGE/VIDEO/DOCUMENT executados via mídia nativa, além de botões de resposta, URL, telefone e cópia em mensagens interativas locais. Visualização no cliente WhatsApp ainda precisa de homologação.
 - Etiquetas e associações via appstate; importação de histórico recebido opt-in e persistência de estados/recibos de status. Settings aplicam leitura automática, status, presença e filtro de grupos. Rejeição de chamadas recebidas conhecidas; motor VoIP nativo experimental opcional.
 - Webhook por instância, destinos adicionais, eventos e por-evento, fila durável local com tentativas limitadas. Payloads não incluem a chave API; configuração deve usar cabeçalho específico do destino. Fila tem semântica **pelo menos uma vez**; consumidores devem fazer deduplicação.
 - Envelopes legados de mensagem são normalizados com precedência dos campos raiz.

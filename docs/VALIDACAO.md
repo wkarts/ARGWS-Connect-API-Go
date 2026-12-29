@@ -49,3 +49,7 @@ Cloud API interna usa WhatsMeow e o catálogo local original; integração ofici
 ## Candidato 0.6.3 — templates com mídia nativa
 
 REST e Cloud interna compartilham a compilação de componentes, com cabeçalho IMAGE/VIDEO/DOCUMENT por link seguro ou mídia local da instância, BODY/FOOTER e envio nativo. Fixtures verificam bytes e legenda do envio, formatos e isolamento de mídia por instância. Não há degradação silenciosa para texto, chamada à Meta externa ou aprovação oficial. Homologação em WhatsApp real pendente.
+
+## Candidato 0.6.4 — templates interativos locais
+
+Respostas rápidas, URL fixa/dinâmica, telefone e cópia de código via NativeFlow real, HEADER/BODY/FOOTER preservados e mídia tipada. Testes verificam o protobuf construído, parâmetros, isolamento, REST/Cloud local e ausência de fallback textual. Não há envio real ou integração Meta externa.

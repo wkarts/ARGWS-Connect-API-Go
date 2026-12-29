@@ -89,36 +89,37 @@ type Request struct {
 	Font            *int32   `json:"font"`
 	Presence        string   `json:"presence"`
 
-	Number           string          `json:"number"`
-	Text             string          `json:"text"`
-	Delay            int             `json:"delay"`
-	LinkPreview      *bool           `json:"linkPreview,omitempty"`
-	MentionsEveryOne bool            `json:"mentionsEveryOne"`
-	Mentioned        []string        `json:"mentioned"`
-	Quoted           json.RawMessage `json:"quoted,omitempty"`
-	Media            string          `json:"media"`
-	MediaType        string          `json:"mediatype"`
-	MIME             string          `json:"mimetype"`
-	Caption          string          `json:"caption"`
-	Filename         string          `json:"fileName"`
-	Audio            string          `json:"audio"`
-	Video            string          `json:"video"`
-	Sticker          string          `json:"sticker"`
-	Intent           string          `json:"intent"`
-	PTT              *bool           `json:"ptt"`
-	Recorded         bool            `json:"recordedByMicrophone"`
-	Encoding         *bool           `json:"encoding"`
-	Latitude         float64         `json:"latitude"`
-	Longitude        float64         `json:"longitude"`
-	Name             string          `json:"name"`
-	Address          string          `json:"address"`
-	Key              Object          `json:"key"`
-	Reaction         string          `json:"reaction"`
-	Values           []string        `json:"values"`
-	SelectableCount  int             `json:"selectableCount"`
-	Contact          []Object        `json:"contact"`
-	Bytes            []byte          `json:"-"`
-	GraphMediaID     string          `json:"-"`
+	Number           string                `json:"number"`
+	Text             string                `json:"text"`
+	Delay            int                   `json:"delay"`
+	LinkPreview      *bool                 `json:"linkPreview,omitempty"`
+	MentionsEveryOne bool                  `json:"mentionsEveryOne"`
+	Mentioned        []string              `json:"mentioned"`
+	Quoted           json.RawMessage       `json:"quoted,omitempty"`
+	Media            string                `json:"media"`
+	MediaType        string                `json:"mediatype"`
+	MIME             string                `json:"mimetype"`
+	Caption          string                `json:"caption"`
+	Filename         string                `json:"fileName"`
+	Audio            string                `json:"audio"`
+	Video            string                `json:"video"`
+	Sticker          string                `json:"sticker"`
+	Intent           string                `json:"intent"`
+	PTT              *bool                 `json:"ptt"`
+	Recorded         bool                  `json:"recordedByMicrophone"`
+	Encoding         *bool                 `json:"encoding"`
+	Latitude         float64               `json:"latitude"`
+	Longitude        float64               `json:"longitude"`
+	Name             string                `json:"name"`
+	Address          string                `json:"address"`
+	Key              Object                `json:"key"`
+	Reaction         string                `json:"reaction"`
+	Values           []string              `json:"values"`
+	SelectableCount  int                   `json:"selectableCount"`
+	Contact          []Object              `json:"contact"`
+	Bytes            []byte                `json:"-"`
+	GraphMediaID     string                `json:"-"`
+	TemplateLayout   *nativeTemplateLayout `json:"-"`
 }
 type Event struct {
 	Name        string

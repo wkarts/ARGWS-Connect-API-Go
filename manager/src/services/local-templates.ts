@@ -2,17 +2,23 @@ import { runtime } from '@/config/runtime'
 import { getCurrentAccessCode } from './current'
 import { readInstanceToken } from './instance-token'
 
+export interface LocalTemplateButton {
+  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE'
+  text: string
+  url?: string
+  phone_number?: string
+}
 export interface LocalTemplate {
   id: string
   name: string
   language: string
-  components: Array<{ type: 'HEADER' | 'BODY' | 'FOOTER'; text: string; format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' }>
+  components: Array<{ type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS'; text: string; format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT'; buttons?: LocalTemplateButton[] }>
   enabled: boolean
   available: boolean
   status: 'APPROVED'
   approved: true
   source: 'connectapi_local'
-  execution: 'rendered_text' | 'native_media'
+  execution: 'rendered_text' | 'native_media' | 'native_interactive'
   version: number
 }
 

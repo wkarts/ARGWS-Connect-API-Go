@@ -20,9 +20,10 @@ var templateLanguage = regexp.MustCompile(`^[a-z]{2,3}(?:_[A-Z]{2})?$`)
 var templatePlaceholder = regexp.MustCompile(`\{\{([1-9][0-9]*)\}\}`)
 
 type TemplateComponent struct {
-	Type   string `json:"type"`
-	Text   string `json:"text"`
-	Format string `json:"format,omitempty"`
+	Type    string           `json:"type"`
+	Text    string           `json:"text"`
+	Format  string           `json:"format,omitempty"`
+	Buttons []TemplateButton `json:"buttons,omitempty"`
 }
 type LocalTemplate struct {
 	ID, InstanceID, Name, Language string
@@ -74,11 +75,11 @@ func maxi(a, b int) int {
 	return b
 }
 func validateTemplate(v []TemplateComponent) ([]TemplateComponent, error) {
-	if len(v) < 1 || len(v) > 3 {
-		return nil, bad("BODY and optional text HEADER/FOOTER required")
+	if len(v) < 1 || len(v) > 4 {
+		return nil, bad("BODY and optional HEADER/FOOTER/BUTTONS required")
 	}
 	seen := map[string]bool{}
-	order := map[string]int{"HEADER": 0, "BODY": 1, "FOOTER": 2}
+	order := map[string]int{"HEADER": 0, "BODY": 1, "FOOTER": 2, "BUTTONS": 3}
 	total := 0
 	for i := range v {
 		c := &v[i]
@@ -87,6 +88,18 @@ func validateTemplate(v []TemplateComponent) ([]TemplateComponent, error) {
 			return nil, bad("invalid or duplicate template component")
 		}
 		seen[c.Type] = true
+		if c.Type == "BUTTONS" {
+			if c.Text != "" || c.Format != "" {
+				return nil, bad("BUTTONS cannot contain text or header format")
+			}
+			if e := validateTemplateButtons(c.Buttons); e != nil {
+				return nil, e
+			}
+			continue
+		}
+		if len(c.Buttons) != 0 {
+			return nil, bad("buttons only valid in BUTTONS component")
+		}
 		// Extension to the original text-only definition: media headers
 		// store a format, not a remote asset or an account credential.
 		if c.Type == "HEADER" && templateMediaFormat(c.Format) != "" {
@@ -120,7 +133,11 @@ func validateTemplate(v []TemplateComponent) ([]TemplateComponent, error) {
 		}
 		total += len([]rune(c.Text))
 	}
-	if !seen["BODY"] || total+2*(len(v)-1) > 4096 {
+	textParts := len(v)
+	if seen["BUTTONS"] {
+		textParts--
+	}
+	if !seen["BODY"] || total+2*(textParts-1) > 4096 {
 		return nil, bad("BODY required, max 4096 characters")
 	}
 	sort.Slice(v, func(i, j int) bool { return order[v[i].Type] < order[v[j].Type] })
@@ -134,44 +151,56 @@ type TemplateMediaParameter struct {
 	MIME     string `json:"mime_type,omitempty"`
 }
 type TemplateParameter struct {
-	Type     string                  `json:"type"`
-	Text     string                  `json:"text,omitempty"`
-	Image    *TemplateMediaParameter `json:"image,omitempty"`
-	Video    *TemplateMediaParameter `json:"video,omitempty"`
-	Document *TemplateMediaParameter `json:"document,omitempty"`
+	Type       string                  `json:"type"`
+	Text       string                  `json:"text,omitempty"`
+	Image      *TemplateMediaParameter `json:"image,omitempty"`
+	Video      *TemplateMediaParameter `json:"video,omitempty"`
+	Document   *TemplateMediaParameter `json:"document,omitempty"`
+	Payload    string                  `json:"payload,omitempty"`
+	CouponCode string                  `json:"coupon_code,omitempty"`
 }
 type TemplateArguments struct {
 	Type       string              `json:"type"`
+	SubType    string              `json:"sub_type,omitempty"`
+	Index      string              `json:"index,omitempty"`
 	Parameters []TemplateParameter `json:"parameters"`
 }
 
 func renderTemplate(t LocalTemplate, args []TemplateArguments) (string, error) {
+	parts, e := renderTemplateParts(t, args)
+	if e != nil {
+		return "", e
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
+func renderTemplateParts(t LocalTemplate, args []TemplateArguments) ([]string, error) {
 	if !t.Enabled || t.Deleted {
-		return "", conflict("template unavailable")
+		return nil, conflict("template unavailable")
 	}
 	p := map[string][]string{}
 	has := map[string]bool{}
 	for _, c := range t.Components {
-		if c.Type == "HEADER" && templateMediaFormat(c.Format) != "" {
-			return "", bad("media header requires native delivery")
+		if c.Type == "BUTTONS" || (c.Type == "HEADER" && templateMediaFormat(c.Format) != "") {
+			return nil, bad("media header requires native delivery")
 		}
 		has[c.Type] = true
 	}
 	for _, a := range args {
 		typ := strings.ToUpper(a.Type)
-		if !has[typ] || (typ != "HEADER" && typ != "BODY") {
-			return "", bad("invalid component arguments")
+		if !has[typ] || (typ != "HEADER" && typ != "BODY") || a.Index != "" || a.SubType != "" {
+			return nil, bad("invalid component arguments")
 		}
 		if _, ok := p[typ]; ok {
-			return "", bad("duplicate component arguments")
+			return nil, bad("duplicate component arguments")
 		}
 		values := []string{}
 		if len(a.Parameters) > 20 {
-			return "", bad("too many parameters")
+			return nil, bad("too many parameters")
 		}
 		for _, v := range a.Parameters {
-			if v.Type != "text" || v.Image != nil || v.Video != nil || v.Document != nil || strings.TrimSpace(v.Text) == "" || len([]rune(v.Text)) > 1024 || strings.ContainsRune(v.Text, 0) {
-				return "", bad("invalid text parameter")
+			if v.Type != "text" || v.Payload != "" || v.CouponCode != "" || v.Image != nil || v.Video != nil || v.Document != nil || strings.TrimSpace(v.Text) == "" || len([]rune(v.Text)) > 1024 || strings.ContainsRune(v.Text, 0) {
+				return nil, bad("invalid text parameter")
 			}
 			values = append(values, v.Text)
 		}
@@ -181,11 +210,11 @@ func renderTemplate(t LocalTemplate, args []TemplateArguments) (string, error) {
 	for _, c := range t.Components {
 		n, e := placeholders(c.Text)
 		if e != nil {
-			return "", e
+			return nil, e
 		}
 		values := p[c.Type]
 		if len(values) != n {
-			return "", bad("incorrect parameter count")
+			return nil, bad("incorrect parameter count")
 		}
 		out = append(out, templatePlaceholder.ReplaceAllStringFunc(c.Text, func(m string) string {
 			i, _ := strconv.Atoi(templatePlaceholder.FindStringSubmatch(m)[1])
@@ -194,9 +223,9 @@ func renderTemplate(t LocalTemplate, args []TemplateArguments) (string, error) {
 	}
 	v := strings.Join(out, "\n\n")
 	if len([]rune(v)) > 4096 {
-		return "", bad("rendered text exceeds 4096 characters")
+		return nil, bad("rendered text exceeds 4096 characters")
 	}
-	return v, nil
+	return out, nil
 }
 
 const templateCols = "id,instance_id,name,language,components,enabled,version,created,updated,deleted"

@@ -17,3 +17,20 @@ A primeira extensão local admite HEADER IMAGE, VIDEO ou DOCUMENT no catálogo e
 A ampliação restante de modelos locais para botões, listas, carrosséis, autenticação e formulários deve ser implementada pelo WhatsMeow conforme capacidade real do protocolo, sem usar a Meta externa. O catálogo textual é a paridade do original; a extensão de mídia é adicional. Ainda não são todos os tipos desejados. Flows nativos e componentes não suportados retornam erro explícito; enviar texto no lugar de um formulário não é equivalência.
 
 As rotas anteriormente adicionadas de WABA/Graph externo, /webhook/meta e /meta/flows são desativadas (501). Os dados históricos cifrados existentes ficam preservados, sem remoção ou transmissão de credencial. O suplemento OpenAPI descreve somente o catálogo interno e as rotas executáveis de templates.
+
+## Botões de templates locais
+
+A definição opcional `BUTTONS` suporta `QUICK_REPLY`, `URL`, `PHONE_NUMBER` e `COPY_CODE` via mensagem interativa NativeFlow de WhatsMeow, com HEADER/BODY/FOOTER preservados como componentes nativos. Não se trata de HSM/Flow oficial Meta. Atualmente aceitamos até três respostas rápidas ou até dez ações; não misturamos respostas rápidas com ações. URL e telefone podem ser fixos, ou a URL pode ter sufixo `{{1}}` no caminho/parâmetro, sem alterar host/esquema da URL. A definição com mídia usa o mesmo cabeçalho tipado imagem/vídeo/documento do envio real; não substitui formatos.
+
+Exemplo de definição local:
+```json
+{"name":"confirmacao","language":"pt_BR","components":[{"type":"BODY","text":"Olá {{1}}"},{"type":"BUTTONS","buttons":[{"type":"QUICK_REPLY","text":"Confirmar"}]}]}
+```
+
+No envio REST ou Cloud interna, os componentes são:
+
+```json
+[{"type":"body","parameters":[{"type":"text","text":"Cliente"}]},{"type":"button","sub_type":"quick_reply","index":"0","parameters":[{"type":"payload","payload":"pedido-exemplo"}]}]
+```
+
+O código de cópia exige `sub_type:"copy_code"`, parâmetro `{"type":"coupon_code","coupon_code":"EXEMPLO"}`; URL dinâmica exige `sub_type:"url"`, parâmetro `{"type":"text","text":"123"}`. Botões estáticos URL/PHONE_NUMBER não recebem argumentos. Índices são textuais, base zero; parâmetros ausentes, repetidos, incompatíveis ou excedentes são rejeitados antes de envio. A entrega visual precisa de homologação real.

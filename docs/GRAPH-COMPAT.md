@@ -62,3 +62,5 @@ A fachada encaminha ao mesmo serviço/fila persistente das transcrições REST, 
 
 A configuração e os limites operacionais são os da fila cloud existente. Nenhuma transcrição real, cobrança de IA ou uso de conta real foi realizado nos fixtures Graph desta etapa.
 
+
+Templates internos também podem declarar `BUTTONS` locais com QUICK_REPLY, URL, PHONE_NUMBER ou COPY_CODE (consulte TEMPLATES-META.md). São enviados como NativeFlow e não aprovados/executados pela Meta externa. A combinação HEADER mídia + botões utiliza a mesma mídia tipada com BODY/FOOTER nativos; sem fallback textual.

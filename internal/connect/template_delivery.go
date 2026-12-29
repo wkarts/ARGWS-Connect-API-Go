@@ -15,6 +15,11 @@ func templateMediaFormat(format string) string {
 }
 func templateExecution(t LocalTemplate) string {
 	for _, c := range t.Components {
+		if c.Type == "BUTTONS" {
+			return "native_interactive"
+		}
+	}
+	for _, c := range t.Components {
 		if c.Type == "HEADER" && templateMediaFormat(c.Format) != "" {
 			return "native_media"
 		}
@@ -29,6 +34,8 @@ func (s *Server) templateDelivery(ctx context.Context, i Instance, t LocalTempla
 		return "", q, conflict("template unavailable")
 	}
 	kind := ""
+	var buttons []TemplateButton
+	hasButtons := false
 	textual := t
 	textual.Components = nil
 	for _, c := range t.Components {
@@ -37,24 +44,74 @@ func (s *Server) templateDelivery(ctx context.Context, i Instance, t LocalTempla
 				return "", q, bad("duplicate media header")
 			}
 			kind = templateMediaFormat(c.Format)
+		} else if c.Type == "BUTTONS" {
+			if hasButtons || len(c.Buttons) == 0 {
+				return "", q, bad("invalid stored buttons component")
+			}
+			hasButtons = true
+			buttons = c.Buttons
 		} else {
 			textual.Components = append(textual.Components, c)
 		}
 	}
+	var buttonArgs, componentArgs []TemplateArguments
+	for _, a := range args {
+		if strings.EqualFold(a.Type, "button") {
+			buttonArgs = append(buttonArgs, a)
+		} else {
+			componentArgs = append(componentArgs, a)
+		}
+	}
+	if len(buttons) == 0 && len(buttonArgs) > 0 {
+		return "", q, bad("template has no buttons")
+	}
+	if len(buttons) > 0 {
+		var e error
+		q.Buttons, e = compileTemplateButtons(buttons, buttonArgs)
+		if e != nil {
+			return "", q, e
+		}
+	}
+	args = componentArgs
+	finish := func(parts []string) (string, Request, error) {
+		if len(buttons) == 0 {
+			if kind == "" {
+				q.Text = strings.Join(parts, "\n\n")
+				return "sendText", q, nil
+			}
+			q.Caption = strings.Join(parts, "\n\n")
+			return "sendMedia", q, nil
+		}
+		q.TemplateLayout = &nativeTemplateLayout{}
+		for n, c := range textual.Components {
+			switch c.Type {
+			case "HEADER":
+				q.TemplateLayout.Header = parts[n]
+			case "BODY":
+				q.TemplateLayout.Body = parts[n]
+			case "FOOTER":
+				q.TemplateLayout.Footer = parts[n]
+			}
+		}
+		q.Caption = "" // Body is native InteractiveMessage.Body, not a duplicate media caption.
+		return "sendButtons", q, nil
+	}
 	if kind == "" {
-		v, e := renderTemplate(t, args)
-		q.Text = v
-		return "sendText", q, e
+		parts, e := renderTemplateParts(textual, args)
+		if e != nil {
+			return "", q, e
+		}
+		return finish(parts)
 	}
 	var media *TemplateMediaParameter
 	var bodyArgs []TemplateArguments
 	for _, a := range args {
 		if strings.EqualFold(a.Type, "header") {
-			if media != nil || len(a.Parameters) != 1 {
+			if media != nil || len(a.Parameters) != 1 || a.Index != "" || a.SubType != "" {
 				return "", q, bad("one media header parameter required")
 			}
 			p := a.Parameters[0]
-			if p.Type != kind || p.Text != "" {
+			if p.Type != kind || p.Text != "" || p.Payload != "" || p.CouponCode != "" {
 				return "", q, bad("media header parameter format mismatch")
 			}
 			switch kind {
@@ -82,7 +139,7 @@ func (s *Server) templateDelivery(ctx context.Context, i Instance, t LocalTempla
 		return "", q, bad("media header required")
 	}
 	// All textual parameters are verified before materializing/downloading.
-	caption, e := renderTemplate(textual, bodyArgs)
+	parts, e := renderTemplateParts(textual, bodyArgs)
 	if e != nil {
 		return "", q, e
 	}
@@ -93,7 +150,7 @@ func (s *Server) templateDelivery(ctx context.Context, i Instance, t LocalTempla
 		return "", q, bad("invalid media header metadata")
 	}
 	q.MediaType = kind
-	q.Caption = caption
+	q.Caption = strings.Join(parts, "\n\n")
 	q.MIME = media.MIME
 	q.Filename = media.Filename
 	q.Media = media.Link
@@ -113,5 +170,5 @@ func (s *Server) templateDelivery(ctx context.Context, i Instance, t LocalTempla
 	if kind == "document" && (q.Filename == "" || strings.ContainsAny(q.Filename, "/\\\x00\r\n")) {
 		return "", q, bad("document filename required")
 	}
-	return "sendMedia", q, nil
+	return finish(parts)
 }

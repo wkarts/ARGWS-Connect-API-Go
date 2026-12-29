@@ -77,7 +77,35 @@ func buildInteractive(ctx context.Context, c *whatsmeow.Client, r Request, ci *w
 	}
 	meta, _ := json.Marshal(Object{"from": "api", "templateId": uuid.NewString()})
 	native := &waE2E.InteractiveMessage{InteractiveMessage: &waE2E.InteractiveMessage_NativeFlowMessage_{NativeFlowMessage: &waE2E.InteractiveMessage_NativeFlowMessage{Buttons: buttons, MessageParamsJSON: proto.String(string(meta))}}, ContextInfo: ci}
-	if !pix {
+	if !pix && r.TemplateLayout != nil {
+		layout := r.TemplateLayout
+		if strings.TrimSpace(layout.Body) == "" {
+			return nil, bad("template body required")
+		}
+		native.Body = &waE2E.InteractiveMessage_Body{Text: &layout.Body}
+		if layout.Footer != "" {
+			native.Footer = &waE2E.InteractiveMessage_Footer{Text: &layout.Footer}
+		}
+		if len(r.Bytes) > 0 {
+			if c == nil {
+				return nil, bad("media header requires real provider")
+			}
+			if layout.Header != "" {
+				return nil, bad("a template header cannot be both text and media")
+			}
+			msg, e := buildMedia(ctx, c, "sendMedia", r, nil)
+			if e != nil {
+				return nil, e
+			}
+			h, e := templateNativeMediaHeader(r.MediaType, msg)
+			if e != nil {
+				return nil, e
+			}
+			native.Header = h
+		} else if layout.Header != "" {
+			native.Header = &waE2E.InteractiveMessage_Header{Title: &layout.Header, HasMediaAttachment: proto.Bool(false)}
+		}
+	} else if !pix {
 		if strings.TrimSpace(r.Title) == "" {
 			return nil, bad("title required")
 		}
@@ -101,6 +129,36 @@ func buildInteractive(ctx context.Context, c *whatsmeow.Client, r Request, ci *w
 	}
 	return &waE2E.Message{ViewOnceMessage: &waE2E.FutureProofMessage{Message: &waE2E.Message{InteractiveMessage: native}}}, nil
 }
+
+// Map only the matching typed media message from the native upload. No image
+// fallback for a video/document; the template's body stays separate.
+func templateNativeMediaHeader(kind string, m *waE2E.Message) (*waE2E.InteractiveMessage_Header, error) {
+	if m == nil {
+		return nil, bad("template media unavailable")
+	}
+	h := &waE2E.InteractiveMessage_Header{HasMediaAttachment: proto.Bool(true)}
+	switch kind {
+	case "image":
+		if m.ImageMessage == nil {
+			return nil, bad("image header mismatch")
+		}
+		h.Media = &waE2E.InteractiveMessage_Header_ImageMessage{ImageMessage: m.ImageMessage}
+	case "video":
+		if m.VideoMessage == nil {
+			return nil, bad("video header mismatch")
+		}
+		h.Media = &waE2E.InteractiveMessage_Header_VideoMessage{VideoMessage: m.VideoMessage}
+	case "document":
+		if m.DocumentMessage == nil {
+			return nil, bad("document header mismatch")
+		}
+		h.Media = &waE2E.InteractiveMessage_Header_DocumentMessage{DocumentMessage: m.DocumentMessage}
+	default:
+		return nil, bad("unsupported template media header")
+	}
+	return h, nil
+}
+
 func buildList(r Request, ci *waE2E.ContextInfo) (*waE2E.Message, error) {
 	if strings.TrimSpace(r.Title) == "" || strings.TrimSpace(r.ButtonText) == "" || len(r.Sections) < 1 || len(r.Sections) > 10 {
 		return nil, bad("invalid list title, button or sections")
