@@ -109,6 +109,7 @@ type Relay interface {
 	Close() error
 }
 type sctpRelay struct {
+	localUfrag           string
 	pc                   *webrtc.PeerConnection
 	channel              *webrtc.DataChannel
 	queue                chan []byte
@@ -191,6 +192,18 @@ func DialSCTPRelay(ctx context.Context, c RelayConfig) (Relay, error) {
 	}
 	local := pc.LocalDescription()
 	if local == nil {
+		return nil, ErrRelayEndpoint
+	}
+	// Save the actual local ICE username from Pion, never fabricate it.
+	for _, line := range strings.Split(strings.ReplaceAll(local.SDP, "\r\n", "\n"), "\n") {
+		if strings.HasPrefix(line, "a=ice-ufrag:") {
+			if r.localUfrag != "" {
+				return nil, ErrRelayEndpoint
+			}
+			r.localUfrag = strings.TrimPrefix(line, "a=ice-ufrag:")
+		}
+	}
+	if !sdpToken(r.localUfrag, 4, 256) {
 		return nil, ErrRelayEndpoint
 	}
 	answer, e := relayAnswer(local.SDP, c)
