@@ -56,6 +56,9 @@ type Server struct {
 }
 
 func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*Server, error) {
+	if e := refuseIncompleteStorage(dir); e != nil {
+		return nil, e
+	}
 	if len(key) < 16 {
 		return nil, errors.New("AUTHENTICATION_API_KEY must contain at least 16 characters")
 	}

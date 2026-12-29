@@ -372,8 +372,10 @@ func openPostgres(dir string, o databaseOptions, key []byte, marker string) (*po
 			return nil, "", errors.New("PostgreSQL application schema missing; refusing to create replacement")
 		}
 	}
-	if _, e = db.ExecContext(ctx, "CREATE SCHEMA IF NOT EXISTS "+pq.QuoteIdentifier(o.schema)); e != nil {
-		return nil, "", errors.New("PostgreSQL application schema unavailable")
+	if marker == "" {
+		if _, e = db.ExecContext(ctx, "CREATE SCHEMA IF NOT EXISTS "+pq.QuoteIdentifier(o.schema)); e != nil {
+			return nil, "", errors.New("PostgreSQL application schema unavailable")
+		}
 	}
 	// search_path was supplied for the connection, including before schema
 	// creation. Verify it resolved to the exact dedicated schema.

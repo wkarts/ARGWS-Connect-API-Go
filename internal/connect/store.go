@@ -23,9 +23,15 @@ type Store struct {
 }
 
 func OpenStore(dir string) (*Store, error) {
+	if e := refuseIncompleteStorage(dir); e != nil {
+		return nil, e
+	}
 	return openStoreWithOptions(dir, databaseOptions{provider: "sqlite"})
 }
 func openStoreConfigured(dir string) (*Store, error) {
+	if e := refuseIncompleteStorage(dir); e != nil {
+		return nil, e
+	}
 	o, e := databaseOptionsFromEnvironment()
 	if e != nil {
 		return nil, e
