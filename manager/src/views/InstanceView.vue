@@ -8,7 +8,7 @@ import StatusPill from '@/components/StatusPill.vue'
 import AppModal from '@/components/AppModal.vue'
 import TestMessageModal from '@/components/TestMessageModal.vue'
 import WhatsAppStatusModal from '@/components/WhatsAppStatusModal.vue'
-import { featureEnabled } from '@/config/runtime'
+import { featureEnabled, runtime } from '@/config/runtime'
 import { useSessionStore } from '@/stores/session'
 import AppIcon from '@/components/AppIcon.vue'
 import { connect } from '@/services/connect'
@@ -32,6 +32,7 @@ const pairOpen = ref(false)
 const qrImage = ref('')
 const pairCode = ref('')
 const pairNumber = ref('')
+const authMessage = ref('')
 const migrationOpen = ref(false)
 const migrationBusy = ref(false)
 const migrationResult = ref<ProviderMigrationResult | null>(null)
@@ -40,6 +41,7 @@ const statusesLoading = ref(false)
 const statusesError = ref('')
 const deletingStatusId = ref('')
 let watchTimer: number | undefined
+let watchGeneration = 0
 
 const connected = computed(() => ['open', 'connected'].includes(String(data.value?.connectionStatus || data.value?.status || '').toLowerCase()))
 const provider = computed<WhatsAppProvider>(() => data.value?.provider || data.value?.integration || '')
@@ -120,25 +122,68 @@ function statusStamp(value?: string) {
 }
 
 function stopWatch() {
-  if (watchTimer) window.clearInterval(watchTimer)
+  watchGeneration += 1
+  if (watchTimer) window.clearTimeout(watchTimer)
   watchTimer = undefined
 }
-
+function pairingReason(reason: string) {
+  const messages: Record<string, string> = {
+    'pairing-failed': 'O WhatsApp não confirmou o vínculo. Gere um novo código.',
+    'qr-expired': 'O QR Code expirou. Gere um novo código.',
+    'client-outdated': 'A versão do cliente WhatsApp não foi aceita pelo servidor.',
+    'connect-failed': 'A conexão com o WhatsApp falhou. Verifique a rede e tente novamente.',
+    'multidevice-required': 'O celular não concluiu a conexão multidispositivo.',
+    'temporary-ban': 'O WhatsApp informou uma restrição temporária. Aguarde antes de tentar novamente.',
+    'logged-out': 'O dispositivo foi desvinculado no WhatsApp.',
+  }
+  return messages[reason] || 'O vínculo não foi concluído. Gere um novo código.'
+}
 function watchConnection() {
   stopWatch()
-  let attempts = 0
-  watchTimer = window.setInterval(async () => {
-    attempts += 1
+  const generation = watchGeneration
+  const deadline = Date.now() + 180_000
+  const poll = async () => {
+    if (generation !== watchGeneration || (!qrOpen.value && !pairOpen.value)) return
     try {
-      await load()
-      if (connected.value) {
-        qrOpen.value = false
-        pairOpen.value = false
-        feedback.value = 'Conexão realizada com sucesso.'
-        stopWatch()
-      } else if (attempts >= 60) stopWatch()
-    } catch { /* aguardando */ }
-  }, 1500)
+      if (runtime.compatibility === 'current' && featureEnabled('pairingSnapshot', false)) {
+        // Read-only QR snapshot; no reconnect or additional pairing command.
+        const result = await connect.pairingState(id)
+        if (generation !== watchGeneration) return
+        const state = String(result?.instance?.state || '').toLowerCase()
+        if (state === 'open') {
+          qrOpen.value = false; pairOpen.value = false
+          feedback.value = 'Conexão realizada com sucesso.'
+          stopWatch(); await load(); return
+        }
+        if (result?.reason || state === 'close') {
+          authMessage.value = pairingReason(String(result?.reason || ''))
+          qrImage.value = ''; pairCode.value = ''
+          stopWatch(); return
+        }
+        if (qrOpen.value) qrImage.value = extractQr(result)
+      } else {
+        await load()
+        if (generation !== watchGeneration) return
+        if (connected.value) {
+          qrOpen.value = false; pairOpen.value = false
+          feedback.value = 'Conexão realizada com sucesso.'
+          stopWatch(); return
+        }
+      }
+      if (Date.now() >= deadline) {
+        authMessage.value = 'Tempo de pareamento encerrado. Gere um novo código.'
+        qrImage.value = ''; pairCode.value = ''
+        stopWatch(); return
+      }
+    } catch {
+      if (generation !== watchGeneration) return
+      authMessage.value = 'Falha ao consultar o vínculo. Verifique o serviço e gere um novo código.'
+      qrImage.value = ''; pairCode.value = ''
+      stopWatch(); return
+    }
+    if (generation === watchGeneration) watchTimer = window.setTimeout(poll, 1500)
+  }
+  watchTimer = window.setTimeout(poll, 1500)
 }
 
 async function restart() {
@@ -168,7 +213,7 @@ function extractQr(result: any) { return String(result?.base64 || result?.qrcode
 function extractPair(result: any) { return String(result?.pairingCode || result?.qrcode?.pairingCode || result?.code || '') }
 
 async function showQr() {
-  busy.value = true; error.value = ''; feedback.value = ''; qrImage.value = ''
+  busy.value = true; error.value = ''; feedback.value = ''; authMessage.value = ''; qrImage.value = ''
   try {
     const result = await connect.connectConnection(id, { pairing: false })
     const image = extractQr(result)
@@ -181,7 +226,7 @@ async function showQr() {
 }
 
 async function showPair() {
-  busy.value = true; error.value = ''; feedback.value = ''; pairCode.value = ''
+  busy.value = true; error.value = ''; feedback.value = ''; authMessage.value = ''; pairCode.value = ''
   try {
     const number = (pairNumber.value || data.value?.number || '').replace(/\D/g, '')
     if (!number) { pairOpen.value = true; return }
@@ -242,6 +287,7 @@ onBeforeUnmount(stopWatch)
     <PageHeader :title="data?.name || data?.instanceName || 'Instância'" description="Conexão, recursos, integrações e configurações desta instância.">
       <button v-if="featureEnabled('instanceTestMessage', true) && session.hasPermission('messages.send')" class="btn primary" :disabled="busy || !connected || !capabilities.messaging" @click="testOpen = true">Enviar teste</button>
       <button v-if="featureEnabled('statusPublish', true) && session.hasPermission('messages.send')" class="btn ghost" :disabled="busy || !connected || !capabilities.statusPublish || provider === 'WHATSAPP-BUSINESS'" @click="statusOpen = true">Publicar Status</button>
+      <button v-if="featureEnabled('voice', false) && provider==='WHATSAPP-WHATSMEOW' && session.hasPermission('pbx.read')" class="btn ghost" @click="router.push({ path: '/chamadas', query: { instance: id } })"><AppIcon name="phone" :size="16"/>Chamadas</button>
       <button class="btn ghost" :disabled="busy" @click="load"><AppIcon name="refresh" :size="16"/>Atualizar</button>
       <button class="btn ghost" :disabled="busy" @click="router.push(`/instancias/${encodeURIComponent(id)}/integracoes`)">Integrações</button>
       <button class="btn ghost" :disabled="busy" @click="router.push(`/instancias/${encodeURIComponent(id)}/configuracao`)">Configurações</button>
@@ -346,12 +392,13 @@ onBeforeUnmount(stopWatch)
     <AppModal :open="qrOpen" title="Conectar por QR Code" subtitle="Abra o WhatsApp no celular e escaneie o código." @close="qrOpen=false; stopWatch()">
       <div class="connection-auth-modal">
         <div class="qr-connect-box"><img v-if="qrImage" :src="qrImage" alt="QR Code para conexão"/></div>
-        <div class="connection-help"><span class="pulse-dot"></span><strong>Aguardando conexão</strong><p>Esta janela será fechada automaticamente quando o vínculo for concluído.</p></div>
+        <div v-if="authMessage" class="alert warning">{{ authMessage }} <button class="btn ghost compact" :disabled="busy" @click="showQr">Gerar novo QR</button></div><div v-else class="connection-help"><span class="pulse-dot"></span><strong>Aguardando conexão</strong><p>Esta janela será fechada automaticamente quando o vínculo for concluído.</p></div>
       </div>
     </AppModal>
 
     <AppModal :open="pairOpen" title="Código de pareamento" subtitle="Vincule a instância usando o código no seu celular." @close="pairOpen=false; stopWatch()">
       <div class="form-stack">
+        <div v-if="authMessage" class="alert warning">{{ authMessage }}</div>
         <label v-if="!pairCode" class="field"><span>Número do WhatsApp</span><input v-model="pairNumber" inputmode="numeric" placeholder="5575999999999"/><small>Informe DDI, DDD e número.</small></label>
         <button v-if="!pairCode" class="btn primary full" :disabled="busy || !pairNumber.replace(/\D/g,'')" @click="showPair">Gerar código</button>
         <template v-else>

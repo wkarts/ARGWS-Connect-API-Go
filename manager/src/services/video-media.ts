@@ -6,7 +6,7 @@ export type VideoMediaSettings = {
   maxFrameBytes?: number; maxFps?: number; width?: number; height?: number; bitrate?: number
 }
 export type CallCapabilities = {
-  audio: boolean; video: boolean; engine: string; videoCodec?: 'h264'; videoMedia?: VideoMediaSettings
+  audio: boolean; video: boolean; engine: string; reason?: string; connected?: boolean; videoCodec?: 'h264'; videoMedia?: VideoMediaSettings
 }
 export type VideoMediaState = 'idle' | 'requesting_camera' | 'connecting' | 'ready' | 'closed' | 'error'
 export type VideoMediaCallbacks = {

@@ -342,6 +342,10 @@ export const current = {
     }))
   },
 
+  async pairingState(id: string) {
+    return withInstance(id, async (_item, name, token) => api(`/instance/connectionState/${encodeURIComponent(name)}`, { token }))
+  },
+
   async restartConnection(id: string) {
     return withInstance(id, async (_item, name, token) => api(`/instance/restart/${encodeURIComponent(name)}`, { method: 'POST', token }))
   },

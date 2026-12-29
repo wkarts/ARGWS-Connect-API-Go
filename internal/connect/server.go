@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.0"
+const Version = "0.6.1"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
@@ -331,6 +331,15 @@ func (s *Server) state(i Instance) string {
 	}
 	return "close"
 }
+func (s *Server) connectionReason(i Instance) string {
+	s.mu.Lock()
+	e := s.engines[i.ID]
+	s.mu.Unlock()
+	if provider, ok := e.(interface{ ConnectionReason() string }); ok {
+		return provider.ConnectionReason()
+	}
+	return ""
+}
 func (s *Server) event(i Instance, e Event) {
 	if e.OwnerJID != "" {
 		if err := s.store.Identity(i.ID, e.OwnerJID, e.ProfileName); err != nil {
@@ -484,7 +493,17 @@ func (s *Server) outbox() {
 	}
 }
 func state(i Instance, e Engine) Object {
-	return Object{"instance": Object{"instanceName": i.Name, "state": e.State()}}
+	out := Object{"instance": Object{"instanceName": i.Name, "state": e.State()}}
+	if provider, ok := e.(interface{ PairingSnapshot() (QR, string) }); ok {
+		q, reason := provider.PairingSnapshot()
+		if reason != "" {
+			out["reason"] = reason
+		}
+		if q.Base64 != "" || q.PairingCode != "" {
+			out["qrcode"] = q
+		}
+	}
+	return out
 }
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
@@ -813,7 +832,7 @@ func (s *Server) fetch(w http.ResponseWriter, r *http.Request) {
 			writeError(w, err)
 			return
 		}
-		out = append(out, Object{"token": token, "clientName": "connect-api-go", "id": i.ID, "name": i.Name, "integration": i.Integration, "number": i.Number, "ownerJid": i.OwnerJID, "profileName": i.ProfileName, "connectionStatus": i.Status, "createdAt": i.Created, "Setting": settings, "_count": Object{"Message": s.store.Count(i.ID)}})
+		out = append(out, Object{"token": token, "clientName": "connect-api-go", "id": i.ID, "name": i.Name, "integration": i.Integration, "number": i.Number, "ownerJid": i.OwnerJID, "profileName": i.ProfileName, "connectionStatus": i.Status, "connectionReason": s.connectionReason(i), "createdAt": i.Created, "Setting": settings, "_count": Object{"Message": s.store.Count(i.ID)}})
 	}
 	if !authorized {
 		writeError(w, unauthorized())
@@ -844,8 +863,10 @@ func (s *Server) instanceAction(w http.ResponseWriter, r *http.Request, op strin
 	defer cancel()
 	switch op {
 	case "connectionState":
+		w.Header().Set("Cache-Control", "no-store, max-age=0")
 		write(w, 200, state(i, engine))
 	case "connect":
+		w.Header().Set("Cache-Control", "no-store, max-age=0")
 		phone := r.URL.Query().Get("number")
 		if phone != "" && !phonePattern.MatchString(phone) {
 			writeError(w, bad("invalid pairing phone"))

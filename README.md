@@ -2,7 +2,7 @@
 
 Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local por padrão, admite PostgreSQL e MySQL 8.4 externos opcionais para os metadados (MySQL em validação) e mantém as sessões no armazenamento local do próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
 
-## Escopo desta versão candidata 0.6.0
+## Escopo desta versão candidata 0.6.1
 
 Esta é uma implementação testável de 298 de 302 operações (seis de VoIP em modo experimental opt-in) do contrato PR #249, não uma substituição integral já homologada de todos os canais, integrações e serviços do contrato 1.5.1. A [matriz REST](docs/compatibilidade-rest.md) registra todas as operações do contrato original e distingue as implementadas das que ainda retornam HTTP 501. O [OpenAPI do subconjunto](docs/openapi.json) serve como referência de desenvolvimento; GenericResponse da origem não prova equivalência sem homologação.
 

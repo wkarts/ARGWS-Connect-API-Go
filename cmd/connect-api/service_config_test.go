@@ -98,3 +98,20 @@ func TestServiceMySQLConfiguration(t *testing.T) {
 		t.Fatal("implicit database migration accepted")
 	}
 }
+
+func TestServiceNativeCallsConfiguration(t *testing.T) {
+	old := map[string]string{"AUTHENTICATION_API_KEY": "fixture-key-only-1234", "DATA_DIR": "/", "CONNECT_NATIVE_VOIP_ENABLED": "false", "ZAPO_VOIP_ENABLED": "true"}
+	// Use the platform's working directory path rather than relying on '/'.
+	delete(old, "DATA_DIR")
+	cfg, e := mergeServiceConfig(old, map[string]string{"CONNECT_NATIVE_VOIP_ENABLED": "true"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	fields := serviceConfigInfo(cfg)["fields"].(map[string]string)
+	if fields["CONNECT_NATIVE_VOIP_ENABLED"] != "true" || fields["ZAPO_VOIP_ENABLED"] != "true" {
+		t.Fatal("safe feature flags not returned")
+	}
+	if _, e = mergeServiceConfig(cfg, map[string]string{"CONNECT_NATIVE_VOIP_ENABLED": "maybe"}); e == nil {
+		t.Fatal("invalid flag accepted")
+	}
+}

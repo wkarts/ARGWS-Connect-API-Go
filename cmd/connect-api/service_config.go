@@ -80,6 +80,11 @@ func decodeServiceFields(r io.Reader) (map[string]string, error) {
 }
 
 func validateServiceConfig(values map[string]string) error {
+	for _, key := range []string{"CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "META_BUSINESS_ENABLED"} {
+		if v := values[key]; v != "" && v != "true" && v != "false" {
+			return errors.New("invalid feature enablement")
+		}
+	}
 	if len(values["AUTHENTICATION_API_KEY"]) < 16 {
 		return errors.New("administrative API key must contain at least 16 characters")
 	}
@@ -145,7 +150,7 @@ func mergeServiceConfig(old, patch map[string]string) (map[string]string, error)
 // Explicit non-secret allowlist rather than a denylist. URI fields can contain credentials.
 func serviceConfigInfo(cfg map[string]string) map[string]any {
 	fields := map[string]string{}
-	for _, key := range []string{"LISTEN_ADDR", "DATA_DIR", "SERVER_URL", "AUTO_CONNECT", "DATABASE_PROVIDER", "DATABASE_SCHEMA", "ALLOWED_PRIVATE_HOSTS", "S3_ENABLED", "S3_BUCKET", "S3_ENDPOINT", "S3_REGION", "S3_USE_SSL", "S3_PORT", "RABBITMQ_ENABLED", "RABBITMQ_AUTO_DECLARE", "SPEECH_ENABLED", "SPEECH_PROVIDER", "SPEECH_MODEL"} {
+	for _, key := range []string{"LISTEN_ADDR", "DATA_DIR", "SERVER_URL", "AUTO_CONNECT", "CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "DATABASE_PROVIDER", "DATABASE_SCHEMA", "ALLOWED_PRIVATE_HOSTS", "S3_ENABLED", "S3_BUCKET", "S3_ENDPOINT", "S3_REGION", "S3_USE_SSL", "S3_PORT", "RABBITMQ_ENABLED", "RABBITMQ_AUTO_DECLARE", "SPEECH_ENABLED", "DICTATION_ENABLED", "SPEECH_PROVIDER", "SPEECH_MODEL", "SPEECH_LANGUAGE", "WEBSOCKET_ENABLED", "META_BUSINESS_ENABLED", "WA_BUSINESS_VERSION"} {
 		if value, ok := cfg[key]; ok {
 			// URLs may include userinfo, signed paths or query; do not echo those.
 			switch key {

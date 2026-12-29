@@ -212,7 +212,7 @@ func TestManagerBundleHTTP(t *testing.T) {
 	r := httptest.NewRequest("GET", "/manager/assets/runtime-config.js", nil)
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, r)
-	if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors") || !strings.Contains(w.Body.String(), "\"voice\":false") {
+	if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors") || !strings.Contains(w.Body.String(), "\"voice\":true") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }

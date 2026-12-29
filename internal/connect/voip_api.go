@@ -20,6 +20,15 @@ import (
 func nativeVoIPConfigured() bool {
 	return strings.EqualFold(os.Getenv("CONNECT_NATIVE_VOIP_ENABLED"), "true") && !strings.EqualFold(os.Getenv("ZAPO_VOIP_ENABLED"), "false") && voipAudio.Available()
 }
+func nativeVoIPReason() string {
+	if !voipAudio.Available() {
+		return "codec-unavailable"
+	}
+	if !nativeVoIPConfigured() {
+		return "disabled-by-config"
+	}
+	return ""
+}
 func nativeVoIPLimit() int {
 	n, err := strconv.Atoi(os.Getenv("ZAPO_VOIP_MAX_CONCURRENT_CALLS"))
 	if err != nil || n < 1 {
@@ -215,7 +224,7 @@ func (w *WA) CallVoIP(ctx context.Context, op string, b Object) (any, error) {
 		return nil, ErrUnsupported
 	}
 	if op == "capabilities" {
-		return Object{"audio": true, "video": true, "engine": "whatsmeow-connect", "videoCodec": "h264", "videoMedia": videoMediaConfig(), "experimental": true}, nil
+		return Object{"audio": true, "video": true, "engine": "whatsmeow-connect", "videoCodec": "h264", "videoMedia": videoMediaConfig(), "experimental": true, "connected": w.State() == "open"}, nil
 	}
 	if ctx == nil || ctx.Err() != nil {
 		return nil, context.Canceled

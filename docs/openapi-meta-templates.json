@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go — suplemento Templates e Flows",
-    "version": "0.6.0",
+    "version": "0.6.1",
     "description": "Subconjunto implementado e testado com transporte oficial simulado. Não substitui as especificações REST/Cloud completas. Aprovação, custos, elegibilidade e validação real dependem da Meta. Consulte TEMPLATES-META.md para limitações."
   },
   "paths": {

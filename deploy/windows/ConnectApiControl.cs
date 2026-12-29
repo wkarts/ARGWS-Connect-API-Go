@@ -98,8 +98,8 @@ namespace ConnectApiGo.Windows {
     sealed class ConfigWindow:Form {
         readonly TableLayoutPanel table=new TableLayoutPanel();
         readonly Dictionary<string,TextBox> edits=new Dictionary<string,TextBox>();
-        readonly ComboBox database=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
-        readonly CheckBox s3=new CheckBox(),rabbit=new CheckBox(),auto=new CheckBox(),showKey=new CheckBox();
+        readonly ComboBox database=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},speechProvider=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+        readonly CheckBox s3=new CheckBox(),rabbit=new CheckBox(),auto=new CheckBox(),showKey=new CheckBox(),voip=new CheckBox(),speech=new CheckBox(),dictation=new CheckBox(),websocket=new CheckBox(),cloudMeta=new CheckBox();
         readonly Label status=new Label(),note=new Label();
         readonly FlowLayoutPanel actions=new FlowLayoutPanel();
         readonly Button browse=new Button{Text="Escolher pasta",AutoSize=true};
@@ -128,6 +128,20 @@ namespace ConnectApiGo.Windows {
             AddEdit("SERVER_URL","URL pública (opcional)","");
             var path=AddEdit("DATA_DIR","Diretório de dados",Path.Combine(Native.Root,"data"));
             auto.Text="Restaurar sessões ao iniciar";auto.AutoSize=true;AddText("Inicialização",auto);
+            voip.Text="Habilitar chamadas WhatsApp (áudio e vídeo, experimental)";voip.AutoSize=true;AddText("Chamadas",voip);
+            speech.Text="Habilitar transcrição por API de IA";speech.AutoSize=true;AddText("Transcrição",speech);
+            dictation.Text="Habilitar ditado (usa a transcrição)";dictation.AutoSize=true;AddText("",dictation);
+            speechProvider.Items.AddRange(new object[]{"openai","google"});speechProvider.SelectedIndex=0;AddText("Provedor de transcrição",speechProvider);
+            AddEdit("SPEECH_MODEL","Modelo de transcrição (opcional)","");
+            AddEdit("SPEECH_LANGUAGE","Idioma de transcrição (opcional)","");
+            AddEdit("SPEECH_OPENAI_API_KEY","Chave OpenAI (secreta)","").UseSystemPasswordChar=true;
+            AddEdit("SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON","Conta Google JSON (secreta)","").UseSystemPasswordChar=true;
+            websocket.Text="Habilitar eventos Socket.IO";websocket.AutoSize=true;AddText("Eventos",websocket);
+            cloudMeta.Text="Habilitar canal Meta Cloud API";cloudMeta.AutoSize=true;AddText("WhatsApp Cloud",cloudMeta);
+            AddEdit("META_INSTANCES_JSON","Instâncias Meta JSON (secreto)","").UseSystemPasswordChar=true;
+            AddEdit("WA_BUSINESS_VERSION","Versão Graph API (opcional)","");
+            AddEdit("WA_BUSINESS_TOKEN_WEBHOOK","Token de webhook Meta (secreto)","").UseSystemPasswordChar=true;
+            AddEdit("META_WEBHOOK_APP_SECRET","App secret Meta (secreto)","").UseSystemPasswordChar=true;
             var key=AddEdit("AUTHENTICATION_API_KEY","Chave administrativa","");
             key.UseSystemPasswordChar=true;
             var keyActions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill};
@@ -194,7 +208,14 @@ namespace ConnectApiGo.Windows {
             database.Enabled=!configured; edits["DATABASE_CONNECTION_URI"].Text="";
             DatabaseFields();
             s3.Checked=Value("S3_ENABLED")=="true";rabbit.Checked=Value("RABBITMQ_ENABLED")=="true";
-            auto.Checked=Value("AUTO_CONNECT")!="false";RefreshStatus();
+            auto.Checked=Value("AUTO_CONNECT")!="false";
+            voip.Checked=Value("CONNECT_NATIVE_VOIP_ENABLED")=="true" && Value("ZAPO_VOIP_ENABLED")!="false";
+            speech.Checked=Value("SPEECH_ENABLED")=="true";
+            dictation.Checked=Value("DICTATION_ENABLED")!="false";
+            speechProvider.SelectedIndex=Value("SPEECH_PROVIDER")=="google"?1:0;
+            websocket.Checked=Value("WEBSOCKET_ENABLED")=="true";
+            cloudMeta.Checked=Value("META_BUSINESS_ENABLED")=="true";
+            RefreshStatus();
         }
         void DatabaseFields(){
             bool remote=database.SelectedIndex>0;
@@ -217,6 +238,13 @@ namespace ConnectApiGo.Windows {
             }
             if(!configured)result["DATABASE_PROVIDER"]=database.SelectedIndex==2?"mysql":database.SelectedIndex==1?"postgresql":"sqlite";
             result["AUTO_CONNECT"]=auto.Checked?"true":"false";
+            result["CONNECT_NATIVE_VOIP_ENABLED"]=voip.Checked?"true":"false";
+            result["ZAPO_VOIP_ENABLED"]=voip.Checked?"true":"false";
+            result["SPEECH_ENABLED"]=speech.Checked?"true":"false";
+            result["DICTATION_ENABLED"]=dictation.Checked?"true":"false";
+            result["SPEECH_PROVIDER"]=speechProvider.SelectedIndex==1?"google":"openai";
+            result["WEBSOCKET_ENABLED"]=websocket.Checked?"true":"false";
+            result["META_BUSINESS_ENABLED"]=cloudMeta.Checked?"true":"false";
             result["S3_ENABLED"]=s3.Checked?"true":"false";
             result["RABBITMQ_ENABLED"]=rabbit.Checked?"true":"false";
             return result;

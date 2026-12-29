@@ -59,6 +59,7 @@ const selectedInstance = computed(() => instances.value.find((item) => item.id =
 const nativeWhatsMeow = computed(() => selectedInstance.value?.provider === "WHATSAPP-WHATSMEOW")
 const supportsCalls = computed(() => nativeWhatsMeow.value ? callCapabilities.value?.audio === true : Boolean(selectedInstance.value?.capabilities.calls))
 const supportsVoice = computed(() => nativeWhatsMeow.value ? callCapabilities.value?.audio === true : Boolean(selectedInstance.value?.capabilities.voice))
+const selectedConnected = computed(() => nativeWhatsMeow.value && callCapabilities.value?.connected !== undefined ? callCapabilities.value.connected === true : selectedInstance.value?.status === 'connected')
 const supportsVideo = computed(() => callCapabilities.value?.video === true && callCapabilities.value?.videoCodec === 'h264')
 const activeCalls = computed(() => calls.value.filter(isCallActive))
 const rejectsIncoming = computed(() => Boolean(instanceSettings.value?.rejectCall))
@@ -482,7 +483,7 @@ function stopPolling() {
 async function makeTestCall(isVideo = false) {
   if (busy.value || disposed) return
   const normalized = number.value.replace(/\D/g, '')
-  if (!normalized || !supportsCalls.value) return
+  if (!normalized || !supportsCalls.value || !selectedConnected.value) return
   busy.value = true
   error.value = ''
   feedback.value = ''
@@ -622,14 +623,15 @@ onBeforeUnmount(() => {
 
     <template v-else-if="selectedInstance">
       <div v-if="!supportsCalls" class="provider-call-notice">
-        <AppIcon name="warning" :size="20"/><div><strong>Chamadas não disponíveis neste provider</strong><p>Nesta versão, chamadas de voz WhatsApp estão disponíveis em instâncias ZAPO. Você pode manter esta instância como está ou converter o provider pela tela da instância.</p></div>
+        <AppIcon name="warning" :size="20"/><div><strong>Chamadas não habilitadas nesta instância</strong><p v-if="nativeWhatsMeow">{{ callCapabilities?.reason === 'codec-unavailable' ? 'Este binário não inclui o codec de mídia nativo. Instale o pacote completo Go compatível com áudio e vídeo.' : 'Habilite chamadas WhatsApp no Configurador Connect|API Go (ou CONNECT_NATIVE_VOIP_ENABLED=true no Docker), salve e reinicie o serviço. O recurso permanece experimental.' }}</p><p v-else>O provider selecionado não oferece chamadas de áudio neste ambiente.</p></div>
       </div>
 
       <div v-else-if="rejectsIncoming" class="provider-call-notice">
         <AppIcon name="warning" :size="20"/><div><strong>Recebimento automático está bloqueado nesta instância</strong><p>A preferência de rejeitar chamadas recebidas está ativa. Desative-a antes de testar o recebimento.</p><button class="btn ghost compact top-gap" @click="router.push(`/instancias/${encodeURIComponent(selected)}/configuracao`)">Ajustar comportamento</button></div>
       </div>
 
-      <div v-if="supportsCalls" class="voice-layout">
+      <div v-if="supportsCalls && !selectedConnected" class="alert warning">Conecte a instância WhatsApp antes de iniciar ou receber chamadas.</div>
+      <div v-if="supportsCalls && selectedConnected" class="voice-layout">
         <PanelCard title="Nova chamada de teste" description="Inicie uma chamada e encerre manualmente ou defina um tempo opcional.">
           <form class="form-stack" @submit.prevent="makeTestCall(false)">
             <label class="field"><span>Número do WhatsApp</span><input v-model="number" inputmode="numeric" placeholder="5575999999999" required/><small>Informe DDI, DDD e número.</small></label>

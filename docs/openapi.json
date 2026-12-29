@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go",
-    "version": "0.6.0",
+    "version": "0.6.1",
     "description": "298 de 302 operações implementadas ou adaptadas; 108 core, 141 opcionais (incluindo seis ações VoIP experimentais opt-in), 49 adapters externos, 4 ainda não implementadas. Mídia VoIP em homologação isolada, NÃO validada externamente."
   },
   "servers": [

@@ -23,28 +23,31 @@ import (
 )
 
 type WA struct {
-	instanceID      string
-	pendingProxy    string
-	proxyConfigured bool
-	op              sync.Mutex
-	mu              sync.RWMutex
-	client          *whatsmeow.Client
-	db              *sqlstore.Container
-	ctx             context.Context
-	cancel          context.CancelFunc
-	qrCancel        context.CancelFunc
-	qr              QR
-	qrUntil         time.Time
-	state           string
-	generation      uint64
-	emit            func(Event)
-	closed          bool
-	calls           map[string]types.BasicCallMeta
-	offerAcks       *offerAckGate
-	voipCalls       *waCallTracker
-	callEvents      *callEventQueue
-	nativeVoIP      bool
-	settings        Object
+	instanceID       string
+	pendingProxy     string
+	proxyConfigured  bool
+	op               sync.Mutex
+	mu               sync.RWMutex
+	client           *whatsmeow.Client
+	db               *sqlstore.Container
+	ctx              context.Context
+	cancel           context.CancelFunc
+	qrCancel         context.CancelFunc
+	connectionCancel context.CancelFunc
+	connectionReason string
+	qrAttempt        uint64
+	qr               QR
+	qrUntil          time.Time
+	state            string
+	generation       uint64
+	emit             func(Event)
+	closed           bool
+	calls            map[string]types.BasicCallMeta
+	offerAcks        *offerAckGate
+	voipCalls        *waCallTracker
+	callEvents       *callEventQueue
+	nativeVoIP       bool
+	settings         Object
 }
 
 func WhatsMeowFactory(dir string) Factory {
@@ -100,6 +103,9 @@ func (w *WA) newClient() error {
 	w.offerAcks = newOfferAckGate(w.ctx, 8)
 	w.client = c
 	w.qr = QR{}
+	w.qrUntil = time.Time{}
+	w.connectionReason = ""
+	w.qrAttempt++
 	w.state = "close"
 	w.calls = map[string]types.BasicCallMeta{}
 	w.mu.Unlock()
@@ -124,6 +130,14 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		jid, name := w.Identity()
 		w.setState("open")
 		w.emit(Event{Name: "connection.update", Data: Object{"state": "open"}, OwnerJID: jid, ProfileName: name})
+	case *events.PairError:
+		w.setConnectionFailure("pairing-failed")
+	case *events.ClientOutdated:
+		w.setConnectionFailure("client-outdated")
+	case *events.ConnectFailure:
+		w.setConnectionFailure("connect-failed")
+	case *events.TemporaryBan:
+		w.setConnectionFailure("temporary-ban")
 	case *events.Disconnected:
 		if tracker != nil {
 			tracker.reset()
@@ -134,8 +148,7 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		if tracker != nil {
 			tracker.reset()
 		}
-		w.setState("close")
-		w.emit(Event{Name: "connection.update", Data: Object{"state": "close", "reason": "logged-out"}})
+		w.setConnectionFailure("logged-out")
 	case *events.CallOffer:
 		if tracker != nil && !w.setting("rejectCall") && v.Data != nil && v.GroupJID.IsEmpty() {
 			ctx, cancel := context.WithTimeout(w.ctx, 2*time.Second)
@@ -295,11 +308,60 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 func (w *WA) setState(s string) {
 	w.mu.Lock()
 	w.state = s
+	if s == "open" || s == "connecting" {
+		w.connectionReason = ""
+	}
 	if s == "open" || s == "close" {
 		w.qr = QR{}
 		w.qrUntil = time.Time{}
 	}
 	w.mu.Unlock()
+}
+func (w *WA) setConnectionFailure(reason string) {
+	w.mu.Lock()
+	w.state = "close"
+	w.qr = QR{}
+	w.qrUntil = time.Time{}
+	w.connectionReason = reason
+	w.mu.Unlock()
+	w.emit(Event{Name: "connection.update", Data: Object{"state": "close", "reason": reason}})
+}
+func (w *WA) ConnectionReason() string {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.connectionReason
+}
+func (w *WA) PairingSnapshot() (QR, string) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.closed || (w.client != nil && w.client.IsLoggedIn()) {
+		return QR{}, ""
+	}
+	if time.Now().Before(w.qrUntil) {
+		return w.qr, w.connectionReason
+	}
+	return QR{}, w.connectionReason
+}
+
+// Serialized by w.op, like Connect, Restart and Logout.
+func (w *WA) startConnection(request context.Context, c *whatsmeow.Client) error {
+	if w.connectionCancel != nil {
+		w.connectionCancel()
+		w.connectionCancel = nil
+	}
+	cancel, err := connectWithSessionContext(request, w.ctx, c.ConnectContext)
+	if err != nil {
+		c.Disconnect()
+		return err
+	}
+	w.connectionCancel = cancel
+	return nil
+}
+func (w *WA) cancelConnection() {
+	if w.connectionCancel != nil {
+		w.connectionCancel()
+		w.connectionCancel = nil
+	}
 }
 func (w *WA) State() string {
 	w.mu.RLock()
@@ -338,8 +400,8 @@ func (w *WA) Connect(ctx context.Context, phone string) (QR, error) {
 			if e := w.applyProxy(); e != nil {
 				return QR{}, e
 			}
-			if e := c.ConnectContext(ctx); e != nil {
-				w.setState("close")
+			if e := w.startConnection(ctx, c); e != nil {
+				w.setConnectionFailure("connect-failed")
 				return QR{}, e
 			}
 		}
@@ -360,20 +422,27 @@ func (w *WA) Connect(ctx context.Context, phone string) (QR, error) {
 	if c.IsConnected() {
 		c.Disconnect()
 	}
+	w.cancelConnection()
 	if e := w.applyProxy(); e != nil {
 		return QR{}, e
 	}
 	channelCtx, cancel := context.WithCancel(w.ctx)
 	w.qrCancel = cancel
+	w.mu.Lock()
+	w.qrAttempt++
+	attempt := w.qrAttempt
+	w.qr = QR{}
+	w.qrUntil = time.Time{}
+	w.mu.Unlock()
 	ch, e := c.GetQRChannel(channelCtx)
 	if e != nil {
 		cancel()
 		return QR{}, e
 	}
 	w.setState("connecting")
-	if e = c.ConnectContext(ctx); e != nil {
+	if e = w.startConnection(ctx, c); e != nil {
 		cancel()
-		w.setState("close")
+		w.setConnectionFailure("connect-failed")
 		return QR{}, e
 	}
 	ready := make(chan struct{}, 1)
@@ -389,6 +458,10 @@ func (w *WA) Connect(ctx context.Context, phone string) (QR, error) {
 					continue
 				}
 				w.mu.Lock()
+				if w.qrAttempt != attempt || channelCtx.Err() != nil {
+					w.mu.Unlock()
+					return
+				}
 				w.qr.Count++
 				q := QR{Code: item.Code, Base64: "data:image/png;base64," + base64.StdEncoding.EncodeToString(png), Count: w.qr.Count}
 				w.qr = q
@@ -401,11 +474,37 @@ func (w *WA) Connect(ctx context.Context, phone string) (QR, error) {
 				w.emit(Event{Name: "qrcode.updated", Data: Object{"qrcode": q}})
 			case "success":
 				w.mu.Lock()
+				if w.qrAttempt != attempt || channelCtx.Err() != nil {
+					w.mu.Unlock()
+					return
+				}
 				w.qr = QR{}
 				w.qrUntil = time.Time{}
 				w.mu.Unlock()
-			case "timeout", "error", "err-client-outdated", "err-unexpected-state":
-				w.setState("close")
+			case "timeout", "error", "err-client-outdated", "err-unexpected-state", "err-scanned-without-multidevice":
+				reason := "pairing-failed"
+				switch item.Event {
+				case "timeout":
+					reason = "qr-expired"
+				case "err-client-outdated":
+					reason = "client-outdated"
+				case "err-scanned-without-multidevice":
+					reason = "multidevice-required"
+				}
+				w.mu.Lock()
+				current := w.qrAttempt == attempt && channelCtx.Err() == nil
+				// Do not overwrite a more specific provider failure, or a
+				// connection already authenticated by a simultaneous event.
+				if current && w.state != "open" && w.connectionReason == "" {
+					w.state = "close"
+					w.qr = QR{}
+					w.qrUntil = time.Time{}
+					w.connectionReason = reason
+					w.mu.Unlock()
+					w.emit(Event{Name: "connection.update", Data: Object{"state": "close", "reason": reason}})
+				} else {
+					w.mu.Unlock()
+				}
 			}
 		}
 	}()
@@ -440,11 +539,12 @@ func (w *WA) Restart(ctx context.Context) error {
 		w.voipCalls.reset()
 	}
 	w.client.Disconnect()
+	w.cancelConnection()
 	if e := w.applyProxy(); e != nil {
 		return e
 	}
 	w.setState("connecting")
-	return w.client.ConnectContext(ctx)
+	return w.startConnection(ctx, w.client)
 }
 func (w *WA) Logout(ctx context.Context) error {
 	w.op.Lock()
@@ -459,6 +559,7 @@ func (w *WA) Logout(ctx context.Context) error {
 		return e
 	}
 	w.client.Disconnect()
+	w.cancelConnection()
 	if w.qrCancel != nil {
 		w.qrCancel()
 	}
@@ -482,6 +583,7 @@ func (w *WA) Close() error {
 		w.callEvents.close()
 	}
 	w.cancel()
+	w.cancelConnection()
 	if w.qrCancel != nil {
 		w.qrCancel()
 	}
@@ -912,7 +1014,7 @@ func (w *WA) Call(ctx context.Context, op string, b Object) (any, error) {
 	w.op.Lock()
 	defer w.op.Unlock()
 	if op == "capabilities" {
-		return Object{"audio": false, "video": false, "engine": "whatsmeow-signaling-only", "rejectIncoming": true}, nil
+		return Object{"audio": false, "video": false, "engine": "whatsmeow-signaling-only", "rejectIncoming": true, "reason": nativeVoIPReason(), "connected": w.State() == "open"}, nil
 	}
 	if op == "list" {
 		w.mu.RLock()

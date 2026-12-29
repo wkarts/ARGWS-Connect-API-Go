@@ -92,6 +92,7 @@ export const connect = {
   connection: (id: string): Promise<any> => invoke('connection', id),
   createConnection: (data: any): Promise<any> => invoke('createConnection', data),
   connectConnection: (id: string, data: any = {}): Promise<any> => invoke('connectConnection', id, data),
+  pairingState: (id: string): Promise<any> => invoke('pairingState', id),
   restartConnection: (id: string): Promise<any> => invoke('restartConnection', id),
   disconnectConnection: (id: string): Promise<any> => invoke('disconnectConnection', id),
   removeConnection: (id: string): Promise<any> => invoke('removeConnection', id),
