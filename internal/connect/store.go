@@ -143,6 +143,10 @@ CREATE TABLE IF NOT EXISTS local_templates(id TEXT PRIMARY KEY,instance_id TEXT 
 
 CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT,url TEXT NOT NULL,headers TEXT NOT NULL,payload TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL,last_error TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(next_at,id);
+CREATE TABLE IF NOT EXISTS node_migration_runs(plan_sha256 TEXT PRIMARY KEY,applied_at TEXT NOT NULL,report TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS node_migration_instances(instance_id TEXT PRIMARY KEY,source_provider TEXT NOT NULL,source_state TEXT NOT NULL,FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS node_chat_metadata(instance_id TEXT NOT NULL,remote_jid TEXT NOT NULL,updated_ts INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(instance_id,remote_jid),FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS node_contact_metadata(instance_id TEXT NOT NULL,remote_jid TEXT NOT NULL,source_id TEXT NOT NULL,push_name TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(instance_id,remote_jid),FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
 `)
 	return e
 }
@@ -421,11 +425,23 @@ func (s *Store) Updates(i, id, jid string, limit, offset int) ([]Object, error) 
 		if e = r.Scan(&key, &jid, &status, &ts); e != nil {
 			return nil, e
 		}
-		out = append(out, Object{"keyId": key, "remoteJid": jid, "status": status, "instanceId": i, "createdAt": time.Unix(ts, 0).UTC().Format(time.RFC3339)})
+		var created any
+		if ts > 0 {
+			created = time.Unix(ts, 0).UTC().Format(time.RFC3339)
+		}
+		out = append(out, Object{"keyId": key, "remoteJid": jid, "status": status, "instanceId": i, "createdAt": created})
 	}
 	return out, r.Err()
 }
 func (s *Store) Chats(i, jid string, limit, offset int) ([]Object, error) {
+	var imported bool
+	if e := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM node_chat_metadata WHERE instance_id=?)", i).Scan(&imported); e != nil {
+		return nil, e
+	}
+	if imported {
+		return s.chatsWithImportedMetadata(i, jid, limit, offset)
+	}
+
 	q := "SELECT body FROM (SELECT body,remote_jid,ts,row_number() OVER(PARTITION BY remote_jid ORDER BY ts DESC,rowid DESC) AS rank FROM messages WHERE instance_id=?"
 	args := []any{i}
 	if jid != "" {

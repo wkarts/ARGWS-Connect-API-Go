@@ -1374,7 +1374,7 @@
         ],
         "summary": "Find Chat By Remote Jid",
         "operationId": "get_chat_findchatbyremotejid_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/chat.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente",
+        "description": "Endpoint descoberto do código em `src/api/routes/chat.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente\n\nMetadados de chats importados são snapshots históricos identificados; última mensagem real prevalece.",
         "parameters": [
           {
             "name": "instanceName",
@@ -1434,7 +1434,7 @@
         ],
         "summary": "Find Chats",
         "operationId": "post_chat_findchats_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/chat.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente",
+        "description": "Endpoint descoberto do código em `src/api/routes/chat.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente\n\nChats importados preservam metadados históricos inclusive quando não há mensagens; metadataSource identifica snapshot, última mensagem real prevalece.",
         "parameters": [
           {
             "name": "instanceName",
@@ -1505,7 +1505,7 @@
         ],
         "summary": "Find Contacts",
         "operationId": "post_chat_findcontacts_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/chat.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente",
+        "description": "Endpoint descoberto do código em `src/api/routes/chat.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente\n\nCom metadados importados offline da Connect API Node, instâncias desconectadas podem responder snapshots históricos por empresa (metadataSource=node-migration-snapshot); a conexão ativa recupera contatos do provider nativo.",
         "parameters": [
           {
             "name": "instanceName",
@@ -1759,7 +1759,7 @@
         ],
         "summary": "Find Status Message",
         "operationId": "post_chat_findstatusmessage_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/chat.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente",
+        "description": "Endpoint descoberto do código em `src/api/routes/chat.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente\n\nRecibos importados do Node sem data de evento na origem retornam createdAt=null; não se fabrica horário de entrega.",
         "parameters": [
           {
             "name": "instanceName",

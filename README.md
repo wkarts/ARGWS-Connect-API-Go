@@ -29,7 +29,7 @@ Notas de voz exigem OGG/Opus já normalizado, stickers WebP e fotos do perfil/gr
 WhatsMeow usa protocolo do WhatsApp Web, não a API oficial Cloud, e pode sofrer alterações do serviço ou restrições de conta. Não publicitar como integração homologada pela Meta.
 
 ## Banco de dados
-SQLite é integrado e continua padrão. PostgreSQL é uma opção de metadados persistentes já exercitada com servidor PostgreSQL real isolado, sem alteração de contratos REST, sem Redis obrigatório e sem mudança de porta HTTP. A configuração Windows/Compose admite a opção; as sessões WhatsMeow e a chave local permanecem em DATA_DIR. A troca de banco existente é bloqueada até migração explícita; não é uma conversão automática de bases Prisma, nem uma implantação multi-réplica. MySQL e migração de sessões Node ainda estão pendentes. Consulte [configuração, segurança, backup e testes](docs/DATABASE.md).
+SQLite é integrado e continua padrão. PostgreSQL é uma opção de metadados persistentes já exercitada com servidor PostgreSQL real isolado, sem alteração de contratos REST, sem Redis obrigatório e sem mudança de porta HTTP. A configuração Windows/Compose admite a opção; as sessões WhatsMeow e a chave local permanecem em DATA_DIR. A troca de banco existente é bloqueada até migração explícita; não é uma conversão automática de bases Prisma, nem uma implantação multi-réplica. O importador offline de metadados Node/PostgreSQL já está disponível para homologação (consulte [NODE-MIGRATION.md](docs/NODE-MIGRATION.md)); MySQL e conversão de sessões ainda estão pendentes. Consulte [configuração, segurança, backup e testes](docs/DATABASE.md).
 
 ## Integrações opcionais v0.5.0
 

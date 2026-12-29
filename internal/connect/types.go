@@ -59,6 +59,10 @@ type WebhookInput struct {
 	Additional   *[]Target         `json:"additionalTargets,omitempty"`
 }
 type Message struct {
+	SourceID    string          `json:"id,omitempty"`
+	Participant string          `json:"participant,omitempty"`
+	Source      string          `json:"source,omitempty"`
+	ContextInfo json.RawMessage `json:"contextInfo,omitempty"`
 	Key         Object          `json:"key"`
 	Message     json.RawMessage `json:"message"`
 	Timestamp   int64           `json:"messageTimestamp"`

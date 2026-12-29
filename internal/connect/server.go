@@ -1097,11 +1097,6 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request, op string) {
 		writeError(w, e)
 		return
 	}
-	engine, e := s.engine(i)
-	if e != nil {
-		writeError(w, e)
-		return
-	}
 	body := Object{}
 	if r.Method != "GET" && r.Body != nil && r.ContentLength != 0 {
 		if e = decode(w, r, &body); e != nil {
@@ -1113,6 +1108,22 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request, op string) {
 		if len(v) > 0 {
 			body[k] = v[0]
 		}
+	}
+	if op == "findContacts" && s.state(i) != "open" {
+		contacts, imported, x := s.store.importedContacts(i.ID, body)
+		if x != nil {
+			writeError(w, x)
+			return
+		}
+		if imported {
+			write(w, 200, contacts)
+			return
+		}
+	}
+	engine, e := s.engine(i)
+	if e != nil {
+		writeError(w, e)
+		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()

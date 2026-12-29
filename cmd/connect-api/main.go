@@ -15,6 +15,13 @@ import (
 )
 
 func main() {
+	if handled, err := nodeMigrationCommand(os.Args[1:]); handled {
+		if err != nil {
+			slog.Error("Node metadata migration failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if handled, err := platformCommand(os.Args[1:]); handled {
 		if err != nil {
 			slog.Error("platform command failed", "error", err)
