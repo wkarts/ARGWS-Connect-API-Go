@@ -558,6 +558,15 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /compat/meta/{instanceName}", s.graphConfig)
 	s.mux.HandleFunc("PUT /compat/meta/{instanceName}", s.graphConfig)
 	s.mux.HandleFunc("POST /graph/{version}/{phoneNumberId}/messages", s.graphSend)
+	s.mux.HandleFunc("GET /graph/{version}/{businessAccountId}/message_templates", s.graphTemplates)
+	s.mux.HandleFunc("GET /graph/{version}/{businessAccountId}/flows", s.metaFlowGraph)
+	s.mux.HandleFunc("POST /graph/{version}/{businessAccountId}/flows", s.metaFlowGraph)
+	s.mux.HandleFunc("GET /meta/flows/{flowAction}/{instanceName}", s.metaFlowREST)
+	s.mux.HandleFunc("POST /meta/flows/{flowAction}/{instanceName}", s.metaFlowREST)
+	s.mux.HandleFunc("GET /meta/flows/{flowAction}/{instanceName}/{flowId}", s.metaFlowREST)
+	s.mux.HandleFunc("POST /meta/flows/{flowAction}/{instanceName}/{flowId}", s.metaFlowREST)
+	s.mux.HandleFunc("PUT /meta/flows/{flowAction}/{instanceName}/{flowId}", s.metaFlowREST)
+	s.mux.HandleFunc("DELETE /meta/flows/{flowAction}/{instanceName}/{flowId}", s.metaFlowREST)
 	// All known upstream paths not implemented here return explicit 501, never fake success.
 	for _, route := range upstreamRoutes() {
 		if supportedRoutes[route] {

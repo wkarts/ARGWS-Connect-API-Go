@@ -324,23 +324,30 @@ func mimeMultipartDisposition(filename string) string {
 	return "form-data; name=\"file\"; filename=\"" + filename + "\""
 }
 func (m *MetaEngine) sendPayload(ctx context.Context, payload Object, recipient, kind string, stored Object) (Message, error) {
+	msg, _, err := m.sendPayloadResult(ctx, payload, recipient, kind, stored)
+	return msg, err
+}
+
+// Keep the actual Graph receipt for Cloud-compatible callers. REST keeps its
+// established Message envelope; no fabricated delivery/approval state.
+func (m *MetaEngine) sendPayloadResult(ctx context.Context, payload Object, recipient, kind string, stored Object) (Message, Object, error) {
 	if m.State() != "open" {
-		return Message{}, ErrDisconnected
+		return Message{}, nil, ErrDisconnected
 	}
 	resp, e := m.s.metaJSON(ctx, "POST", "/"+m.b.PhoneID+"/messages", m.b.Token, payload)
 	if e != nil {
-		return Message{}, e
+		return Message{}, nil, e
 	}
 	msgs := objectArray(resp["messages"])
 	if len(msgs) != 1 {
-		return Message{}, errors.New("Meta send response unconfirmed")
+		return Message{}, nil, errors.New("Meta send response unconfirmed")
 	}
 	id := str(asObject(msgs[0]), "id")
 	if id == "" {
-		return Message{}, errors.New("Meta send ID missing")
+		return Message{}, nil, errors.New("Meta send ID missing")
 	}
 	raw, _ := json.Marshal(stored)
-	return Message{Key: Object{"id": id, "remoteJid": recipient + "@s.whatsapp.net", "fromMe": true}, Message: raw, MessageType: kind, Timestamp: time.Now().Unix(), Status: "PENDING"}, nil
+	return Message{Key: Object{"id": id, "remoteJid": recipient + "@s.whatsapp.net", "fromMe": true}, Message: raw, MessageType: kind, Timestamp: time.Now().Unix(), Status: "PENDING"}, resp, nil
 }
 func (m *MetaEngine) Send(ctx context.Context, op string, r Request) (Message, error) {
 	if m.State() != "open" {
@@ -492,37 +499,26 @@ func (s *Server) metaTemplateSend(w http.ResponseWriter, r *http.Request, i Inst
 		return
 	}
 	recipient := digitsPhone(str(v, "number"))
-	name := str(v, "name")
-	lang := str(v, "language")
-	if lang == "" {
-		lang = str(asObject(v["language"]), "code")
+	template := Object{}
+	for _, key := range []string{"name", "language", "components"} {
+		if value, ok := v[key]; ok {
+			template[key] = value
+		}
 	}
-	if recipient == "" || name == "" || lang == "" {
-		writeError(w, bad("Recipient, template, language required"))
-		return
-	}
-	engine, e := s.engine(i)
-	if e != nil {
-		writeError(w, e)
-		return
-	}
-	m, ok := engine.(*MetaEngine)
-	if !ok {
-		writeError(w, ErrUnsupported)
-		return
-	}
-	template := Object{"name": name, "language": Object{"code": lang}}
-	if v["components"] != nil {
-		template["components"] = v["components"]
+	if lang, ok := template["language"].(string); ok {
+		template["language"] = Object{"code": lang}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	msg, e := m.sendPayload(ctx, Object{"messaging_product": "whatsapp", "to": recipient, "type": "template", "template": template}, recipient, "templateMessage", Object{"templateMessage": template})
+	msg, _, e := s.sendOfficialTemplate(ctx, i, recipient, template, v)
 	if e != nil {
 		writeError(w, e)
 		return
 	}
-	s.event(i, Event{Name: "send.message", Data: msg, Message: &msg})
+	if e = s.persistTemplateSend(i, msg); e != nil {
+		write(w, 202, Object{"key": msg.Key, "warning": "Provider accepted; local persistence failed; do not resend"})
+		return
+	}
 	write(w, 201, msg)
 }
 func (s *Server) metaTemplateAction(w http.ResponseWriter, r *http.Request) {
@@ -553,20 +549,26 @@ func (s *Server) metaTemplateAction(w http.ResponseWriter, r *http.Request) {
 	}
 	switch op {
 	case "find":
-		v, e := s.metaJSON(ctx, "GET", path, b.Token, nil)
+		query, e := templateListQuery(r.URL.Query())
 		if e != nil {
 			writeError(w, e)
 			return
 		}
-		write(w, 200, v["data"])
-	case "create":
-		payload := Object{"name": str(in, "name"), "category": str(in, "category"), "language": str(in, "language"), "components": in["components"]}
-		if payload["name"] == "" || payload["language"] == "" || payload["components"] == nil {
-			writeError(w, bad("Template name, language and components required"))
+		v, e := s.metaJSON(ctx, "GET", path+query, b.Token, nil)
+		if e != nil {
+			writeError(w, e)
 			return
 		}
-		if v, ok := in["allowCategoryChange"].(bool); ok {
-			payload["allow_category_change"] = v
+		if r.URL.Query().Get("paginated") == "true" {
+			write(w, 200, safeTemplatePage(v, r))
+		} else {
+			write(w, 200, v["data"])
+		}
+	case "create":
+		payload, e := officialTemplateMutation(in, true)
+		if e != nil {
+			writeError(w, e)
+			return
 		}
 		v, e := s.metaJSON(ctx, "POST", path, b.Token, payload)
 		if e != nil {
@@ -632,20 +634,9 @@ func (s *Server) metaTemplateAction(w http.ResponseWriter, r *http.Request) {
 			write(w, 200, v)
 			return
 		}
-		payload := Object{}
-		for _, key := range []string{"category", "components"} {
-			if in[key] != nil {
-				payload[key] = in[key]
-			}
-		}
-		if in["ttl"] != nil {
-			payload["time_to_live"] = in["ttl"]
-		}
-		if in["allowCategoryChange"] != nil {
-			payload["allow_category_change"] = in["allowCategoryChange"]
-		}
-		if len(payload) == 0 {
-			writeError(w, bad("Template edit payload required"))
+		payload, e := officialTemplateMutation(in, false)
+		if e != nil {
+			writeError(w, e)
 			return
 		}
 		v, e := s.metaJSON(ctx, "POST", "/"+url.PathEscape(id), b.Token, payload)

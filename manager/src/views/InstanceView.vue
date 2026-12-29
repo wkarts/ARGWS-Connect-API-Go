@@ -238,7 +238,7 @@ onBeforeUnmount(stopWatch)
       <button class="btn ghost" :disabled="busy" @click="load"><AppIcon name="refresh" :size="16"/>Atualizar</button>
       <button class="btn ghost" :disabled="busy" @click="router.push(`/instancias/${encodeURIComponent(id)}/integracoes`)">Integrações</button>
       <button class="btn ghost" :disabled="busy" @click="router.push(`/instancias/${encodeURIComponent(id)}/configuracao`)">Configurações</button>
-      <button v-if="canMigrate && instanceTokenSupported()" class="btn ghost" :disabled="busy" @click="router.push(`/instancias/${encodeURIComponent(id)}/modelos`)">Modelos de mensagem</button>
+      <button v-if="['WHATSAPP-WHATSMEOW', 'WHATSAPP-BUSINESS', 'WHATSAPP-BAILEYS', 'WHATSAPP-ZAPO'].includes(String(provider)) && instanceTokenSupported()" class="btn ghost" :disabled="busy" @click="router.push(`/instancias/${encodeURIComponent(id)}/modelos`)">Modelos de mensagem</button>
       <button class="btn ghost" :disabled="busy" @click="restart">Reiniciar</button>
       <button class="btn danger" :disabled="busy || !connected" @click="disconnect">Desconectar</button>
     </PageHeader>

@@ -83,6 +83,9 @@ func (s *Server) graphConfig(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, Object{"enabled": s.graphEnabled(), "instanceName": i.Name, "provider": i.Integration, "phoneNumberId": id.Phone, "businessAccountId": id.Business, "displayPhoneNumber": id.Display, "graphUrl": strings.TrimRight(s.serverURL, "/") + "/graph", "webhookUrl": webhook})
 }
 func (s *Server) graphAuthorize(r *http.Request) (Instance, error) {
+	return s.graphAuthorizeScoped(r, false)
+}
+func (s *Server) graphAuthorizeScoped(r *http.Request, business bool) (Instance, error) {
 	if !s.graphEnabled() {
 		return Instance{}, ErrUnsupported
 	}
@@ -107,7 +110,7 @@ func (s *Server) graphAuthorize(r *http.Request) (Instance, error) {
 			continue
 		}
 		id, e := s.graphIdentity(i)
-		if e == nil && id.Phone == r.PathValue("phoneNumberId") {
+		if e == nil && ((!business && id.Phone == r.PathValue("phoneNumberId")) || (business && id.Business == r.PathValue("businessAccountId"))) {
 			matches = append(matches, i)
 		}
 	}
@@ -143,6 +146,10 @@ func (s *Server) graphSend(w http.ResponseWriter, r *http.Request) {
 	}
 	typ := str(v, "type")
 	body := asObject(v[typ])
+	if typ == "template" || (typ == "interactive" && str(body, "type") == "flow") {
+		s.graphTemplateOrFlow(w, r, i, number, v)
+		return
+	}
 	q := Request{Number: number}
 	op := ""
 	switch typ {
