@@ -27,9 +27,15 @@ const maxRelayBuffered = 10 * 1024
 const relayFingerprint = "F9:CA:0C:98:A3:CC:71:D6:42:CE:5A:E2:53:D2:15:20:D3:1B:BA:D8:57:A4:F0:AF:BE:0B:FB:F3:6B:0C:A0:68"
 
 type RelayConfig struct {
-	Address                netip.AddrPort
-	AuthToken, ICEPassword string
+	Address     netip.AddrPort
+	AuthToken   string `json:"-"`
+	ICEPassword string `json:"-"`
 }
+
+func (c RelayConfig) String() string {
+	return fmt.Sprintf("relay config %s (credentials redacted)", c.Address)
+}
+func (c RelayConfig) GoString() string { return c.String() }
 
 func publicRelayAddress(a netip.AddrPort) bool {
 	ip := a.Addr()
@@ -149,7 +155,7 @@ func newSCTPRelay(pc *webrtc.PeerConnection) (*sctpRelay, error) {
 	return r, nil
 }
 func DialSCTPRelay(ctx context.Context, c RelayConfig) (Relay, error) {
-	if !publicRelayAddress(c.Address) || !sdpToken(c.AuthToken, 4, 256) || !sdpToken(c.ICEPassword, 22, 256) {
+	if !dialableRelayAddress(c.Address) || !sdpToken(c.AuthToken, 4, 256) || !sdpToken(c.ICEPassword, 22, 256) {
 		return nil, ErrRelayEndpoint
 	}
 	// A bounded establishment is distinct from the caller's ongoing session.
@@ -247,7 +253,7 @@ type udpRelay struct {
 }
 
 func DialUDPRelay(ctx context.Context, addr netip.AddrPort) (Relay, error) {
-	if !publicRelayAddress(addr) {
+	if !dialableRelayAddress(addr) {
 		return nil, ErrRelayEndpoint
 	}
 	return dialUDP(ctx, addr)
