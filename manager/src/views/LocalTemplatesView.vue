@@ -30,12 +30,15 @@ const headerFormat = ref<'NONE' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT'>('NONE
 const body = ref('')
 const footer = ref('')
 const buttons = ref<LocalTemplateButton[]>([])
+const securityRecommendation = ref(false)
+const expirationMinutes = ref<number | null>(null)
+const otpMode = computed(() => buttons.value.some(b => b.type === 'OTP'))
 const enabled = ref(true)
 const available = computed(() => instanceTokenSupported() && ['WHATSAPP-WHATSMEOW'].includes(instance.value?.integration || instance.value?.provider))
 const instanceName = computed(() => String(instance.value?.name || instance.value?.instanceName || ''))
 const instanceId = computed(() => String(instance.value?.id || instance.value?.instanceId || id.value))
 const filtered = computed(() => records.value.filter(item => `${item.name} ${item.language}`.toLowerCase().includes(search.value.toLowerCase())))
-const preview = computed(() => [headerFormat.value === 'TEXT' ? header.value : '', body.value, footer.value].filter(value => value.trim()).join('\n\n'))
+const preview = computed(() => [!otpMode.value && headerFormat.value === 'TEXT' ? header.value : '', otpMode.value && !body.value.trim() ? 'Mensagem de verificação no idioma do modelo (código {{1}}).' : body.value, otpMode.value && securityRecommendation.value ? 'Aviso de segurança no idioma do modelo.' : '', otpMode.value ? (expirationMinutes.value ? `Validade informada: ${expirationMinutes.value} min.` : '') : footer.value].filter(value => value.trim()).join('\n\n'))
 
 async function refresh() {
   const sequence = ++requestSequence
@@ -63,6 +66,8 @@ function edit(item: LocalTemplate | null = null) {
   headerFormat.value = headerComponent ? (headerComponent.format || 'TEXT') : 'NONE'
   header.value = headerComponent?.text || ''
   body.value = item?.components.find(c => c.type === 'BODY')?.text || ''
+  securityRecommendation.value = item?.components.find(c => c.type === 'BODY')?.add_security_recommendation ?? false
+  expirationMinutes.value = item?.components.find(c => c.type === 'FOOTER')?.code_expiration_minutes ?? null
   footer.value = item?.components.find(c => c.type === 'FOOTER')?.text || ''
   buttons.value = (item?.components.find(c => c.type === 'BUTTONS')?.buttons || []).map(b => ({ ...b }))
   enabled.value = item?.enabled ?? true
@@ -75,17 +80,19 @@ async function save() {
   error.value = ''; feedback.value = ''
   try {
     const components = [
-      ...(headerFormat.value === 'TEXT' && header.value.trim() ? [{ type: 'HEADER', format: 'TEXT', text: header.value }] : headerFormat.value !== 'NONE' && headerFormat.value !== 'TEXT' ? [{ type: 'HEADER', format: headerFormat.value }] : []),
-      { type: 'BODY', text: body.value },
-      ...(footer.value.trim() ? [{ type: 'FOOTER', text: footer.value }] : []),
+      ...(!otpMode.value && headerFormat.value === 'TEXT' && header.value.trim() ? [{ type: 'HEADER', format: 'TEXT', text: header.value }] : !otpMode.value && headerFormat.value !== 'NONE' && headerFormat.value !== 'TEXT' ? [{ type: 'HEADER', format: headerFormat.value }] : []),
+      { type: 'BODY', text: body.value, ...(otpMode.value ? { add_security_recommendation: securityRecommendation.value } : {}) },
+      ...(otpMode.value ? (expirationMinutes.value ? [{ type: 'FOOTER', code_expiration_minutes: expirationMinutes.value }] : []) : footer.value.trim() ? [{ type: 'FOOTER', text: footer.value }] : []),
       ...(buttons.value.length ? [{ type: 'BUTTONS', buttons: buttons.value.map(b => ({
         type: b.type, text: b.text,
         ...(b.type === 'URL' ? { url: b.url || '' } : {}),
         ...(b.type === 'PHONE_NUMBER' ? { phone_number: b.phone_number || '' } : {}),
+        ...(b.type === 'OTP' ? { otp_type: 'COPY_CODE' } : {}),
       })) }] : []),
     ]
     await saveLocalTemplate(instanceId.value, instanceName.value, {
       name: name.value, language: language.value, components, enabled: enabled.value,
+      ...(otpMode.value ? { category: 'AUTHENTICATION' } : {}),
       ...(selected.value ? { version: selected.value.version } : {}),
     }, Boolean(selected.value))
     editor.value = false
@@ -148,7 +155,7 @@ watch(id, () => {
           <thead><tr><th>Modelo</th><th>Idioma</th><th>Situação</th><th>Ações</th></tr></thead>
           <tbody>
             <tr v-for="item in filtered" :key="item.id">
-              <td><strong>{{ item.name }}</strong><p>{{ item.components.find(c => c.type === 'BODY')?.text }}</p><small v-if="item.execution === 'native_media'">Modelo com mídia</small><small v-else-if="item.execution === 'native_interactive'">Modelo interativo</small></td>
+              <td><strong>{{ item.name }}</strong><p>{{ item.components.find(c => c.type === 'BODY')?.text }}</p><small v-if="item.category === 'AUTHENTICATION'">Autenticação local</small><small v-else-if="item.execution === 'native_media'">Modelo com mídia</small><small v-else-if="item.execution === 'native_interactive'">Modelo interativo</small></td>
               <td>{{ item.language }}</td><td>{{ item.enabled ? 'Disponível' : 'Desabilitado' }}</td>
               <td><div class="catalog-actions"><button class="btn ghost" :disabled="busy" @click="edit(item)">Editar</button><button class="btn ghost" :disabled="busy" @click="toggle(item)">{{ item.enabled ? 'Desabilitar' : 'Habilitar' }}</button><button class="btn danger" :disabled="busy" @click="archive = item; error = ''">Arquivar</button></div></td>
             </tr>
@@ -164,28 +171,29 @@ watch(id, () => {
         <div v-if="error" class="alert error" role="alert">{{ error }}</div>
         <label>Nome<input v-model="name" required pattern="[a-z][a-z0-9_]{0,63}" maxlength="64" :disabled="Boolean(selected) || busy" placeholder="confirmacao_atendimento" /></label>
         <label>Idioma<input v-model="language" required maxlength="16" :disabled="Boolean(selected) || busy" placeholder="pt_BR" /></label>
-        <label>Tipo de cabeçalho<select v-model="headerFormat" :disabled="busy"><option value="NONE">Sem cabeçalho</option><option value="TEXT">Texto</option><option value="IMAGE">Imagem</option><option value="VIDEO">Vídeo</option><option value="DOCUMENT">Documento</option></select></label>
-        <label v-if="headerFormat === 'TEXT'">Texto do cabeçalho<input v-model="header" maxlength="60" :disabled="busy" /></label>
-        <p v-else-if="headerFormat !== 'NONE'">A mídia é informada no envio pela API REST ou Cloud interna, por link ou ID local da instância.</p>
-        <label>Mensagem<textarea v-model="body" rows="5" required maxlength="4096" :disabled="busy" /></label>
+        <label v-if="!otpMode">Tipo de cabeçalho<select v-model="headerFormat" :disabled="busy"><option value="NONE">Sem cabeçalho</option><option value="TEXT">Texto</option><option value="IMAGE">Imagem</option><option value="VIDEO">Vídeo</option><option value="DOCUMENT">Documento</option></select></label>
+        <label v-if="!otpMode && headerFormat === 'TEXT'">Texto do cabeçalho<input v-model="header" maxlength="60" :disabled="busy" /></label>
+        <p v-else-if="!otpMode && headerFormat !== 'NONE'">A mídia é informada no envio pela API REST ou Cloud interna, por link ou ID local da instância.</p>
+        <label>Mensagem<textarea v-model="body" rows="5" :required="!otpMode" maxlength="4096" :disabled="busy" /></label>
         <p v-pre>Na mensagem, use {{1}}, {{2}} e assim por diante, sem pular posições. Cabeçalhos de texto e rodapés são fixos.</p>
-        <label>Rodapé opcional<input v-model="footer" maxlength="60" :disabled="busy" /></label>
+        <label v-if="!otpMode">Rodapé opcional<input v-model="footer" maxlength="60" :disabled="busy" /></label>
+        <div v-if="otpMode"><p>Autenticação local: um único botão de copiar código, sem cabeçalho. Deixe a mensagem vazia para português ou inglês, ou informe texto com o código na posição 1. O controle de validade é de responsabilidade do emissor.</p><label class="enabled-field"><input v-model="securityRecommendation" type="checkbox" :disabled="busy" /> Incluir aviso de segurança</label><label>Validade informativa em minutos (1–90)<input v-model.number="expirationMinutes" type="number" min="1" max="90" :disabled="busy" /></label></div>
         <fieldset class="button-editor">
           <legend>Botões opcionais</legend>
           <p>Até três respostas rápidas ou até dez ações. Não misture respostas rápidas com ações. Identificador da resposta, código de cópia e parte variável de URL são informados no envio.</p>
           <div v-for="(button, index) in buttons" :key="index" class="button-row">
-            <label>Tipo<select v-model="button.type" :disabled="busy"><option value="QUICK_REPLY">Resposta rápida</option><option value="URL">Abrir link</option><option value="PHONE_NUMBER">Ligar</option><option value="COPY_CODE">Copiar código</option></select></label>
+            <label>Tipo<select v-model="button.type" :disabled="busy"><option value="QUICK_REPLY">Resposta rápida</option><option value="URL">Abrir link</option><option value="PHONE_NUMBER">Ligar</option><option value="COPY_CODE">Copiar código</option><option value="OTP">Autenticação (OTP, copiar)</option></select></label>
             <label>Texto<input v-model="button.text" required maxlength="25" :disabled="busy" /></label>
             <label v-if="button.type === 'URL'">URL<input v-model="button.url" required :disabled="busy" placeholder="https://exemplo.com.br/pedido" /></label>
             <p v-if="button.type === 'URL'" v-pre>Opcional: use {{1}} no final do caminho ou parâmetro da URL.</p>
             <label v-if="button.type === 'PHONE_NUMBER'">Telefone internacional<input v-model="button.phone_number" required pattern="[0-9]{8,15}" :disabled="busy" placeholder="5571999999999" /></label>
             <button type="button" class="btn ghost" :disabled="busy" @click="removeButton(index)">Remover botão</button>
           </div>
-          <button type="button" class="btn ghost" :disabled="busy || buttons.length >= 10" @click="addButton">Adicionar botão</button>
+          <button type="button" class="btn ghost"  :disabled="busy || otpMode || buttons.length >= 10" @click="addButton">Adicionar botão</button>
         </fieldset>
         <label class="enabled-field"><input v-model="enabled" type="checkbox" :disabled="busy" /> Disponível para envio</label>
         <div><strong>Prévia</strong><pre class="template-preview">{{ preview || 'Escreva a mensagem para visualizar.' }}</pre><div class="preview-buttons"><span v-for="(button, index) in buttons" :key="index">{{ button.text || 'Botão' }}</span></div></div>
-        <button class="btn primary" :disabled="busy || !body.trim() || preview.length > 4096" type="submit">{{ busy ? 'Salvando…' : 'Salvar modelo' }}</button>
+        <button class="btn primary" :disabled="busy || (!otpMode && !body.trim()) || (otpMode && buttons.length !== 1) || preview.length > 4096" type="submit">{{ busy ? 'Salvando…' : 'Salvar modelo' }}</button>
       </form>
     </AppModal>
     <AppModal :open="Boolean(archive)" title="Arquivar modelo" :dismissible="!busy" @close="archive = null">

@@ -13,6 +13,7 @@ type TemplateButton struct {
 	Text        string `json:"text"`
 	URL         string `json:"url,omitempty"`
 	PhoneNumber string `json:"phone_number,omitempty"`
+	OTPType     string `json:"otp_type,omitempty"`
 }
 
 func templateDynamicURL(s string) bool { return strings.HasSuffix(s, "{{1}}") }
@@ -55,6 +56,9 @@ func validateTemplateButtons(bs []TemplateButton) error {
 	for i := range bs {
 		b := &bs[i]
 		b.Type = strings.ToUpper(b.Type)
+		if b.OTPType != "" {
+			return bad("otp_type requires authentication template")
+		}
 		if strings.TrimSpace(b.Text) == "" || len([]rune(b.Text)) > 25 || strings.ContainsRune(b.Text, 0) {
 			return bad("invalid template button text")
 		}

@@ -14,7 +14,7 @@ O código Node `local-template.definition.ts` e `local-template.service.ts` vali
 
 A primeira extensão local admite HEADER IMAGE, VIDEO ou DOCUMENT no catálogo e envia a mídia nativa com legenda BODY/FOOTER renderizada. Informe exatamente um parâmetro do tipo correspondente no componente header, com objeto de mídia contendo link HTTP(S) ou ID de mídia local autorizado; use filename quando necessário. Rótulo `native_media` distingue a execução da antiga `rendered_text`. A interface permite escolher o formato, sem salvar mídia ou credenciais na definição.
 
-A ampliação restante de modelos locais para botões, listas, carrosséis, autenticação e formulários deve ser implementada pelo WhatsMeow conforme capacidade real do protocolo, sem usar a Meta externa. O catálogo textual é a paridade do original; a extensão de mídia é adicional. Ainda não são todos os tipos desejados. Flows nativos e componentes não suportados retornam erro explícito; enviar texto no lugar de um formulário não é equivalência.
+A ampliação restante de modelos locais para listas, carrosséis, modos adicionais de autenticação e formulários deve ser implementada pelo WhatsMeow conforme capacidade real do protocolo, sem usar a Meta externa. O catálogo textual é a paridade do original; a extensão de mídia é adicional. Ainda não são todos os tipos desejados. Flows nativos e componentes não suportados retornam erro explícito; enviar texto no lugar de um formulário não é equivalência.
 
 As rotas anteriormente adicionadas de WABA/Graph externo, /webhook/meta e /meta/flows são desativadas (501). Os dados históricos cifrados existentes ficam preservados, sem remoção ou transmissão de credencial. O suplemento OpenAPI descreve somente o catálogo interno e as rotas executáveis de templates.
 
@@ -34,3 +34,19 @@ No envio REST ou Cloud interna, os componentes são:
 ```
 
 O código de cópia exige `sub_type:"copy_code"`, parâmetro `{"type":"coupon_code","coupon_code":"EXEMPLO"}`; URL dinâmica exige `sub_type:"url"`, parâmetro `{"type":"text","text":"123"}`. Botões estáticos URL/PHONE_NUMBER não recebem argumentos. Índices são textuais, base zero; parâmetros ausentes, repetidos, incompatíveis ou excedentes são rejeitados antes de envio. A entrega visual precisa de homologação real.
+
+## Autenticação local (OTP COPY_CODE)
+
+Compatibilidade de definição local inspirada na documentação de autenticação da Meta, sem chamar Meta Graph. Exemplo:
+
+```json
+{"name":"verificacao","language":"pt_BR","category":"AUTHENTICATION","components":[{"type":"BODY","add_security_recommendation":true},{"type":"FOOTER","code_expiration_minutes":5},{"type":"BUTTONS","buttons":[{"type":"OTP","otp_type":"COPY_CODE","text":"Copiar código"}]}]}
+```
+
+O envio REST e Cloud interna usa componentes BODY e BUTTON com o mesmo código fornecido pelo emissor:
+
+```json
+[{"type":"body","parameters":[{"type":"text","text":"012345"}]},{"type":"button","sub_type":"url","index":"0","parameters":[{"type":"text","text":"012345"}]}]
+```
+
+O código deve ter 4–15 caracteres alfanuméricos e as duas ocorrências precisam coincidir. A API não gera, verifica nem administra o prazo do código; a validade de 1–90 minutos é um aviso textual, não TTL de entrega. Mensagem automática e aviso em português/inglês; outros idiomas usam texto explícito com {{1}} sem avisos automáticos. O envio é a uma única pessoa, sem atraso, citação ou menções. A entrega usa o botão CTA_COPY nativo, não autofill do sistema. ONE_TAP, ZERO_TAP, NO_BUTTONS e Flows oficiais continuam não suportados; nenhuma aprovação WABA/Meta é simulada. Testes locais usam somente código fictício.

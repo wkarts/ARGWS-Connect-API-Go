@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go — templates locais REST/Cloud",
-    "version": "0.6.5",
+    "version": "0.6.6",
     "description": "Fachada interna conforme Node.js, sem Graph API externa; renderer textual."
   },
   "paths": {
@@ -521,6 +521,13 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "category": {
+            "enum": [
+              "OPENING",
+              "AUTHENTICATION"
+            ],
+            "description": "Inferida como AUTHENTICATION para OTP COPY_CODE; caso contrário OPENING."
           }
         },
         "required": [
@@ -636,7 +643,8 @@
                   "enum": [
                     "quick_reply",
                     "copy_code",
-                    "url"
+                    "url",
+                    "otp"
                   ]
                 },
                 "index": {
@@ -656,7 +664,8 @@
           "name",
           "language"
         ],
-        "additionalProperties": true
+        "additionalProperties": true,
+        "description": " OTP COPY_CODE exige BODY e botão índice 0, sub_type url ou otp, com parâmetros text contendo exatamente o mesmo código (4–15 alfanuméricos). Sem atraso, citação ou menções."
       },
       "LocalTemplateCreate": {
         "type": "object",
@@ -683,6 +692,13 @@
           "enabled": {
             "type": "boolean",
             "default": true
+          },
+          "category": {
+            "enum": [
+              "OPENING",
+              "AUTHENTICATION"
+            ],
+            "description": "Inferida como AUTHENTICATION para OTP COPY_CODE; caso contrário OPENING."
           }
         },
         "required": [
@@ -746,7 +762,10 @@
             ]
           },
           "category": {
-            "const": "OPENING"
+            "enum": [
+              "OPENING",
+              "AUTHENTICATION"
+            ]
           },
           "created_at": {
             "type": "string",
@@ -835,13 +854,17 @@
               },
               "text": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
+                "minLength": 0,
+                "maxLength": 4096,
+                "description": "Obrigatório em modelos comuns; no OTP COPY_CODE pode ser vazio para mensagem local em pt/en, ou conter {{1}}."
+              },
+              "add_security_recommendation": {
+                "type": "boolean",
+                "description": "Somente OTP COPY_CODE; aviso local pt/en."
               }
             },
             "required": [
-              "type",
-              "text"
+              "type"
             ],
             "additionalProperties": false
           },
@@ -1003,15 +1026,59 @@
                         "text"
                       ],
                       "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "OTP"
+                        },
+                        "otp_type": {
+                          "const": "COPY_CODE"
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 25
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "otp_type",
+                        "text"
+                      ],
+                      "additionalProperties": false
                     }
                   ]
                 },
-                "description": "Até três QUICK_REPLY ou até dez ações URL, PHONE_NUMBER, COPY_CODE; sem misturar respostas rápidas e ações."
+                "description": "Até três QUICK_REPLY ou até dez ações URL, PHONE_NUMBER, COPY_CODE; sem misturar respostas rápidas e ações. OTP COPY_CODE deve ser único, sem outros botões ou HEADER; ONE_TAP e ZERO_TAP indisponíveis."
               }
             },
             "required": [
               "type",
               "buttons"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "FOOTER"
+              },
+              "text": {
+                "const": ""
+              },
+              "code_expiration_minutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 90,
+                "description": "Aviso informativo local; não valida ou expira o código no emissor."
+              }
+            },
+            "required": [
+              "type",
+              "code_expiration_minutes"
             ],
             "additionalProperties": false
           }

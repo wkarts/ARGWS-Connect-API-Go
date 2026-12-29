@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.5"
+const Version = "0.6.6"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)

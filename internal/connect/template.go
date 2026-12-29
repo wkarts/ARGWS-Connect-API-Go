@@ -20,10 +20,12 @@ var templateLanguage = regexp.MustCompile(`^[a-z]{2,3}(?:_[A-Z]{2})?$`)
 var templatePlaceholder = regexp.MustCompile(`\{\{([1-9][0-9]*)\}\}`)
 
 type TemplateComponent struct {
-	Type    string           `json:"type"`
-	Text    string           `json:"text"`
-	Format  string           `json:"format,omitempty"`
-	Buttons []TemplateButton `json:"buttons,omitempty"`
+	Type                      string           `json:"type"`
+	Text                      string           `json:"text"`
+	Format                    string           `json:"format,omitempty"`
+	Buttons                   []TemplateButton `json:"buttons,omitempty"`
+	AddSecurityRecommendation *bool            `json:"add_security_recommendation,omitempty"`
+	CodeExpirationMinutes     *int             `json:"code_expiration_minutes,omitempty"`
 }
 type LocalTemplate struct {
 	ID, InstanceID, Name, Language string
@@ -35,7 +37,7 @@ type LocalTemplate struct {
 }
 
 func (t LocalTemplate) public() Object {
-	return Object{"id": t.ID, "name": t.Name, "language": t.Language, "category": "OPENING", "components": t.Components, "status": "APPROVED", "approved": true, "source": "connectapi_local", "execution": templateExecution(t), "enabled": t.Enabled && !t.Deleted, "available": t.Enabled && !t.Deleted, "version": t.Version, "created_at": t.Created, "updated_at": t.Updated}
+	return Object{"id": t.ID, "name": t.Name, "language": t.Language, "category": templateCategory(t), "components": t.Components, "status": "APPROVED", "approved": true, "source": "connectapi_local", "execution": templateExecution(t), "enabled": t.Enabled && !t.Deleted, "available": t.Enabled && !t.Deleted, "version": t.Version, "created_at": t.Created, "updated_at": t.Updated}
 }
 func localTemplateMetadata(t LocalTemplate) Object {
 	return Object{"template": Object{"id": t.ID, "name": t.Name, "language": t.Language, "version": t.Version, "source": "connectapi_local", "execution": templateExecution(t), "status": "APPROVED", "approved": true}}
@@ -75,6 +77,9 @@ func maxi(a, b int) int {
 	return b
 }
 func validateTemplate(v []TemplateComponent) ([]TemplateComponent, error) {
+	if hasTemplateOTP(v) {
+		return validateAuthenticationTemplate(v)
+	}
 	if len(v) < 1 || len(v) > 4 {
 		return nil, bad("BODY and optional HEADER/FOOTER/BUTTONS required")
 	}
@@ -84,6 +89,9 @@ func validateTemplate(v []TemplateComponent) ([]TemplateComponent, error) {
 	for i := range v {
 		c := &v[i]
 		c.Type = strings.ToUpper(c.Type)
+		if c.AddSecurityRecommendation != nil || c.CodeExpirationMinutes != nil {
+			return nil, bad("authentication fields require OTP COPY_CODE")
+		}
 		if _, ok := order[c.Type]; !ok || seen[c.Type] {
 			return nil, bad("invalid or duplicate template component")
 		}
@@ -363,6 +371,7 @@ func (s *Server) localTemplate(w http.ResponseWriter, r *http.Request, op string
 		Language   string               `json:"language"`
 		Version    int                  `json:"version"`
 		Components *[]TemplateComponent `json:"components"`
+		Category   string               `json:"category"`
 		Enabled    *bool                `json:"enabled"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
@@ -380,6 +389,19 @@ func (s *Server) localTemplate(w http.ResponseWriter, r *http.Request, op string
 		v, e := validateTemplate(*b.Components)
 		if e != nil {
 			writeError(w, e)
+			return
+		}
+		if hasTemplateOTP(v) {
+			if b.Category != "" && b.Category != "AUTHENTICATION" {
+				writeError(w, bad("OTP requires AUTHENTICATION category"))
+				return
+			}
+			if _, e := authenticationLayout(b.Language, v); e != nil {
+				writeError(w, e)
+				return
+			}
+		} else if b.Category != "" && b.Category != "OPENING" {
+			writeError(w, bad("unsupported local template category"))
 			return
 		}
 		b.Components = &v

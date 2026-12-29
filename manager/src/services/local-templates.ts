@@ -3,16 +3,18 @@ import { getCurrentAccessCode } from './current'
 import { readInstanceToken } from './instance-token'
 
 export interface LocalTemplateButton {
-  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE'
+  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE' | 'OTP'
   text: string
   url?: string
   phone_number?: string
+  otp_type?: 'COPY_CODE'
 }
 export interface LocalTemplate {
   id: string
   name: string
   language: string
-  components: Array<{ type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS'; text: string; format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT'; buttons?: LocalTemplateButton[] }>
+  components: Array<{ type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS'; text: string; format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT'; buttons?: LocalTemplateButton[]; add_security_recommendation?: boolean; code_expiration_minutes?: number }>
+  category?: 'OPENING' | 'AUTHENTICATION'
   enabled: boolean
   available: boolean
   status: 'APPROVED'

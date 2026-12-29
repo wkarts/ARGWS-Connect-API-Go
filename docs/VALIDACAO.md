@@ -57,3 +57,7 @@ Respostas rápidas, URL fixa/dinâmica, telefone e cópia de código via NativeF
 ## Candidato 0.6.5 — catálogo Find Hub nativo experimental
 
 Modo opt-in isolado por instância, desafio de vinculação único e consentimento explícito de conta previamente autorizada. Projeção cifrada, consulta explícita limitada e preservação de resultado parcial; sem FCM, localização, som, tracking ou login real. Testes sintéticos com provedor fictício; modo externo mantido. O OpenAPI explicita as diferenças de contrato e 501 para ações indisponíveis no modo nativo.
+
+## Candidato 0.6.6 — autenticação local por código de cópia
+
+Definição OTP COPY_CODE, aviso de segurança e validade informativa em pt/en, validação de igualdade do código do BODY e botão. Testes REST/Cloud local e protobuf NativeFlow CTA_COPY com código fictício, rejeição de ONE_TAP e prazo inválido. Nenhuma credencial, mensagem real ou integração Meta externa.

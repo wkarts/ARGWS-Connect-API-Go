@@ -33,6 +33,9 @@ func (s *Server) templateDelivery(ctx context.Context, i Instance, t LocalTempla
 	if !t.Enabled || t.Deleted {
 		return "", q, conflict("template unavailable")
 	}
+	if hasTemplateOTP(t.Components) {
+		return compileAuthenticationDelivery(t, args, q)
+	}
 	kind := ""
 	var buttons []TemplateButton
 	hasButtons := false
