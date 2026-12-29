@@ -151,6 +151,7 @@ func TestWebhookBase64ExplicitAndNoToken(t *testing.T) {
 	}
 }
 func TestRealWAExplicitNoVoIPCapability(t *testing.T) {
+	t.Setenv("CONNECT_NATIVE_VOIP_ENABLED", "false")
 	s, e := newContractTestServer(t, t.TempDir(), adminKey, "", nil, nil)
 	if e != nil {
 		t.Fatal(e)

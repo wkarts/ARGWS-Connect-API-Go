@@ -154,6 +154,7 @@ func TestQRPairingAndMessageContract(t *testing.T) {
 	want(t, s, "GET", "/instance/connectionState/one", adminKey, "", 404)
 }
 func TestUnsupportedNeverSuccess(t *testing.T) {
+	t.Setenv("CONNECT_NATIVE_VOIP_ENABLED", "false")
 	s, _ := setup(t)
 	create(t, s, "one", "one-token")
 	want(t, s, "POST", "/call/offer/one", "one-token", "", 501)
