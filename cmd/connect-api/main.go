@@ -3,7 +3,9 @@ package main
 import (
 	"connect-api-go/internal/connect"
 	"context"
+	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -13,9 +15,27 @@ import (
 )
 
 func main() {
-	if err := configurePortable(); err != nil {
-		slog.Error("portable startup failed", "error", err)
+	if handled, err := platformCommand(os.Args[1:]); handled {
+		if err != nil {
+			slog.Error("platform command failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := runServer(ctx, nil); err != nil {
+		slog.Error("server failed", "error", err)
 		os.Exit(1)
+	}
+}
+
+// Run the same HTTP/Manager server in interactive and native service mode.
+// Ready follows successful local store/engine initialization and listener bind.
+// Shutdown waits for active HTTP requests before releasing the store and lock.
+func runServer(ctx context.Context, ready func()) error {
+	if err := configurePortable(); err != nil {
+		return err
 	}
 	dir := os.Getenv("DATA_DIR")
 	if dir == "" {
@@ -25,31 +45,59 @@ func main() {
 	if addr == "" {
 		addr = ":8080"
 	}
-	key := os.Getenv("AUTHENTICATION_API_KEY")
-	server, e := connect.NewServer(dir, key, os.Getenv("SERVER_URL"), nil, connect.NewNetwork(strings.Split(os.Getenv("ALLOWED_PRIVATE_HOSTS"), ",")))
-	if e != nil {
-		slog.Error("startup failed", "error", e)
-		os.Exit(1)
+	release, err := acquireDataDirectory(dir)
+	if err != nil {
+		return err
+	}
+	defer release()
+	// Bind before restoring network sessions: if the listener is already in
+	// use, fail without opening any second WhatsApp connection.
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	if ctx.Err() != nil {
+		return nil
+	}
+	server, err := connect.NewServer(dir, os.Getenv("AUTHENTICATION_API_KEY"), os.Getenv("SERVER_URL"), nil, connect.NewNetwork(strings.Split(os.Getenv("ALLOWED_PRIVATE_HOSTS"), ",")))
+	if err != nil {
+		return err
 	}
 	defer server.Close()
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	if os.Getenv("AUTO_CONNECT") != "false" {
-		if e = server.Restore(ctx); e != nil {
-			slog.Error("session restore initialization failed")
-			os.Exit(1)
+		if err := server.Restore(ctx); err != nil {
+			return errors.New("session restore initialization failed")
 		}
 	}
+	if ctx.Err() != nil {
+		return nil
+	}
 	h := &http.Server{Addr: addr, Handler: server, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 120 * time.Second, WriteTimeout: 150 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
-	go func() {
-		<-ctx.Done()
+	finished := make(chan error, 1)
+	go func() { finished <- h.Serve(listener) }()
+	if ready != nil {
+		ready()
+	}
+	slog.Info("Connect API Go listening", "addr", addr, "version", connect.Version)
+	select {
+	case err := <-finished:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
 		c, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		_ = h.Shutdown(c)
-	}()
-	slog.Info("Connect API Go listening", "addr", addr, "version", connect.Version)
-	if e = h.ListenAndServe(); e != nil && e != http.ErrServerClosed {
-		slog.Error("HTTP server failed")
-		os.Exit(1)
+		if err := h.Shutdown(c); err != nil {
+			_ = h.Close()
+			<-finished
+			return err
+		}
+		err := <-finished
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
 	}
 }

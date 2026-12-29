@@ -21,7 +21,7 @@ make -j"${FFMPEG_BUILD_JOBS:-4}"
 test -f ffmpeg.exe
 ./ffmpeg.exe -version
 ./ffmpeg.exe -L > "$output/third-party/ffmpeg/license.txt"
-if ! grep -qi 'GNU Lesser General Public License' "$output/third-party/ffmpeg/license.txt"; then
+if ! tr "\r\n" "  " < "$output/third-party/ffmpeg/license.txt" | grep -Eqi 'GNU[[:space:]]+Lesser[[:space:]]+General[[:space:]]+Public[[:space:]]+License' || ! grep -Eq '^#define CONFIG_GPL 0$' config.h || ! grep -Eq '^#define CONFIG_NONFREE 0$' config.h; then
   echo 'Unexpected GPL FFmpeg configuration' >&2
   exit 1
 fi

@@ -1,0 +1,75 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+const maxServiceConfig = 1 << 20
+
+// Explicit allowlist: never accept PATH, DLL search settings, arbitrary
+// environment names or a provider presented as supported before it is wired.
+var serviceKeys = map[string]bool{
+	"AUTHENTICATION_API_KEY": true, "LISTEN_ADDR": true, "DATA_DIR": true, "SERVER_URL": true, "AUTO_CONNECT": true,
+	"ALLOW_LEGACY_BAILEYS_ALIAS": true, "ALLOWED_PRIVATE_HOSTS": true, "ALLOWED_PROXY_HOSTS": true,
+	"SPEECH_ENABLED": true, "DICTATION_ENABLED": true, "SPEECH_PROVIDER": true, "SPEECH_MODEL": true, "SPEECH_OPENAI_API_KEY": true, "SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON": true, "SPEECH_LANGUAGE": true,
+	"OPERATIONS_AGENT_URL": true, "OPERATIONS_AGENT_TOKEN": true, "MANAGER_IFRAME_ENABLED": true, "MANAGER_FRAME_ANCESTORS": true,
+	"FINDHUB_UPSTREAM_URL": true, "FINDHUB_UPSTREAM_INSTANCES_JSON": true,
+	"CHATBOT_ENABLED": true, "CHATBOT_ALLOWED_HOSTS": true, "CHATBOT_ALLOW_HTTP": true, "CHATWOOT_ENABLED": true,
+	"PUSHER_ENABLED": true, "RABBITMQ_ENABLED": true, "RABBITMQ_URI": true, "RABBITMQ_AUTO_DECLARE": true,
+	"SQS_ENABLED": true, "SQS_ACCESS_KEY_ID": true, "SQS_SECRET_ACCESS_KEY": true, "SQS_SESSION_TOKEN": true, "SQS_ACCOUNT_ID": true, "SQS_REGION": true, "SQS_ENDPOINT": true,
+	"S3_ENABLED": true, "S3_ACCESS_KEY": true, "S3_SECRET_KEY": true, "S3_SESSION_TOKEN": true, "S3_BUCKET": true, "S3_ENDPOINT": true, "S3_PUBLIC_ENDPOINT": true, "S3_REGION": true, "S3_USE_SSL": true, "S3_PORT": true, "S3_SAVE_VIDEO": true,
+	"WEBSOCKET_ENABLED": true, "WEBSOCKET_GLOBAL_EVENTS": true, "WEBSOCKET_ALLOWED_ORIGINS": true, "META_BUSINESS_ENABLED": true, "META_INSTANCES_JSON": true, "WA_BUSINESS_VERSION": true, "WA_BUSINESS_TOKEN_WEBHOOK": true, "META_WEBHOOK_APP_SECRET": true, "META_COMPAT_ENABLED": true,
+}
+
+func decodeServiceConfig(r io.Reader) (map[string]string, error) {
+	d := json.NewDecoder(io.LimitReader(r, maxServiceConfig+1))
+	t, err := d.Token()
+	if err != nil || t != json.Delim('{') {
+		return nil, errors.New("service configuration must be a JSON object")
+	}
+	values := map[string]string{}
+	for d.More() {
+		t, e := d.Token()
+		key, ok := t.(string)
+		if e != nil || !ok || !serviceKeys[key] {
+			return nil, errors.New("unsupported service configuration field")
+		}
+		if _, ok = values[key]; ok {
+			return nil, errors.New("duplicate service configuration field")
+		}
+		var value string
+		if e = d.Decode(&value); e != nil || strings.ContainsRune(value, 0) {
+			return nil, errors.New("invalid service configuration field")
+		}
+		values[key] = value
+	}
+	if t, err = d.Token(); err != nil || t != json.Delim('}') {
+		return nil, errors.New("invalid configuration object")
+	}
+	if _, err = d.Token(); err != io.EOF {
+		return nil, errors.New("trailing service configuration content")
+	}
+	if d.InputOffset() > maxServiceConfig {
+		return nil, errors.New("service configuration exceeds maximum size")
+	}
+	if len(values["AUTHENTICATION_API_KEY"]) < 16 {
+		return nil, errors.New("administrative API key must contain at least 16 characters")
+	}
+	if addr := values["LISTEN_ADDR"]; addr != "" {
+		_, port, e := net.SplitHostPort(addr)
+		n, e2 := strconv.Atoi(port)
+		if e != nil || e2 != nil || n < 1 || n > 65535 {
+			return nil, errors.New("invalid listener address")
+		}
+	}
+	if dir := values["DATA_DIR"]; dir != "" && !filepath.IsAbs(dir) {
+		return nil, errors.New("data directory must be absolute")
+	}
+	return values, nil
+}

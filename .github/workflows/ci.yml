@@ -86,6 +86,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'FFmpeg failed' }
           python scripts/smoke.py dist/windows-portable/ConnectApiGo.exe
           if ($LASTEXITCODE -ne 0) { throw 'Windows smoke test failed' }
+      - name: Exercise native Windows service lifecycle
+        shell: pwsh
+        run: ./scripts/smoke-windows-service.ps1 -Package dist/windows-portable
       - name: Package files and checksums
         shell: pwsh
         run: |
