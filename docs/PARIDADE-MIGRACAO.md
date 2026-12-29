@@ -106,3 +106,7 @@ Nas 292 operações comuns não foram observadas diferenças estruturais em par�
 4. Ensaiar portabilidade e rollback em cópia com registros e sessões autorizados; comparar contagens, chaves de integração e comportamento; identificar explicitamente formato de sessão não migrável e necessidade eventual de novo pareamento. Nenhum tráfego real ou mudança de produção sem autorização.
 5. Executar testes de carga, persistência, recuperação e configuração opcional. Só declarar substituição por troca de URL após homologar critérios anteriores.
 
+
+## Evidência inicial de capacidade e distribuição
+
+[Benchmark de concorrência sintético](DESEMPENHO-SINTETICO.md) com 100, 200 e 500 instâncias, 16 mil requisições e registros íntegros, inclusive com detector de corridas. Transporte WhatsApp simulado: não certifica conexões reais. Distribuição standalone solicitada apenas para Windows neste momento; Linux permanece via Docker.
