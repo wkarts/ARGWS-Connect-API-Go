@@ -220,8 +220,18 @@ func (s *Store) List() ([]Instance, error) {
 	return out, r.Err()
 }
 func (s *Store) Delete(id string) error {
-	_, e := s.db.Exec("DELETE FROM instances WHERE id=?", id)
-	return e
+	tx, e := s.db.Begin()
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	if _, e = tx.Exec("DELETE FROM instances WHERE id=?", id); e != nil {
+		return e
+	}
+	if _, e = tx.Exec("DELETE FROM manager_settings WHERE key=?", graphConfigKey(id)); e != nil {
+		return e
+	}
+	return tx.Commit()
 }
 func (s *Store) Identity(id, jid, name string) error {
 	_, e := s.db.Exec("UPDATE instances SET owner_jid=?,profile_name=? WHERE id=?", jid, name, id)

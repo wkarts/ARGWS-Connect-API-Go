@@ -22585,8 +22585,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "const": true,
-            "description": "Mantido por compatibilidade. Meta Compatible é sempre habilitado para instâncias endereçáveis."
+            "description": "Habilitação efetiva da fachada Graph: controle global e configuração da instância. Instâncias migradas exigem ativação explícita."
           },
           "instanceName": {
             "type": "string",
@@ -22598,7 +22597,8 @@
             "enum": [
               "WHATSAPP-BUSINESS",
               "WHATSAPP-BAILEYS",
-              "WHATSAPP-ZAPO"
+              "WHATSAPP-ZAPO",
+              "WHATSAPP-WHATSMEOW"
             ]
           },
           "phoneNumberId": {
@@ -22617,6 +22617,10 @@
             "type": "string",
             "description": "URL base da fachada Meta Compatible.",
             "format": "uri"
+          },
+          "migrationRequiresActivation": {
+            "type": "boolean",
+            "description": "Indica que o operador precisa confirmar a ativação de uma configuração importada."
           },
           "webhookUrl": {
             "type": [
@@ -22639,8 +22643,12 @@
       },
       "MetaCompatibilityUpdateRequest": {
         "type": "object",
-        "description": "Configuração opcional do webhook Meta Compatible. Não existe toggle de ativação do /graph.",
+        "description": "Configuração opcional do webhook Meta Compatible. O controle por instância é uma extensão Go; a configuração global continua necessária.",
         "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Ativa ou desativa explicitamente a fachada desta instância. Alterar somente o webhook não ativa uma instância migrada."
+          },
           "webhookUrl": {
             "type": [
               "string",

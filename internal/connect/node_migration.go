@@ -8,6 +8,7 @@ package connect
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
@@ -25,6 +26,7 @@ import (
 )
 
 const NodeMigrationReference = "4610f24de9156cb551bff8f6fd6ec6c92ce47df4"
+const nodeMigrationFormat = "node-metadata/v2"
 
 type NodeMigrationOptions struct {
 	SourceURI, SourceSchema, DataDir, ExpectedPlan string
@@ -33,6 +35,7 @@ type NodeMigrationOptions struct {
 type NodeMigrationReport struct {
 	Reference               string           `json:"reference"`
 	SourceProvider          string           `json:"sourceProvider"`
+	ImporterFormat          string           `json:"importerFormat"`
 	PlanSHA256              string           `json:"planSha256"`
 	Mapped                  map[string]int64 `json:"mapped"`
 	Unmapped                map[string]int64 `json:"unmapped"`
@@ -45,8 +48,8 @@ type NodeMigrationReport struct {
 
 type nodeTable struct{ name, columns string }
 
-var nodeTables = []nodeTable{
-	{"Instance", `"id","name","integration","number","token","ownerJid","profileName","createdAt","connectionStatus"`},
+var nodeTables = append([]nodeTable{
+	{"Instance", `"id","name","integration","number","businessId","token","ownerJid","profileName","createdAt","connectionStatus"`},
 	{"Setting", `"id","instanceId","rejectCall","msgCall","groupsIgnore","alwaysOnline","readMessages","readStatus","syncFullHistory","voipMaxConcurrentCalls"`},
 	{"Webhook", `"id","instanceId","url","headers","enabled","events","webhookByEvents","webhookBase64","phoneNumbers","additionalTargets"`},
 	{"Proxy", `"id","instanceId","enabled","host","port","protocol","username","password"`},
@@ -54,15 +57,18 @@ var nodeTables = []nodeTable{
 	{"Sqs", `"id","instanceId","enabled","events"`},
 	{"Websocket", `"id","instanceId","enabled","events"`},
 	{"Pusher", `"id","instanceId","enabled","events","appId","key","secret","cluster","useTLS"`},
+	{"Chatwoot", `"id","instanceId","enabled","accountId","token","url","nameInbox","signMsg","signDelimiter","number","reopenConversation","conversationPending","mergeBrazilContacts","importContacts","importMessages","daysLimitImportMessages","organization","logo","ignoreJids","createdAt","updatedAt"`},
+	{"MetaCompatibility", `"id","instanceId","enabled","webhookUrl","createdAt","updatedAt"`},
 	{"Chat", `"id","instanceId","remoteJid","name","labels","createdAt","updatedAt","unreadMessages"`},
 	{"Contact", `"id","instanceId","remoteJid","pushName","profilePicUrl","createdAt","updatedAt"`},
 	{"Message", `"id","instanceId","key","pushName","participant","messageType","message","contextInfo","source","messageTimestamp","status"`},
 	{"MessageUpdate", `"id","instanceId","messageId","keyId","remoteJid","fromMe","participant","pollUpdates","status"`},
 	{"Label", `"id","instanceId","labelId","name","color","predefinedId","createdAt","updatedAt"`},
 	{"LocalTemplate", `"id","instanceId","name","language","components","enabled","version","deletedAt","createdAt","updatedAt"`},
-}
+}, nodeBotTableList()...)
 
-const nodeSupportedProviders = `"integration" IN ('WHATSAPP-ZAPO','WHATSAPP-BAILEYS','WHATSAPP-WHATSMEOW')`
+const nodeMetaProviderPredicate = `("integration"='WHATSAPP-BUSINESS' AND "number" ~ '^[0-9]{8,25}$' AND "businessId" ~ '^[0-9]{8,25}$' AND "token" IS NOT NULL AND "token"<>'')`
+const nodeSupportedProviders = `("integration" IN ('WHATSAPP-ZAPO','WHATSAPP-BAILEYS','WHATSAPP-WHATSMEOW') OR ` + nodeMetaProviderPredicate + `)`
 
 func nodeAllowedInstanceIDs(schema string) string {
 	return `(SELECT "id" FROM ` + pq.QuoteIdentifier(schema) + `."Instance" WHERE ` + nodeSupportedProviders + `)`
@@ -100,22 +106,26 @@ func nodeSourceURI(raw, schema string) (string, string, error) {
 }
 
 type nodeMigrationValidator struct {
-	report    *NodeMigrationReport
-	instances map[string]bool
-	tokens    map[string]bool
-	names     map[string]bool
-	settings  map[string]bool
-	webhooks  map[string]bool
-	chats     map[string]bool
-	contacts  map[string]bool
-	configs   map[string]bool
-	labels    map[string]bool
-	templates map[string]bool
+	report     *NodeMigrationReport
+	instances  map[string]bool
+	tokens     map[string]bool
+	names      map[string]bool
+	settings   map[string]bool
+	webhooks   map[string]bool
+	chats      map[string]bool
+	contacts   map[string]bool
+	configs    map[string]bool
+	labels     map[string]bool
+	templates  map[string]bool
+	botCreds   map[string]string
+	botIDs     map[string]string
+	botSetting map[string]bool
+	metaPhones map[string]bool
 }
 type nodeKey struct{ instance, id, jid string }
 
 func newNodeValidator(report *NodeMigrationReport) *nodeMigrationValidator {
-	return &nodeMigrationValidator{report: report, instances: map[string]bool{}, tokens: map[string]bool{}, names: map[string]bool{}, settings: map[string]bool{}, webhooks: map[string]bool{}, chats: map[string]bool{}, contacts: map[string]bool{}, configs: map[string]bool{}, labels: map[string]bool{}, templates: map[string]bool{}}
+	return &nodeMigrationValidator{report: report, instances: map[string]bool{}, tokens: map[string]bool{}, names: map[string]bool{}, settings: map[string]bool{}, webhooks: map[string]bool{}, chats: map[string]bool{}, contacts: map[string]bool{}, configs: map[string]bool{}, labels: map[string]bool{}, templates: map[string]bool{}, botCreds: map[string]string{}, botIDs: map[string]string{}, botSetting: map[string]bool{}, metaPhones: map[string]bool{}}
 }
 
 func nodeValue(row Object, key string) string { v, _ := row[key].(string); return v }
@@ -309,18 +319,26 @@ func (v *nodeMigrationValidator) validate(table string, row Object) error {
 	if table != "Instance" && !v.instances[instance] {
 		return errors.New("source record references an unknown instance")
 	}
+	if spec, ok := nodeBotSpec(table); ok {
+		return v.validateNodeBot(spec, row)
+	}
 	switch table {
 	case "Instance":
 		provider := nodeValue(row, "integration")
-		if provider != "WHATSAPP-ZAPO" && provider != "WHATSAPP-BAILEYS" && provider != "WHATSAPP-WHATSMEOW" {
+		if provider != "WHATSAPP-ZAPO" && provider != "WHATSAPP-BAILEYS" && provider != "WHATSAPP-WHATSMEOW" && provider != metaProvider {
 			return errors.New("source instance provider not supported by this migration")
 		}
 		name, token := nodeValue(row, "name"), nodeValue(row, "token")
-		if !namePattern.MatchString(name) || token == "" || len(token) > 512 || strings.ContainsRune(token, 0) || v.names[name] || v.tokens[digest(token)] || v.instances[id] {
+		if !namePattern.MatchString(name) || token == "" || len(token) > 512 || strings.ContainsRune(token, 0) || v.names[name] || (provider != metaProvider && v.tokens[digest(token)]) || v.instances[id] {
 			return errors.New("source instance contains invalid or duplicate name/token/id")
 		}
 		number := nodeValue(row, "number")
-		if number != "" && !phonePattern.MatchString(number) {
+		if provider == metaProvider {
+			if !metaObjectID.MatchString(number) || !metaObjectID.MatchString(nodeValue(row, "businessId")) || v.metaPhones[number] {
+				return errors.New("invalid or duplicate source Meta binding")
+			}
+			v.metaPhones[number] = true
+		} else if number != "" && !phonePattern.MatchString(number) {
 			return errors.New("invalid source instance number")
 		}
 		if _, ok := nodeDate(nodeValue(row, "createdAt")); !ok {
@@ -328,8 +346,13 @@ func (v *nodeMigrationValidator) validate(table string, row Object) error {
 		}
 		v.instances[id] = true
 		v.names[name] = true
-		v.tokens[digest(token)] = true
-		v.report.PairingRequired++
+		if provider == metaProvider {
+			v.adjust("metaBusinessLocalTokenRotated")
+			v.adjust("metaBusinessRequiresVerification")
+		} else {
+			v.tokens[digest(token)] = true
+			v.report.PairingRequired++
+		}
 	case "Setting":
 		if v.settings[instance] {
 			return errors.New("duplicate source settings")
@@ -370,6 +393,30 @@ func (v *nodeMigrationValidator) validate(table string, row Object) error {
 			v.adjust("pusherPrivateChannelDerived")
 			if !nodeBool(row, "useTLS", false) {
 				v.adjust("pusherTLSRequired")
+			}
+		}
+	case "Chatwoot", "MetaCompatibility":
+		key := table + "\x00" + instance
+		if v.configs[key] {
+			return errors.New("duplicate source integration config")
+		}
+		v.configs[key] = true
+		if table == "Chatwoot" {
+			if _, e := nodeChatwootConfig(row); e != nil {
+				return e
+			}
+			if nodeBool(row, "enabled", true) {
+				v.adjust("chatwootRequiresSecretAndInboxValidation")
+			}
+			if nodeBool(row, "mergeBrazilContacts", false) || nodeBool(row, "importContacts", false) || nodeBool(row, "importMessages", false) {
+				v.adjust("chatwootBulkImportOrMergeNotSupported")
+			}
+		} else {
+			if _, e := nodeMetaCompat(row); e != nil {
+				return e
+			}
+			if nodeBool(row, "enabled", true) {
+				v.adjust("metaCompatibilityRequiresActivation")
 			}
 		}
 	case "Chat", "Contact":
@@ -515,7 +562,7 @@ func nodeVisit(ctx context.Context, tx *sql.Tx, schema string, visit func(string
 }
 
 var nodeUnmappedFields = map[string][]string{
-	"Instance": {"businessId", "profilePicUrl", "clientName", "disconnectionReasonCode", "disconnectionObject", "disconnectionAt", "updatedAt"},
+	"Instance": {"profilePicUrl", "clientName", "disconnectionReasonCode", "disconnectionObject", "disconnectionAt", "updatedAt"},
 	"Message":  {"chatwootMessageId", "chatwootInboxId", "chatwootConversationId", "chatwootContactInboxSourceId", "chatwootIsRead", "webhookUrl", "sessionId"},
 }
 
@@ -590,6 +637,13 @@ func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string, mysqlSource bo
 			out[model.name+".unsupportedProvider"] = count
 		}
 	}
+	var businessUnmapped int64
+	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(schema)+"."+quote("Instance")+" WHERE "+quote("businessId")+" IS NOT NULL AND ("+quote("integration")+" IS NULL OR "+quote("integration")+"<>'WHATSAPP-BUSINESS' OR "+quote("id")+" NOT IN "+allowed+")").Scan(&businessUnmapped); e != nil {
+		return nil, errors.New("cannot inventory unmapped source business IDs")
+	}
+	if businessUnmapped > 0 {
+		out["Instance.businessId"] = businessUnmapped
+	}
 	for model, fields := range nodeUnmappedFields {
 		for _, field := range fields {
 			var n int64
@@ -608,7 +662,7 @@ func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string, mysqlSource bo
 // unmapped models without explicit acknowledgement, or nonempty target always
 // fail closed. The public entry point returns counts and no source values.
 func MigrateNode(ctx context.Context, o NodeMigrationOptions) (NodeMigrationReport, error) {
-	r := NodeMigrationReport{Reference: NodeMigrationReference, Mapped: map[string]int64{}, Unmapped: map[string]int64{}, Adjustments: map[string]int64{}}
+	r := NodeMigrationReport{Reference: NodeMigrationReference, ImporterFormat: nodeMigrationFormat, Mapped: map[string]int64{}, Unmapped: map[string]int64{}, Adjustments: map[string]int64{}}
 	u, e := url.Parse(o.SourceURI)
 	if e != nil || u == nil {
 		return r, errors.New("invalid source URI")
@@ -661,6 +715,7 @@ func MigrateNode(ctx context.Context, o NodeMigrationOptions) (NodeMigrationRepo
 	}
 	h := sha256.New()
 	nodeHash(h, "reference", []byte(NodeMigrationReference))
+	nodeHash(h, "importer-format", []byte(nodeMigrationFormat))
 	nodeHash(h, "source-provider", []byte(r.SourceProvider))
 	v := newNodeValidator(&r)
 	visit := nodeVisit
@@ -691,7 +746,7 @@ func MigrateNode(ctx context.Context, o NodeMigrationOptions) (NodeMigrationRepo
 	b, _ = json.Marshal(r.Adjustments)
 	nodeHash(h, "adjustments", b)
 	r.PlanSHA256 = hex.EncodeToString(h.Sum(nil))
-	r.RequiresPartialApproval = len(r.Unmapped) > 0 || r.Adjustments["receiptPollDataNotMapped"] > 0 || r.Adjustments["receiptParticipantNotMapped"] > 0 || r.Adjustments["duplicateReceiptStatusCoalesced"] > 0 || r.Adjustments["missingSettingsUseSafeDefaults"] > 0 || r.Adjustments["pusherPrivateChannelDerived"] > 0 || r.Adjustments["pusherTLSRequired"] > 0
+	r.RequiresPartialApproval = len(r.Unmapped) > 0 || r.Adjustments["receiptPollDataNotMapped"] > 0 || r.Adjustments["receiptParticipantNotMapped"] > 0 || r.Adjustments["duplicateReceiptStatusCoalesced"] > 0 || r.Adjustments["missingSettingsUseSafeDefaults"] > 0 || r.Adjustments["pusherPrivateChannelDerived"] > 0 || r.Adjustments["pusherTLSRequired"] > 0 || r.Adjustments["chatwootRequiresSecretAndInboxValidation"] > 0 || r.Adjustments["chatwootBulkImportOrMergeNotSupported"] > 0 || r.Adjustments["metaCompatibilityRequiresActivation"] > 0 || r.Adjustments["botRequiresActivation"] > 0 || r.Adjustments["botCredentialNeedsReview"] > 0 || r.Adjustments["botSourceOptionsRequireReview"] > 0 || r.Adjustments["botFallbackNotMapped"] > 0 || r.Adjustments["metaBusinessLocalTokenRotated"] > 0 || r.Adjustments["metaBusinessRequiresVerification"] > 0
 	if r.Mapped["Instance"] == 0 {
 		return r, errors.New("source contains no supported WhatsApp instances")
 	}
@@ -760,12 +815,27 @@ func applyNodeSnapshot(ctx context.Context, source *sql.Tx, schema, dir string, 
 	return nil
 }
 func writeNodeRow(s *Store, tx *portableTx, table string, row Object) error {
+	if spec, ok := nodeBotSpec(table); ok {
+		return writeNodeBot(s, tx, spec, row)
+	}
 	id, instance := nodeValue(row, "id"), nodeValue(row, "instanceId")
 	var e error
 	switch table {
 	case "Instance":
+		sourceProvider := nodeValue(row, "integration")
 		token := nodeValue(row, "token")
-		sealed, x := s.seal(id, token)
+		localToken := token
+		targetProvider := "WHATSAPP-WHATSMEOW"
+		if sourceProvider == metaProvider {
+			random := make([]byte, 32)
+			if _, x := rand.Read(random); x != nil {
+				return errors.New("cannot generate separate local Meta token")
+			}
+			localToken = hex.EncodeToString(random)
+			clear(random)
+			targetProvider = metaProvider
+		}
+		sealed, x := s.seal(id, localToken)
 		if x != nil {
 			return errors.New("cannot encrypt target instance token")
 		}
@@ -774,9 +844,18 @@ func writeNodeRow(s *Store, tx *portableTx, table string, row Object) error {
 		created, _ := nodeDate(nodeValue(row, "createdAt"))
 		// Always start disconnected. Existing IDs and API tokens are preserved;
 		// source provider is recorded for audit, not represented as a session.
-		_, e = tx.Exec("INSERT INTO instances(id,name,integration,number,token_hash,token_cipher,created_at,owner_jid,profile_name,settings,webhook) VALUES(?,?,?,?,?,?,?,?,?,?,?)", id, nodeValue(row, "name"), "WHATSAPP-WHATSMEOW", nodeValue(row, "number"), digest(token), sealed, created, nodeValue(row, "ownerJid"), nodeValue(row, "profileName"), string(settings), string(wh))
+		_, e = tx.Exec("INSERT INTO instances(id,name,integration,number,token_hash,token_cipher,created_at,owner_jid,profile_name,settings,webhook) VALUES(?,?,?,?,?,?,?,?,?,?,?)", id, nodeValue(row, "name"), targetProvider, nodeValue(row, "number"), digest(localToken), sealed, created, nodeValue(row, "ownerJid"), nodeValue(row, "profileName"), string(settings), string(wh))
+		if e == nil && sourceProvider == metaProvider {
+			binding := metaBinding{PhoneID: nodeValue(row, "number"), BusinessID: nodeValue(row, "businessId"), Token: token, Display: digitsPhone(nodeValue(row, "ownerJid")), Name: nodeValue(row, "profileName"), Active: false}
+			raw, _ := json.Marshal(binding)
+			cipher, x := s.seal("meta:"+id, string(raw))
+			if x != nil {
+				return errors.New("cannot encrypt source official Meta credential")
+			}
+			_, e = tx.Exec("INSERT INTO meta_bindings(instance_id,phone_id,business_id,cipher,active) VALUES(?,?,?,?,?)", id, binding.PhoneID, binding.BusinessID, cipher, false)
+		}
 		if e == nil {
-			_, e = tx.Exec("INSERT INTO node_migration_instances(instance_id,source_provider,source_state) VALUES(?,?,?)", id, nodeValue(row, "integration"), nodeValue(row, "connectionStatus"))
+			_, e = tx.Exec("INSERT INTO node_migration_instances(instance_id,source_provider,source_state) VALUES(?,?,?)", id, sourceProvider, nodeValue(row, "connectionStatus"))
 		}
 	case "Setting":
 		v, x := nodeSettings(row)
@@ -820,6 +899,27 @@ func writeNodeRow(s *Store, tx *portableTx, table string, row Object) error {
 			return errors.New("cannot encrypt event configuration")
 		}
 		_, e = tx.Exec("INSERT INTO external_event_config(instance_id,provider,cipher) VALUES(?,?,?)", instance, provider, cipher)
+	case "Chatwoot":
+		cfg, x := nodeChatwootConfig(row)
+		if x != nil {
+			return x
+		}
+		raw, _ := json.Marshal(cfg)
+		cipher, x := s.seal("cw:"+instance, string(raw))
+		if x != nil {
+			return errors.New("cannot encrypt Chatwoot configuration")
+		}
+		_, e = tx.Exec("INSERT INTO chatwoot_config(instance_id,cipher) VALUES(?,?)", instance, cipher)
+	case "MetaCompatibility":
+		cfg, x := nodeMetaCompat(row)
+		if x != nil {
+			return x
+		}
+		raw, _ := json.Marshal(cfg)
+		_, e = tx.Exec("INSERT INTO manager_settings(key,version,body) VALUES(?,?,?)", graphConfigKey(instance), 1, string(raw))
+		if e == nil {
+			_, e = tx.Exec("INSERT INTO meta_compat(instance_id,url) VALUES(?,?)", instance, nodeValue(row, "webhookUrl"))
+		}
 	case "Chat", "Contact":
 		remote := nodeValue(row, "remoteJid")
 		body := Object{"id": id, "instanceId": instance, "remoteJid": remote, "metadataSource": "node-migration-snapshot", "createdAt": row["createdAt"], "updatedAt": row["updatedAt"]}

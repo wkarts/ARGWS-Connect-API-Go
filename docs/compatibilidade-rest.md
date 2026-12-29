@@ -41,7 +41,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `GET /chat/findPublishedStatusViews/{instanceName}/{statusId}` | native-core | Go nativo; homologação real pendente |
 | `GET /chat/findPublishedStatuses/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `GET /chatwoot/find/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
-| `GET /compat/meta/{instanceName}` | native-core | Facade Graph parcial opcional: identidade, webhook texto e envio básico; não equivale à extensão Graph completa |
+| `GET /compat/meta/{instanceName}` | native-core | Facade Graph parcial opcional: identidade, webhook texto, envio básico e habilitação por instância (migração exige ativação explícita); não equivale à extensão Graph completa |
 | `GET /connectAI/fetch/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `GET /connectAI/fetchSessions/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `GET /connectAI/fetchSettings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
@@ -300,7 +300,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /webhook/meta` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
 | `POST /webhook/set/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /websocket/set/{instanceName}` | native-core | Socket.IO v4 real, opcional; rooms e autenticação escopada; sem mídia VoIP |
-| `PUT /compat/meta/{instanceName}` | native-core | Facade Graph parcial opcional: identidade, webhook texto e envio básico; não equivale à extensão Graph completa |
+| `PUT /compat/meta/{instanceName}` | native-core | Facade Graph parcial opcional: identidade, webhook texto, envio básico e habilitação por instância (migração exige ativação explícita); não equivale à extensão Graph completa |
 | `PUT /connectAI/update/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `PUT /connectBot/update/{connectBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `PUT /diagnostics/settings` | native-core | Go nativo; homologação real pendente |

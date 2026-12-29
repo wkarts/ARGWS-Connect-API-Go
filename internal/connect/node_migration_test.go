@@ -23,6 +23,23 @@ CREATE TABLE "Rabbitmq" ("id" text PRIMARY KEY,"instanceId" text UNIQUE,"enabled
 CREATE TABLE "Sqs" ("id" text PRIMARY KEY,"instanceId" text UNIQUE,"enabled" boolean,"events" jsonb);
 CREATE TABLE "Websocket" ("id" text PRIMARY KEY,"instanceId" text UNIQUE,"enabled" boolean,"events" jsonb);
 CREATE TABLE "Pusher" ("id" text PRIMARY KEY,"instanceId" text UNIQUE,"enabled" boolean,"events" jsonb,"appId" text,"key" text,"secret" text,"cluster" text,"useTLS" boolean);
+CREATE TABLE "Chatwoot" ("id" text PRIMARY KEY,"instanceId" text UNIQUE,"enabled" boolean,"accountId" text,"token" text,"url" text,"nameInbox" text,"signMsg" boolean,"signDelimiter" text,"number" text,"reopenConversation" boolean,"conversationPending" boolean,"mergeBrazilContacts" boolean,"importContacts" boolean,"importMessages" boolean,"daysLimitImportMessages" integer,"organization" text,"logo" text,"ignoreJids" jsonb,"createdAt" timestamp,"updatedAt" timestamp);
+CREATE TABLE "MetaCompatibility" ("id" text PRIMARY KEY,"instanceId" text UNIQUE,"enabled" boolean,"webhookUrl" text,"createdAt" timestamp,"updatedAt" timestamp);
+CREATE TABLE "OpenaiCreds" ("id" text PRIMARY KEY,"name" text,"apiKey" text,"createdAt" timestamp,"updatedAt" timestamp,"instanceId" text);
+CREATE TABLE "OpenaiBot" ("id" text PRIMARY KEY,"enabled" boolean,"description" text,"botType" text,"assistantId" text,"functionUrl" text,"model" text,"systemMessages" jsonb,"assistantMessages" jsonb,"userMessages" jsonb,"maxTokens" integer,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"splitMessages" boolean,"timePerChar" integer,"ignoreJids" jsonb,"triggerType" text,"triggerOperator" text,"triggerValue" text,"createdAt" timestamp,"updatedAt" timestamp,"openaiCredsId" text,"instanceId" text);
+CREATE TABLE "Typebot" ("id" text PRIMARY KEY,"enabled" boolean,"description" text,"url" text,"typebot" text,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"createdAt" timestamp,"updatedAt" timestamp,"ignoreJids" jsonb,"triggerType" text,"triggerOperator" text,"triggerValue" text,"splitMessages" boolean,"timePerChar" integer,"instanceId" text);
+CREATE TABLE "Dify" ("id" text PRIMARY KEY,"enabled" boolean,"description" text,"botType" text,"apiUrl" text,"apiKey" text,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"triggerType" text,"triggerOperator" text,"triggerValue" text,"createdAt" timestamp,"updatedAt" timestamp,"instanceId" text);
+CREATE TABLE "ConnectBot" ("id" text PRIMARY KEY,"enabled" boolean,"description" text,"apiUrl" text,"apiKey" text,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"triggerType" text,"triggerOperator" text,"triggerValue" text,"createdAt" timestamp,"updatedAt" timestamp,"instanceId" text);
+CREATE TABLE "Flowise" ("id" text PRIMARY KEY,"enabled" boolean,"description" text,"apiUrl" text,"apiKey" text,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"triggerType" text,"triggerOperator" text,"triggerValue" text,"createdAt" timestamp,"updatedAt" timestamp,"instanceId" text);
+CREATE TABLE "N8n" ("id" text PRIMARY KEY,"enabled" boolean,"description" text,"webhookUrl" text,"basicAuthUser" text,"basicAuthPass" text,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"triggerType" text,"triggerOperator" text,"triggerValue" text,"createdAt" timestamp,"updatedAt" timestamp,"instanceId" text);
+CREATE TABLE "ConnectAI" ("id" text PRIMARY KEY,"enabled" boolean,"description" text,"agentUrl" text,"apiKey" text,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"triggerType" text,"triggerOperator" text,"triggerValue" text,"createdAt" timestamp,"updatedAt" timestamp,"instanceId" text);
+CREATE TABLE "OpenaiSetting" ("id" text PRIMARY KEY,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"speechToText" boolean,"createdAt" timestamp,"updatedAt" timestamp,"openaiCredsId" text,"openaiIdFallback" text,"instanceId" text);
+CREATE TABLE "TypebotSetting" ("id" text PRIMARY KEY,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"typebotIdFallback" text,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"createdAt" timestamp,"updatedAt" timestamp,"instanceId" text);
+CREATE TABLE "DifySetting" ("id" text PRIMARY KEY,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"createdAt" timestamp,"updatedAt" timestamp,"difyIdFallback" text,"instanceId" text);
+CREATE TABLE "ConnectBotSetting" ("id" text PRIMARY KEY,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"createdAt" timestamp,"updatedAt" timestamp,"botIdFallback" text,"instanceId" text);
+CREATE TABLE "FlowiseSetting" ("id" text PRIMARY KEY,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"createdAt" timestamp,"updatedAt" timestamp,"flowiseIdFallback" text,"instanceId" text);
+CREATE TABLE "N8nSetting" ("id" text PRIMARY KEY,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"createdAt" timestamp,"updatedAt" timestamp,"n8nIdFallback" text,"instanceId" text);
+CREATE TABLE "ConnectAISetting" ("id" text PRIMARY KEY,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"createdAt" timestamp,"updatedAt" timestamp,"connectAIIdFallback" text,"instanceId" text);
 CREATE TABLE "Message" ("id" text PRIMARY KEY,"instanceId" text,"key" jsonb,"pushName" text,"participant" text,"messageType" text,"message" jsonb,"contextInfo" jsonb,"source" text,"messageTimestamp" integer,"status" text,"chatwootMessageId" integer,"chatwootInboxId" integer,"chatwootConversationId" integer,"chatwootContactInboxSourceId" text,"chatwootIsRead" boolean,"webhookUrl" text,"sessionId" text);
 CREATE TABLE "MessageUpdate" ("id" text PRIMARY KEY,"instanceId" text,"messageId" text,"keyId" text,"remoteJid" text,"fromMe" boolean,"participant" text,"pollUpdates" jsonb,"status" text);
 CREATE TABLE "Label" ("id" text PRIMARY KEY,"instanceId" text,"labelId" text,"name" text,"color" text,"predefinedId" text,"createdAt" timestamp,"updatedAt" timestamp);
@@ -33,15 +50,24 @@ CREATE TABLE "Contact" ("id" text PRIMARY KEY,"instanceId" text,"remoteJid" text
 INSERT INTO "Instance" ("id","name","integration","number","token","ownerJid","profileName","createdAt","connectionStatus") VALUES
 ('ci_node_one','node-one','WHATSAPP-ZAPO','5571999999999','synthetic-node-token-one','5571999999999@s.whatsapp.net','Fixture Å','2026-01-02 03:04:05.123','open'),
 ('ci_node_two','node-two','WHATSAPP-BAILEYS',NULL,'synthetic-node-token-two',NULL,NULL,'2026-01-03 00:00:00','close'),('ci_cloud','node-cloud','WHATSAPP-BUSINESS',NULL,'unmapped-provider-secret',NULL,NULL,'2026-01-03 00:00:00','close');
+INSERT INTO "Instance" ("id","name","integration","number","businessId","token","ownerJid","profileName","createdAt","connectionStatus") VALUES('ci_cloud_valid','node-cloud-valid','WHATSAPP-BUSINESS','123456789012345','987654321012345','synthetic-meta-access-token','5511999998888@s.whatsapp.net','Cloud Fixture','2026-01-03','open');
 INSERT INTO "Setting" VALUES('setting-one','ci_node_one',false,'Olá',false,true,false,true,true,7),('setting-two','ci_node_two',true,'',true,false,false,false,false,NULL);
 INSERT INTO "Webhook" VALUES('hook-one','ci_node_one','https://fixture.invalid/webhook','{"x-private":"synthetic"}',true,'["MESSAGES_UPSERT"]',true,false,'["5571999999999"]','[{"name":"outro","enabled":true,"url":"https://alt.invalid","webhookByEvents":true,"events":["SEND_MESSAGE"],"phoneNumbers":["5571999999999"]}]');
 INSERT INTO "Proxy" VALUES('proxy-one','ci_node_one',true,'proxy.fixture.invalid','1080','socks5','fixture-user','synthetic-proxy-password');
 INSERT INTO "Rabbitmq" VALUES('rabbit-one','ci_node_one',true,'["MESSAGES_UPSERT"]');
 INSERT INTO "Websocket" VALUES('socket-one','ci_node_one',false,'[]');
 INSERT INTO "Pusher" VALUES('pusher-one','ci_node_one',true,'["MESSAGES_UPSERT"]','fixture-app','fixture-key','synthetic-pusher-secret','us2',true);
+INSERT INTO "Chatwoot" VALUES('cw-one','ci_node_one',true,'42','synthetic-chatwoot-token','https://cw.fixture.invalid','Caixa de entrada',true,' - ','5571999999999',true,false,true,true,false,30,'Fixture','https://fixture.invalid/logo','["50000@s.whatsapp.net"]','2026-01-01','2026-01-02');
+INSERT INTO "MetaCompatibility" VALUES('meta-one','ci_node_one',true,'https://graph.fixture.invalid/hook','2026-01-01','2026-01-02'),('meta-two','ci_node_two',false,'https://graph.fixture.invalid/disabled','2026-01-01','2026-01-02');
+INSERT INTO "OpenaiCreds" ("id","instanceId","name","apiKey","createdAt","updatedAt") VALUES('openai-cred-one','ci_node_one','Synthetic OpenAI','synthetic-openai-api-key','2026-01-01','2026-01-02');
+INSERT INTO "OpenaiBot" ("id","instanceId","enabled","description","botType","model","openaiCredsId","triggerType","systemMessages","maxTokens","createdAt","updatedAt") VALUES('openai-one','ci_node_one',true,'Fixture OpenAI','chatCompletion','fixture-model','openai-cred-one','all','["synthetic instructions"]',1000,'2026-01-01','2026-01-02');
+INSERT INTO "N8n" ("id","instanceId","enabled","description","webhookUrl","basicAuthUser","basicAuthPass","triggerType","ignoreJids","createdAt","updatedAt") VALUES('n8n-one','ci_node_one',true,'Fixture n8n','https://fixture.invalid/worker','fixture-user','synthetic-n8n-password','keyword','["50000@s.whatsapp.net"]','2026-01-01','2026-01-02');
+INSERT INTO "N8nSetting" ("id","instanceId","n8nIdFallback","expire","createdAt","updatedAt") VALUES('n8n-setting-one','ci_node_one','n8n-one',0,'2026-01-01','2026-01-02'),('n8n-setting-two','ci_node_two','n8n-one',0,'2026-01-01','2026-01-02');
+INSERT INTO "OpenaiSetting" ("id","instanceId","openaiCredsId","openaiIdFallback","speechToText","createdAt","updatedAt") VALUES('openai-setting-one','ci_node_one','openai-cred-one','openai-one',true,'2026-01-01','2026-01-02');
 INSERT INTO "Message" ("id","instanceId","key","pushName","participant","messageType","message","contextInfo","source","messageTimestamp","status") VALUES
 ('node-db-msg-1','ci_node_one','{"id":"MSG-ONE","remoteJid":"5571999999999@s.whatsapp.net","fromMe":true}','Fixture',NULL,'conversation','{"conversation":"Olá","big":9007199254740997}','{"context":"yes"}','web',1700000001,'SERVER_ACK'),
 ('node-db-msg-2','ci_node_two','{"id":"MSG-ONE","remoteJid":"5571999999999@s.whatsapp.net","fromMe":false}','Other',NULL,'conversation','{"conversation":"tenant2"}',NULL,'android',1700000002,NULL);
+INSERT INTO "Message" ("id","instanceId","key","pushName","participant","messageType","message","contextInfo","source","messageTimestamp","status") VALUES('node-db-cloud-msg','ci_cloud_valid','{"id":"wamid.fixture","remoteJid":"5511999997777@s.whatsapp.net","fromMe":false}','Cloud',NULL,'conversation','{"conversation":"synthetic cloud history"}',NULL,'web',1700000003,NULL);
 INSERT INTO "MessageUpdate" VALUES('receipt-one','ci_node_one','node-db-msg-1','MSG-ONE','5571999999999@s.whatsapp.net',true,NULL,NULL,'DELIVERY_ACK'),('receipt-duplicate','ci_node_one','node-db-msg-1','MSG-ONE','5571999999999@s.whatsapp.net',true,NULL,NULL,'DELIVERY_ACK');
 INSERT INTO "Label" VALUES('node-label-1','ci_node_one','label-one','Cliente','3',NULL,'2026-01-01','2026-01-02');
 INSERT INTO "LocalTemplate" VALUES('lt-node-one','ci_node_one','ola','pt_BR','[{"type":"BODY","text":"Olá {{1}}"}]',true,2,NULL,'2026-01-01','2026-01-02');
@@ -106,11 +132,11 @@ func TestNodeMigrationReadOnlyPlanAndImport(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			if plan.Mapped["Instance"] != 2 || plan.Mapped["Message"] != 2 || plan.PairingRequired != 2 || plan.Unmapped["Session"] != 1 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Mapped["Chat"] != 2 || plan.Mapped["Contact"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 || !plan.RequiresPartialApproval || plan.Applied {
+			if plan.Mapped["Instance"] != 3 || plan.Mapped["Message"] != 3 || plan.Adjustments["metaBusinessLocalTokenRotated"] != 1 || plan.Adjustments["metaBusinessRequiresVerification"] != 1 || plan.PairingRequired != 2 || plan.Unmapped["Session"] != 1 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Mapped["Chat"] != 2 || plan.Mapped["Contact"] != 1 || plan.Mapped["Chatwoot"] != 1 || plan.Mapped["MetaCompatibility"] != 2 || plan.Mapped["OpenaiCreds"] != 1 || plan.Mapped["OpenaiBot"] != 1 || plan.Mapped["N8n"] != 1 || plan.Mapped["N8nSetting"] != 2 || plan.Adjustments["botRequiresActivation"] != 2 || plan.Adjustments["botFallbackNotMapped"] != 1 || plan.Adjustments["chatwootRequiresSecretAndInboxValidation"] != 1 || plan.Adjustments["chatwootBulkImportOrMergeNotSupported"] != 1 || plan.Adjustments["metaCompatibilityRequiresActivation"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 || !plan.RequiresPartialApproval || plan.Applied {
 				t.Fatalf("incorrect plan: %+v", plan)
 			}
 			encoded, _ := json.Marshal(plan)
-			for _, secret := range []string{"synthetic-node-token", "synthetic-do-not-extract", "synthetic-proxy-password", "synthetic-pusher-secret", "unmapped-provider-secret", "fixture.invalid", "Olá", "5571999999999"} {
+			for _, secret := range []string{"synthetic-node-token", "synthetic-do-not-extract", "synthetic-proxy-password", "synthetic-pusher-secret", "synthetic-chatwoot-token", "synthetic-openai-api-key", "synthetic-n8n-password", "synthetic-meta-access-token", "unmapped-provider-secret", "fixture.invalid", "Olá", "5571999999999"} {
 				if bytes.Contains(encoded, []byte(secret)) {
 					t.Fatal("plan disclosed source data")
 				}
@@ -146,6 +172,30 @@ func TestNodeMigrationReadOnlyPlanAndImport(t *testing.T) {
 				s.Close()
 				t.Fatal("instance identity/status mismatch")
 			}
+			cloud, x := s.Get("node-cloud-valid")
+			if x != nil || cloud.Integration != metaProvider || cloud.Status != "close" || cloud.ID != "ci_cloud_valid" {
+				s.Close()
+				t.Fatal("official Meta instance missing or active")
+			}
+			binding, x := s.metaGet(cloud.ID)
+			if x != nil || binding.Active || binding.PhoneID != "123456789012345" || binding.BusinessID != "987654321012345" || binding.Token != "synthetic-meta-access-token" {
+				s.Close()
+				t.Fatal("official Meta binding mismatch")
+			}
+			cloudLocal, x := s.Token(cloud.ID)
+			if x != nil || cloudLocal == binding.Token || cloudLocal == "" || cloud.TokenHash != digest(cloudLocal) {
+				s.Close()
+				t.Fatal("Meta access token reused as local API credential")
+			}
+			var metaCipher string
+			if x = s.db.QueryRow("SELECT cipher FROM meta_bindings WHERE instance_id=?", cloud.ID).Scan(&metaCipher); x != nil || strings.Contains(metaCipher, binding.Token) {
+				s.Close()
+				t.Fatal("Meta token not protected")
+			}
+			if m, x := s.Message(cloud.ID, "wamid.fixture", "5511999997777@s.whatsapp.net"); x != nil || !bytes.Contains(m.Message, []byte("synthetic cloud history")) {
+				s.Close()
+				t.Fatal("Meta message history missing")
+			}
 			token, e := s.Token(i.ID)
 			if e != nil || token != "synthetic-node-token-one" {
 				s.Close()
@@ -166,6 +216,67 @@ func TestNodeMigrationReadOnlyPlanAndImport(t *testing.T) {
 			if x != nil || !strings.Contains(plain, "synthetic-pusher-secret") {
 				s.Close()
 				t.Fatal("event credential did not roundtrip")
+			}
+			var cwCipher string
+			if x = s.db.QueryRow("SELECT cipher FROM chatwoot_config WHERE instance_id=?", i.ID).Scan(&cwCipher); x != nil || strings.Contains(cwCipher, "synthetic-chatwoot-token") {
+				s.Close()
+				t.Fatal("Chatwoot credential not encrypted")
+			}
+			cwRaw, x := s.openValue("cw:"+i.ID, cwCipher)
+			var cw Object
+			if x != nil || json.Unmarshal([]byte(cwRaw), &cw) != nil || cw["enabled"] != false || cw["sourceEnabled"] != true || cw["migrationRequiresWebhookSecret"] != true || str(cw, "token") != "synthetic-chatwoot-token" || str(cw, "nameInbox") != "Caixa de entrada" || cw["mergeBrazilContacts"] != true {
+				s.Close()
+				t.Fatal("Chatwoot configuration lost or activated")
+			}
+			pub := cwPublic(cw)
+			if pub["token"] != nil || pub["tokenConfigured"] != true {
+				s.Close()
+				t.Fatal("Chatwoot credential exposed")
+			}
+			graph, x := s.config(graphConfigKey(i.ID), nil)
+			var botCipher string
+			var botEnabled bool
+			if x = s.db.QueryRow("SELECT cipher,enabled FROM bot_configs WHERE id=? AND instance_id=?", "n8n-one", i.ID).Scan(&botCipher, &botEnabled); x != nil || botEnabled || strings.Contains(botCipher, "synthetic-n8n-password") {
+				s.Close()
+				t.Fatal("bot configuration activated or secret exposed")
+			}
+			botRaw, x := s.openValue("bot:n8n-one", botCipher)
+			var bot Object
+			if x != nil || json.Unmarshal([]byte(botRaw), &bot) != nil || bot["enabled"] != false || bot["sourceEnabled"] != true || str(bot, "basicAuthPass") != "synthetic-n8n-password" {
+				s.Close()
+				t.Fatal("bot config lost")
+			}
+			if publicBot(botConfig{data: bot})["basicAuthPass"] != nil {
+				s.Close()
+				t.Fatal("bot secret exposed")
+			}
+			if x = s.db.QueryRow("SELECT cipher FROM bot_credentials WHERE id=? AND instance_id=?", "openai-cred-one", i.ID).Scan(&botCipher); x != nil || strings.Contains(botCipher, "synthetic-openai-api-key") {
+				s.Close()
+				t.Fatal("OpenAI credential not encrypted")
+			}
+			botRaw, x = s.openValue("botcred:openai-cred-one", botCipher)
+			if x != nil || !strings.Contains(botRaw, "synthetic-openai-api-key") {
+				s.Close()
+				t.Fatal("OpenAI credential lost")
+			}
+			if x = s.db.QueryRow("SELECT cipher FROM bot_settings WHERE instance_id=? AND provider=?", "ci_node_two", "n8n").Scan(&botCipher); x != nil {
+				s.Close()
+				t.Fatal("bot settings missing")
+			}
+			botRaw, x = s.openValue("botsettings:ci_node_two:n8n", botCipher)
+			bot = Object{}
+			if x != nil || json.Unmarshal([]byte(botRaw), &bot) != nil || bot["fallbackId"] != "" || bot["sourceFallbackId"] != "n8n-one" {
+				s.Close()
+				t.Fatal("cross-tenant bot fallback not safely isolated")
+			}
+			var graphURL string
+			if x != nil || graph["enabled"] != false || graph["sourceEnabled"] != true || graph["migrationRequiresActivation"] != true {
+				s.Close()
+				t.Fatal("Meta facade migration activated or lost")
+			}
+			if x = s.db.QueryRow("SELECT url FROM meta_compat WHERE instance_id=?", i.ID).Scan(&graphURL); x != nil || graphURL != "https://graph.fixture.invalid/hook" {
+				s.Close()
+				t.Fatal("Meta webhook configuration lost")
 			}
 			var cipher string
 			if e = s.db.QueryRow("SELECT token_cipher FROM instances WHERE id=?", i.ID).Scan(&cipher); e != nil || strings.Contains(cipher, token) {
@@ -241,6 +352,8 @@ func TestNodeMigrationReadOnlyPlanAndImport(t *testing.T) {
 			}
 			want(t, server, "POST", "/chat/findContacts/node-one", "synthetic-node-token-two", `{}`, 401)
 			want(t, server, "POST", "/chat/findChats/node-one", "synthetic-node-token-one", `{}`, 200)
+			want(t, server, "GET", "/instance/connectionState/node-cloud-valid", "synthetic-meta-access-token", "", 401)
+			want(t, server, "GET", "/instance/connectionState/node-cloud-valid", cloudLocal, "", 200)
 			server.Close()
 			again, e := MigrateNode(ctx, opts)
 			if e != nil || !again.AlreadyApplied || again.Applied {
@@ -374,7 +487,7 @@ func TestNodeMigrationMySQLSource(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if plan.SourceProvider != "mysql" || plan.Mapped["Instance"] != 2 || plan.Mapped["Message"] != 2 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 {
+	if plan.SourceProvider != "mysql" || plan.Mapped["OpenaiCreds"] != 1 || plan.Mapped["N8n"] != 1 || plan.Adjustments["botFallbackNotMapped"] != 1 || plan.Mapped["Chatwoot"] != 1 || plan.Mapped["MetaCompatibility"] != 2 || plan.Adjustments["chatwootRequiresSecretAndInboxValidation"] != 1 || plan.Adjustments["metaCompatibilityRequiresActivation"] != 1 || plan.Mapped["Instance"] != 3 || plan.Mapped["Message"] != 3 || plan.Adjustments["metaBusinessLocalTokenRotated"] != 1 || plan.Adjustments["metaBusinessRequiresVerification"] != 1 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 {
 		t.Fatal("MySQL source plan mismatch")
 	}
 	opts.ExpectedPlan = plan.PlanSHA256
@@ -395,5 +508,19 @@ func TestNodeMigrationMySQLSource(t *testing.T) {
 	token, e := s.Token("ci_node_one")
 	if e != nil || token != "synthetic-node-token-one" {
 		t.Fatal("MySQL source token mismatch")
+	}
+	meta, x := s.metaGet("ci_cloud_valid")
+	local, x2 := s.Token("ci_cloud_valid")
+	if x != nil || x2 != nil || meta.Active || meta.Token != "synthetic-meta-access-token" || local == meta.Token || local == "" {
+		t.Fatal("MySQL official Meta credential separation mismatch")
+	}
+	var cipher string
+	if e = s.db.QueryRow("SELECT cipher FROM chatwoot_config WHERE instance_id=?", "ci_node_one").Scan(&cipher); e != nil || strings.Contains(cipher, "synthetic-chatwoot-token") {
+		t.Fatal("MySQL source Chatwoot credential not protected")
+	}
+	raw, e := s.openValue("cw:ci_node_one", cipher)
+	var cw Object
+	if e != nil || json.Unmarshal([]byte(raw), &cw) != nil || cw["enabled"] != false || cw["sourceEnabled"] != true || cw["signMsg"] != true || str(cw, "token") != "synthetic-chatwoot-token" {
+		t.Fatal("MySQL source Chatwoot config mismatch")
 	}
 }

@@ -99,7 +99,8 @@ func publicBot(c botConfig) Object {
 	for k, v := range c.data {
 		switch k {
 		case "apiKey", "basicAuthPass", "basicAuthPassword", "callbackToken":
-			out[k+"Configured"] = v != ""
+			value, _ := v.(string)
+			out[k+"Configured"] = value != ""
 		default:
 			out[k] = v
 		}
@@ -141,6 +142,9 @@ func botMerge(old, v Object) Object {
 	return out
 }
 func validCommon(v Object) error {
+	if boolv(v, "speechToText") {
+		return &ResponseError{501, "Automatic chatbot speech transcription is not implemented; use the dedicated speech API"}
+	}
 	for _, key := range []string{"listeningFromMe", "stopBotFromMe"} {
 		if boolv(v, key) {
 			return &ResponseError{501, "Outbound-trigger options unavailable; automated replies never process own messages"}
@@ -220,8 +224,9 @@ func (b *BotRuntime) validate(c botConfig) error {
 		if str(v, "model") == "" || len(str(v, "model")) > 200 || intv(v, "maxTokens") > 8192 {
 			return bad("Invalid OpenAI model or token limit")
 		}
-		if _, e := b.credential(c.instance, str(v, "openaiCredsId")); e != nil {
-			return bad("OpenAI credential not found in this instance")
+		cred, e := b.credential(c.instance, str(v, "openaiCredsId"))
+		if e != nil || str(cred, "apiKey") == "" {
+			return bad("Configured OpenAI credential required in this instance")
 		}
 	}
 	if c.provider != "openai" && !approvedBotEndpoint(endpoint) {
@@ -333,7 +338,7 @@ func (b *BotRuntime) openaiCreds(w http.ResponseWriter, r *http.Request, i Insta
 				writeError(w, e)
 				return
 			}
-			v = append(v, Object{"id": id, "name": str(d, "name"), "apiKeyConfigured": true, "instanceId": i.ID})
+			v = append(v, Object{"id": id, "name": str(d, "name"), "apiKeyConfigured": str(d, "apiKey") != "", "instanceId": i.ID})
 		}
 	}
 	write(w, 200, v)
@@ -448,6 +453,17 @@ func (b *BotRuntime) action(w http.ResponseWriter, r *http.Request) {
 			writeError(w, e)
 			return
 		}
+		if c.enabled && boolv(c.data, "migrationRequiresActivation") {
+			settings, x := b.settings(i.ID, provider)
+			if x != nil {
+				writeError(w, x)
+				return
+			}
+			if x = validCommon(botMerge(settings, c.data)); x != nil {
+				writeError(w, x)
+				return
+			}
+		}
 		if c.enabled && str(c.data, "triggerType") == "all" {
 			cs, e := b.bots(i.ID, "", true)
 			if e != nil {
@@ -460,6 +476,9 @@ func (b *BotRuntime) action(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
+		}
+		if c.enabled {
+			delete(c.data, "migrationRequiresActivation")
 		}
 		cipher, e := b.encrypt("bot:"+c.id, c.data)
 		if e != nil {
@@ -535,7 +554,7 @@ func (b *BotRuntime) action(w http.ResponseWriter, r *http.Request) {
 					x["fallbackId"] = x[k]
 				}
 			}
-			allowed := map[string]bool{"expire": true, "keywordFinish": true, "delayMessage": true, "unknownMessage": true, "listeningFromMe": true, "stopBotFromMe": true, "keepOpen": true, "debounceTime": true, "ignoreJids": true, "splitMessages": true, "timePerChar": true, "fallbackId": true, "openaiCredsId": true}
+			allowed := map[string]bool{"expire": true, "keywordFinish": true, "delayMessage": true, "unknownMessage": true, "listeningFromMe": true, "stopBotFromMe": true, "keepOpen": true, "debounceTime": true, "ignoreJids": true, "splitMessages": true, "timePerChar": true, "fallbackId": true, "openaiCredsId": true, "speechToText": true}
 			for k := range x {
 				if !allowed[k] {
 					delete(x, k)

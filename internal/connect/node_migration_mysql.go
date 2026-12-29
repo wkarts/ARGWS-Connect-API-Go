@@ -18,7 +18,7 @@ import (
 // projection and Go decoding preserve scalar types, nulls and JSON numbers.
 func mysqlNodeQuote(id string) string { return "`" + strings.ReplaceAll(id, "`", "``") + "`" }
 func mysqlNodeProviders() string {
-	return "`integration` IN ('WHATSAPP-ZAPO','WHATSAPP-BAILEYS','WHATSAPP-WHATSMEOW')"
+	return "(`integration` IN ('WHATSAPP-ZAPO','WHATSAPP-BAILEYS','WHATSAPP-WHATSMEOW') OR (`integration`='WHATSAPP-BUSINESS' AND REGEXP_LIKE(`number`,'^[0-9]{8,25}$') AND REGEXP_LIKE(`businessId`,'^[0-9]{8,25}$') AND `token` IS NOT NULL AND `token`<>''))"
 }
 func mysqlNodeAllowed(schema string) string {
 	return "(SELECT `id` FROM " + mysqlNodeQuote(schema) + ".`Instance` WHERE " + mysqlNodeProviders() + ")"
@@ -50,14 +50,14 @@ func openMySQLNodeSource(ctx context.Context, o NodeMigrationOptions) (*sql.DB, 
 	return db, name, nil
 }
 
-var mysqlNodeBoolFields = map[string]bool{"enabled": true, "rejectCall": true, "groupsIgnore": true, "alwaysOnline": true, "readMessages": true, "readStatus": true, "syncFullHistory": true, "webhookByEvents": true, "webhookBase64": true, "fromMe": true, "useTLS": true, "duplicateStatus": true}
-var mysqlNodeJSONFields = map[string]bool{"Webhook.headers": true, "Webhook.events": true, "Webhook.phoneNumbers": true, "Webhook.additionalTargets": true, "Rabbitmq.events": true, "Sqs.events": true, "Websocket.events": true, "Pusher.events": true, "Message.key": true, "Message.message": true, "Message.contextInfo": true, "MessageUpdate.pollUpdates": true, "Chat.labels": true, "LocalTemplate.components": true}
+var mysqlNodeBoolFields = map[string]bool{"enabled": true, "rejectCall": true, "groupsIgnore": true, "alwaysOnline": true, "readMessages": true, "readStatus": true, "syncFullHistory": true, "webhookByEvents": true, "webhookBase64": true, "fromMe": true, "useTLS": true, "duplicateStatus": true, "signMsg": true, "reopenConversation": true, "conversationPending": true, "mergeBrazilContacts": true, "importContacts": true, "importMessages": true}
+var mysqlNodeJSONFields = map[string]bool{"Webhook.headers": true, "Webhook.events": true, "Webhook.phoneNumbers": true, "Webhook.additionalTargets": true, "Rabbitmq.events": true, "Sqs.events": true, "Websocket.events": true, "Pusher.events": true, "Message.key": true, "Message.message": true, "Message.contextInfo": true, "MessageUpdate.pollUpdates": true, "Chat.labels": true, "LocalTemplate.components": true, "Chatwoot.ignoreJids": true}
 
 func mysqlNodeValue(model, column string, v any) (any, error) {
 	if v == nil {
 		return nil, nil
 	}
-	if mysqlNodeJSONFields[model+"."+column] {
+	if mysqlNodeJSONFields[model+"."+column] || nodeBotFieldKind(model, column) == "j" {
 		var raw []byte
 		switch x := v.(type) {
 		case []byte:
@@ -75,7 +75,7 @@ func mysqlNodeValue(model, column string, v any) (any, error) {
 		}
 		return decoded, nil
 	}
-	if mysqlNodeBoolFields[column] {
+	if mysqlNodeBoolFields[column] || nodeBotFieldKind(model, column) == "b" {
 		switch x := v.(type) {
 		case bool:
 			return x, nil

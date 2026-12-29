@@ -264,21 +264,57 @@ func (m *MetaEngine) State() string {
 	}
 	return "close"
 }
-func (m *MetaEngine) Identity() (string, string) { return m.i.OwnerJID, m.b.Name }
+func (m *MetaEngine) Identity() (string, string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.i.OwnerJID, m.b.Name
+}
 func (m *MetaEngine) Connect(ctx context.Context, _ string) (QR, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !strings.EqualFold(os.Getenv("META_BUSINESS_ENABLED"), "true") {
 		return QR{}, ErrUnsupported
 	}
-	_, e := m.s.verifyMeta(ctx, m.b)
+	verified, e := m.s.verifyMeta(ctx, m.b)
 	if e != nil {
 		m.open = false
 		return QR{}, e
 	}
+	raw, e := json.Marshal(verified)
+	if e != nil {
+		m.open = false
+		return QR{}, e
+	}
+	cipher, e := m.s.store.seal("meta:"+m.i.ID, string(raw))
+	if e != nil {
+		m.open = false
+		return QR{}, e
+	}
+	owner := m.i.OwnerJID
+	if display := digitsPhone(verified.Display); display != "" {
+		owner = display + "@s.whatsapp.net"
+	}
+	tx, e := m.s.store.db.Begin()
+	if e != nil {
+		m.open = false
+		return QR{}, e
+	}
+	defer tx.Rollback()
+	if _, e = tx.Exec("UPDATE meta_bindings SET cipher=?,active=1 WHERE instance_id=?", cipher, m.i.ID); e == nil {
+		_, e = tx.Exec("UPDATE instances SET owner_jid=?,profile_name=? WHERE id=?", owner, verified.Name, m.i.ID)
+	}
+	if e == nil {
+		e = tx.Commit()
+	}
+	if e != nil {
+		m.open = false
+		return QR{}, e
+	}
+	m.i.OwnerJID = owner
+	m.b.Display = verified.Display
+	m.b.Name = verified.Name
 	m.open = true
-	_, e = m.s.store.db.Exec("UPDATE meta_bindings SET active=1 WHERE instance_id=?", m.i.ID)
-	return QR{}, e
+	return QR{}, nil
 }
 func (m *MetaEngine) Restart(ctx context.Context) error { _, e := m.Connect(ctx, ""); return e }
 func (m *MetaEngine) Logout(context.Context) error {

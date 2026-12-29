@@ -33,7 +33,8 @@ func cwPublic(v Object) Object {
 	out := Object{}
 	for k, x := range v {
 		if k == "token" || k == "webhookSecret" {
-			out[k+"Configured"] = x != ""
+			value, _ := x.(string)
+			out[k+"Configured"] = value != ""
 		} else {
 			out[k] = x
 		}
@@ -151,6 +152,7 @@ func (s *Server) cwAction(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			v["inboxId"] = inbox
+			delete(v, "migrationRequiresWebhookSecret")
 		}
 		cipher, e := s.bots.encrypt("cw:"+i.ID, v)
 		if e != nil {

@@ -2,7 +2,9 @@ package connect
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"strconv"
@@ -32,9 +34,31 @@ func (s *Server) graphIdentity(i Instance) (graphIdentity, error) {
 func (s *Server) graphEnabled() bool {
 	return strings.EqualFold(os.Getenv("META_COMPAT_ENABLED"), "true")
 }
+
+// Existing installations without a per-instance record retain the global
+// facade behavior. An imported or explicitly disabled instance fails closed.
+func (s *Server) graphState(i Instance) (Object, string, error) {
+	var u, raw sql.NullString
+	e := s.store.db.QueryRow("SELECT c.url,m.body FROM instances i LEFT JOIN meta_compat c ON c.instance_id=i.id LEFT JOIN manager_settings m ON m.key=? WHERE i.id=?", graphConfigKey(i.ID), i.ID).Scan(&u, &raw)
+	if e != nil {
+		return nil, "", e
+	}
+	cfg := Object{"enabled": true}
+	if raw.Valid {
+		if e = json.Unmarshal([]byte(raw.String), &cfg); e != nil {
+			return nil, "", errors.New("invalid Meta compatibility configuration")
+		}
+		if _, ok := cfg["enabled"].(bool); !ok {
+			return nil, "", errors.New("invalid Meta compatibility state")
+		}
+	}
+	return cfg, u.String, nil
+}
 func (s *Server) graphWebhookURL(i Instance) string {
-	var u string
-	_ = s.store.db.QueryRow("SELECT url FROM meta_compat WHERE instance_id=?", i.ID).Scan(&u)
+	cfg, u, e := s.graphState(i)
+	if e != nil || !boolv(cfg, "enabled") {
+		return ""
+	}
 	return u
 }
 func (s *Server) graphConfig(w http.ResponseWriter, r *http.Request) {
@@ -48,7 +72,11 @@ func (s *Server) graphConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, e)
 		return
 	}
-	u := s.graphWebhookURL(i)
+	cfg, u, e := s.graphState(i)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
 	if r.Method == "PUT" {
 		if !s.graphEnabled() {
 			writeError(w, conflict("Meta compatibility disabled"))
@@ -71,7 +99,37 @@ func (s *Server) graphConfig(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		if _, e = s.store.db.Exec("INSERT INTO meta_compat(instance_id,url) VALUES(?,?) ON CONFLICT(instance_id) DO UPDATE SET url=excluded.url", i.ID, u); e != nil {
+		if value, exists := v["enabled"]; exists {
+			enabled, ok := value.(bool)
+			if !ok {
+				writeError(w, bad("enabled must be boolean"))
+				return
+			}
+			cfg["enabled"] = enabled
+			if enabled {
+				delete(cfg, "migrationRequiresActivation")
+			}
+		}
+		raw, e := json.Marshal(cfg)
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		tx, e := s.store.db.Begin()
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		defer tx.Rollback()
+		if _, e = tx.Exec("INSERT INTO meta_compat(instance_id,url) VALUES(?,?) ON CONFLICT(instance_id) DO UPDATE SET url=excluded.url", i.ID, u); e != nil {
+			writeError(w, e)
+			return
+		}
+		if _, e = tx.Exec("INSERT INTO manager_settings(key,version,body) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET version=excluded.version,body=excluded.body", graphConfigKey(i.ID), 1, string(raw)); e != nil {
+			writeError(w, e)
+			return
+		}
+		if e = tx.Commit(); e != nil {
 			writeError(w, e)
 			return
 		}
@@ -80,7 +138,7 @@ func (s *Server) graphConfig(w http.ResponseWriter, r *http.Request) {
 	if u != "" {
 		webhook = u
 	}
-	write(w, 200, Object{"enabled": s.graphEnabled(), "instanceName": i.Name, "provider": i.Integration, "phoneNumberId": id.Phone, "businessAccountId": id.Business, "displayPhoneNumber": id.Display, "graphUrl": strings.TrimRight(s.serverURL, "/") + "/graph", "webhookUrl": webhook})
+	write(w, 200, Object{"enabled": s.graphEnabled() && boolv(cfg, "enabled"), "instanceName": i.Name, "provider": i.Integration, "phoneNumberId": id.Phone, "businessAccountId": id.Business, "displayPhoneNumber": id.Display, "graphUrl": strings.TrimRight(s.serverURL, "/") + "/graph", "webhookUrl": webhook, "migrationRequiresActivation": boolv(cfg, "migrationRequiresActivation")})
 }
 func (s *Server) graphAuthorize(r *http.Request) (Instance, error) {
 	return s.graphAuthorizeScoped(r, false)
@@ -107,6 +165,10 @@ func (s *Server) graphAuthorizeScoped(r *http.Request, business bool) (Instance,
 	var matches []Instance
 	for _, i := range instances {
 		if !eq(i.TokenHash, digest(token)) {
+			continue
+		}
+		cfg, _, stateErr := s.graphState(i)
+		if stateErr != nil || !boolv(cfg, "enabled") {
 			continue
 		}
 		id, e := s.graphIdentity(i)
