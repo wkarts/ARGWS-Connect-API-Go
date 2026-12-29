@@ -41,6 +41,7 @@ CREATE TABLE "FlowiseSetting" ("id" text PRIMARY KEY,"expire" integer,"keywordFi
 CREATE TABLE "N8nSetting" ("id" text PRIMARY KEY,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"createdAt" timestamp,"updatedAt" timestamp,"n8nIdFallback" text,"instanceId" text);
 CREATE TABLE "ConnectAISetting" ("id" text PRIMARY KEY,"expire" integer,"keywordFinish" text,"delayMessage" integer,"unknownMessage" text,"listeningFromMe" boolean,"stopBotFromMe" boolean,"keepOpen" boolean,"debounceTime" integer,"ignoreJids" jsonb,"splitMessages" boolean,"timePerChar" integer,"createdAt" timestamp,"updatedAt" timestamp,"connectAIIdFallback" text,"instanceId" text);
 CREATE TABLE "Message" ("id" text PRIMARY KEY,"instanceId" text,"key" jsonb,"pushName" text,"participant" text,"messageType" text,"message" jsonb,"contextInfo" jsonb,"source" text,"messageTimestamp" integer,"status" text,"chatwootMessageId" integer,"chatwootInboxId" integer,"chatwootConversationId" integer,"chatwootContactInboxSourceId" text,"chatwootIsRead" boolean,"webhookUrl" text,"sessionId" text);
+CREATE TABLE "Media" ("id" text PRIMARY KEY,"instanceId" text,"messageId" text UNIQUE,"fileName" text,"type" text,"mimetype" text,"createdAt" date);
 CREATE TABLE "MessageUpdate" ("id" text PRIMARY KEY,"instanceId" text,"messageId" text,"keyId" text,"remoteJid" text,"fromMe" boolean,"participant" text,"pollUpdates" jsonb,"status" text);
 CREATE TABLE "Label" ("id" text PRIMARY KEY,"instanceId" text,"labelId" text,"name" text,"color" text,"predefinedId" text,"createdAt" timestamp,"updatedAt" timestamp);
 CREATE TABLE "LocalTemplate" ("id" text PRIMARY KEY,"instanceId" text,"name" text,"language" text,"components" jsonb,"enabled" boolean,"version" integer,"deletedAt" timestamp,"createdAt" timestamp,"updatedAt" timestamp);
@@ -79,6 +80,8 @@ INSERT INTO "Label" VALUES('node-label-1','ci_node_one','label-one','Cliente','3
 INSERT INTO "LocalTemplate" VALUES('lt-node-one','ci_node_one','ola','pt_BR','[{"type":"BODY","text":"Olá {{1}}"}]',true,2,NULL,'2026-01-01','2026-01-02');
 INSERT INTO "Template" VALUES('source-template','ci_cloud_valid','123456789123','fixture_template','{"id":"123456789123","status":"PENDING"}','https://fixture.invalid/template?secret=synthetic-template-hook','2026-01-01','2026-01-02');
 INSERT INTO "IntegrationSession" VALUES('source-session-one','ci_node_one','remote-session','5571999999999@s.whatsapp.net','Fixture','opened',true,'{"secret":"synthetic-session-context","big":9007199254740997}','n8n','2026-01-01','2026-01-02','{"field":"example"}','n8n-one'),('source-session-two','ci_node_one','remote-session','5571999999999@s.whatsapp.net',NULL,'paused',false,NULL,'n8n',NULL,'2026-01-02',NULL,'deleted-bot');
+UPDATE "Message" SET "sessionId"='source-session-one' WHERE "id"='node-db-msg-1';
+INSERT INTO "Media" VALUES('node-media-one','ci_node_one','node-db-msg-1','synthetic/private-fixture.pdf','document','application/pdf','2026-01-01');
 INSERT INTO "ManagerOptionalServiceSetting" VALUES('pusher',true,true,5,'2026-01-01','2026-01-02');
 INSERT INTO "ManagerEmbeddingSetting" VALUES(1,true,true,'["https://embed.fixture.invalid"]',7,'2026-01-01','2026-01-02');
 INSERT INTO "StorageCleanupPolicy" VALUES(1,true,48,2,true,72,'[{"resource":"media","enabled":true}]',3,'2026-01-01','2026-01-02','2026-01-03','2026-01-01','2026-01-02');
@@ -144,7 +147,7 @@ func TestNodeMigrationReadOnlyPlanAndImport(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			if plan.Mapped["Template"] != 1 || plan.Mapped["IntegrationSession"] != 2 || plan.Adjustments["integrationSnapshotRequiresVerification"] != 3 || plan.Mapped["ManagerOptionalServiceSetting"] != 1 || plan.Mapped["ManagerEmbeddingSetting"] != 1 || plan.Mapped["StorageCleanupPolicy"] != 1 || plan.Mapped["StorageCleanupExecution"] != 2 || plan.Unmapped["StorageCleanupExecution.unsupportedProvider"] != 1 || plan.Adjustments["managerSettingsRequireReview"] != 3 || plan.Adjustments["cleanupExecutionInterrupted"] != 1 || plan.Mapped["Instance"] != 3 || plan.Mapped["Message"] != 3 || plan.Adjustments["metaBusinessLocalTokenRotated"] != 1 || plan.Adjustments["metaBusinessRequiresVerification"] != 1 || plan.PairingRequired != 2 || plan.Unmapped["Session"] != 1 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Mapped["Chat"] != 2 || plan.Mapped["Contact"] != 1 || plan.Mapped["Chatwoot"] != 1 || plan.Mapped["MetaCompatibility"] != 2 || plan.Mapped["OpenaiCreds"] != 1 || plan.Mapped["OpenaiBot"] != 1 || plan.Mapped["N8n"] != 1 || plan.Mapped["N8nSetting"] != 2 || plan.Adjustments["botRequiresActivation"] != 2 || plan.Adjustments["botFallbackNotMapped"] != 1 || plan.Adjustments["chatwootRequiresSecretAndInboxValidation"] != 1 || plan.Adjustments["chatwootBulkImportOrMergeNotSupported"] != 1 || plan.Adjustments["metaCompatibilityRequiresActivation"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 || !plan.RequiresPartialApproval || plan.Applied {
+			if plan.Mapped["Media"] != 1 || plan.Adjustments["mediaBytesRequireRecovery"] != 1 || plan.Unmapped["Message.sessionId"] != 0 || plan.Mapped["Template"] != 1 || plan.Mapped["IntegrationSession"] != 2 || plan.Adjustments["integrationSnapshotRequiresVerification"] != 3 || plan.Mapped["ManagerOptionalServiceSetting"] != 1 || plan.Mapped["ManagerEmbeddingSetting"] != 1 || plan.Mapped["StorageCleanupPolicy"] != 1 || plan.Mapped["StorageCleanupExecution"] != 2 || plan.Unmapped["StorageCleanupExecution.unsupportedProvider"] != 1 || plan.Adjustments["managerSettingsRequireReview"] != 3 || plan.Adjustments["cleanupExecutionInterrupted"] != 1 || plan.Mapped["Instance"] != 3 || plan.Mapped["Message"] != 3 || plan.Adjustments["metaBusinessLocalTokenRotated"] != 1 || plan.Adjustments["metaBusinessRequiresVerification"] != 1 || plan.PairingRequired != 2 || plan.Unmapped["Session"] != 1 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Mapped["Chat"] != 2 || plan.Mapped["Contact"] != 1 || plan.Mapped["Chatwoot"] != 1 || plan.Mapped["MetaCompatibility"] != 2 || plan.Mapped["OpenaiCreds"] != 1 || plan.Mapped["OpenaiBot"] != 1 || plan.Mapped["N8n"] != 1 || plan.Mapped["N8nSetting"] != 2 || plan.Adjustments["botRequiresActivation"] != 2 || plan.Adjustments["botFallbackNotMapped"] != 1 || plan.Adjustments["chatwootRequiresSecretAndInboxValidation"] != 1 || plan.Adjustments["chatwootBulkImportOrMergeNotSupported"] != 1 || plan.Adjustments["metaCompatibilityRequiresActivation"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 || !plan.RequiresPartialApproval || plan.Applied {
 				t.Fatalf("incorrect plan: %+v", plan)
 			}
 			encoded, _ := json.Marshal(plan)
@@ -180,7 +183,8 @@ func TestNodeMigrationReadOnlyPlanAndImport(t *testing.T) {
 				t.Fatal(e)
 			}
 			assertImportedManager(t, s)
-			assertImportedIntegration(t, s)
+			assertImportedIntegration(t, s, "2026-01-01")
+			assertImportedMessageSession(t, s)
 			i, e := s.Get("node-one")
 			if e != nil || i.ID != "ci_node_one" || i.Integration != "WHATSAPP-WHATSMEOW" || i.Status != "close" || i.ProfileName != "Fixture Å" {
 				s.Close()
@@ -308,12 +312,12 @@ func TestNodeMigrationReadOnlyPlanAndImport(t *testing.T) {
 				t.Fatal("webhook configuration mismatch")
 			}
 			m, e := s.Message(i.ID, "MSG-ONE", "5571999999999@s.whatsapp.net")
-			if e != nil || m.SourceID != "node-db-msg-1" || !bytes.Contains(m.Message, []byte("9007199254740997")) || !bytes.Contains(m.ContextInfo, []byte("context")) {
+			if e != nil || m.SourceID != "node-db-msg-1" || m.SessionID != "source-session-one" || !bytes.Contains(m.Message, []byte("9007199254740997")) || !bytes.Contains(m.ContextInfo, []byte("context")) {
 				s.Close()
 				t.Fatal("message content/precision lost")
 			}
 			m2, e := s.Message("ci_node_two", "MSG-ONE", "5571999999999@s.whatsapp.net")
-			if e != nil || !bytes.Contains(m2.Message, []byte("tenant2")) {
+			if e != nil || m2.SessionID != "" || !bytes.Contains(m2.Message, []byte("tenant2")) {
 				s.Close()
 				t.Fatal("tenant isolation lost")
 			}
@@ -443,6 +447,25 @@ func TestNodeMigrationChangedSnapshotAndCrossTenantReceipt(t *testing.T) {
 	if _, e = os.Stat(dir); !os.IsNotExist(e) {
 		t.Fatal("changed source created target")
 	}
+	opts.ExpectedPlan = ""
+	if _, e = db.Exec("UPDATE " + table + ` SET "sessionId"='source-session-one' WHERE "id"='node-db-msg-2'`); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = MigrateNode(ctx, opts); e == nil {
+		t.Fatal("cross-tenant message session accepted")
+	}
+	if _, e = db.Exec("UPDATE " + table + ` SET "sessionId"=NULL WHERE "id"='node-db-msg-2'`); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.Exec("UPDATE " + pq.QuoteIdentifier(o.schema) + `."Media" SET "instanceId"='ci_node_two' WHERE "id"='node-media-one'`); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = MigrateNode(ctx, opts); e == nil {
+		t.Fatal("cross-tenant media accepted")
+	}
+	if _, e = db.Exec("UPDATE " + pq.QuoteIdentifier(o.schema) + `."Media" SET "instanceId"='ci_node_one' WHERE "id"='node-media-one'`); e != nil {
+		t.Fatal(e)
+	}
 	if _, e = db.Exec("UPDATE " + pq.QuoteIdentifier(o.schema) + `."MessageUpdate" SET "instanceId"='ci_node_two' WHERE "id"='receipt-one'`); e != nil {
 		t.Fatal(e)
 	}
@@ -472,6 +495,9 @@ func mysqlNodeFixtureDDL(raw string) string {
 	v = strings.ReplaceAll(v, "text PRIMARY KEY", "varchar(191) PRIMARY KEY")
 	v = strings.ReplaceAll(v, "text UNIQUE", "varchar(191) UNIQUE")
 	v = strings.ReplaceAll(v, "jsonb", "json")
+	// Source Prisma Media is DATE in PostgreSQL, TIMESTAMP in MySQL.
+	v = strings.ReplaceAll(v, "`createdAt` date)", "`createdAt` timestamp)")
+	v = strings.ReplaceAll(v, "'application/pdf','2026-01-01')", "'application/pdf','2026-01-01 12:34:56')")
 	return v
 }
 func TestNodeMigrationMySQLSource(t *testing.T) {
@@ -480,6 +506,7 @@ func TestNodeMigrationMySQLSource(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	cfg.Params["time_zone"] = "'+00:00'"
 	db, e := sql.Open("mysql", cfg.FormatDSN())
 	if e != nil {
 		t.Fatal(e)
@@ -501,7 +528,7 @@ func TestNodeMigrationMySQLSource(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if plan.Mapped["Template"] != 1 || plan.Mapped["IntegrationSession"] != 2 || plan.Adjustments["integrationSnapshotRequiresVerification"] != 3 || plan.Mapped["ManagerOptionalServiceSetting"] != 1 || plan.Mapped["ManagerEmbeddingSetting"] != 1 || plan.Mapped["StorageCleanupPolicy"] != 1 || plan.Mapped["StorageCleanupExecution"] != 2 || plan.Unmapped["StorageCleanupExecution.unsupportedProvider"] != 1 || plan.Adjustments["managerSettingsRequireReview"] != 3 || plan.Adjustments["cleanupExecutionInterrupted"] != 1 || plan.SourceProvider != "mysql" || plan.Mapped["OpenaiCreds"] != 1 || plan.Mapped["N8n"] != 1 || plan.Adjustments["botFallbackNotMapped"] != 1 || plan.Mapped["Chatwoot"] != 1 || plan.Mapped["MetaCompatibility"] != 2 || plan.Adjustments["chatwootRequiresSecretAndInboxValidation"] != 1 || plan.Adjustments["metaCompatibilityRequiresActivation"] != 1 || plan.Mapped["Instance"] != 3 || plan.Mapped["Message"] != 3 || plan.Adjustments["metaBusinessLocalTokenRotated"] != 1 || plan.Adjustments["metaBusinessRequiresVerification"] != 1 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 {
+	if plan.Mapped["Media"] != 1 || plan.Adjustments["mediaBytesRequireRecovery"] != 1 || plan.Unmapped["Message.sessionId"] != 0 || plan.Mapped["Template"] != 1 || plan.Mapped["IntegrationSession"] != 2 || plan.Adjustments["integrationSnapshotRequiresVerification"] != 3 || plan.Mapped["ManagerOptionalServiceSetting"] != 1 || plan.Mapped["ManagerEmbeddingSetting"] != 1 || plan.Mapped["StorageCleanupPolicy"] != 1 || plan.Mapped["StorageCleanupExecution"] != 2 || plan.Unmapped["StorageCleanupExecution.unsupportedProvider"] != 1 || plan.Adjustments["managerSettingsRequireReview"] != 3 || plan.Adjustments["cleanupExecutionInterrupted"] != 1 || plan.SourceProvider != "mysql" || plan.Mapped["OpenaiCreds"] != 1 || plan.Mapped["N8n"] != 1 || plan.Adjustments["botFallbackNotMapped"] != 1 || plan.Mapped["Chatwoot"] != 1 || plan.Mapped["MetaCompatibility"] != 2 || plan.Adjustments["chatwootRequiresSecretAndInboxValidation"] != 1 || plan.Adjustments["metaCompatibilityRequiresActivation"] != 1 || plan.Mapped["Instance"] != 3 || plan.Mapped["Message"] != 3 || plan.Adjustments["metaBusinessLocalTokenRotated"] != 1 || plan.Adjustments["metaBusinessRequiresVerification"] != 1 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 {
 		t.Fatal("MySQL source plan mismatch")
 	}
 	opts.ExpectedPlan = plan.PlanSHA256
@@ -516,10 +543,11 @@ func TestNodeMigrationMySQLSource(t *testing.T) {
 	}
 	defer s.Close()
 	assertImportedManager(t, s)
-	assertImportedIntegration(t, s)
+	assertImportedIntegration(t, s, "2026-01-01T12:34:56Z")
+	assertImportedMessageSession(t, s)
 	m, e := s.Message("ci_node_one", "MSG-ONE", "5571999999999@s.whatsapp.net")
-	if e != nil || !bytes.Contains(m.Message, []byte("9007199254740997")) {
-		t.Fatal("MySQL source JSON precision lost")
+	if e != nil || m.SessionID != "source-session-one" || !bytes.Contains(m.Message, []byte("9007199254740997")) {
+		t.Fatal("MySQL source JSON precision or session link lost")
 	}
 	token, e := s.Token("ci_node_one")
 	if e != nil || token != "synthetic-node-token-one" {
@@ -538,5 +566,16 @@ func TestNodeMigrationMySQLSource(t *testing.T) {
 	var cw Object
 	if e != nil || json.Unmarshal([]byte(raw), &cw) != nil || cw["enabled"] != false || cw["sourceEnabled"] != true || cw["signMsg"] != true || str(cw, "token") != "synthetic-chatwoot-token" {
 		t.Fatal("MySQL source Chatwoot config mismatch")
+	}
+}
+
+func assertImportedMessageSession(t *testing.T, s *Store) {
+	t.Helper()
+	link, e := s.integrationRecord("ci_node_one", historicalMessageSessionRecord, "node-db-msg-1")
+	if e != nil || str(link, "sourceSessionId") != "source-session-one" || str(asObject(link["key"]), "id") != "MSG-ONE" || !boolv(link, "historical") {
+		t.Fatal("immutable source message/session link lost")
+	}
+	if _, e = s.integrationRecord("ci_node_two", historicalMessageSessionRecord, "node-db-msg-1"); !errors.Is(e, sql.ErrNoRows) {
+		t.Fatal("cross instance session link exposed")
 	}
 }

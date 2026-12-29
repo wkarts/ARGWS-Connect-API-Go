@@ -26,7 +26,7 @@ import (
 )
 
 const NodeMigrationReference = "4610f24de9156cb551bff8f6fd6ec6c92ce47df4"
-const nodeMigrationFormat = "node-metadata/v4"
+const nodeMigrationFormat = "node-metadata/v5"
 
 type NodeMigrationOptions struct {
 	SourceURI, SourceSchema, DataDir, ExpectedPlan string
@@ -61,7 +61,8 @@ var nodeTables = append([]nodeTable{
 	{"MetaCompatibility", `"id","instanceId","enabled","webhookUrl","createdAt","updatedAt"`},
 	{"Chat", `"id","instanceId","remoteJid","name","labels","createdAt","updatedAt","unreadMessages"`},
 	{"Contact", `"id","instanceId","remoteJid","pushName","profilePicUrl","createdAt","updatedAt"`},
-	{"Message", `"id","instanceId","key","pushName","participant","messageType","message","contextInfo","source","messageTimestamp","status"`},
+	{"Message", `"id","instanceId","key","pushName","participant","messageType","message","contextInfo","source","messageTimestamp","status","sessionId"`},
+	{"Media", `"id","instanceId","messageId","fileName","type","mimetype","createdAt"`},
 	{"MessageUpdate", `"id","instanceId","messageId","keyId","remoteJid","fromMe","participant","pollUpdates","status"`},
 	{"Label", `"id","instanceId","labelId","name","color","predefinedId","createdAt","updatedAt"`},
 	{"LocalTemplate", `"id","instanceId","name","language","components","enabled","version","deletedAt","createdAt","updatedAt"`},
@@ -299,7 +300,7 @@ func nodeMessage(row Object) (Message, nodeKey, error) {
 		return Message{}, nodeKey{}, errors.New("invalid source message timestamp")
 	}
 
-	m := Message{SourceID: nodeValue(row, "id"), Key: key, Message: nodeJSON(row["message"]), Timestamp: int64(ts), Status: nodeValue(row, "status"), InstanceID: nodeValue(row, "instanceId"), MessageType: nodeValue(row, "messageType"), PushName: nodeValue(row, "pushName"), Participant: nodeValue(row, "participant"), Source: nodeValue(row, "source"), ContextInfo: nodeJSON(row["contextInfo"])}
+	m := Message{SourceID: nodeValue(row, "id"), SessionID: nodeValue(row, "sessionId"), Key: key, Message: nodeJSON(row["message"]), Timestamp: int64(ts), Status: nodeValue(row, "status"), InstanceID: nodeValue(row, "instanceId"), MessageType: nodeValue(row, "messageType"), PushName: nodeValue(row, "pushName"), Participant: nodeValue(row, "participant"), Source: nodeValue(row, "source"), ContextInfo: nodeJSON(row["contextInfo"])}
 	return m, nodeKey{m.InstanceID, nodeValue(key, "id"), nodeValue(key, "remoteJid")}, nil
 }
 func nodeTemplate(row Object) ([]TemplateComponent, error) {
@@ -463,6 +464,9 @@ func (v *nodeMigrationValidator) validate(table string, row Object) error {
 			}
 		}
 	case "Message":
+		if e := validateNodeMessageSession(row); e != nil {
+			return e
+		}
 		_, _, e := nodeMessage(row)
 		return e
 	case "MessageUpdate":
@@ -539,6 +543,18 @@ func nodeVisit(ctx context.Context, tx *sql.Tx, schema string, visit func(string
 			}
 		}
 		q := "SELECT to_jsonb(source_row)::text FROM (SELECT " + t.columns + " FROM " + pq.QuoteIdentifier(schema) + "." + pq.QuoteIdentifier(t.name) + " WHERE " + filter + " ORDER BY " + order + ") source_row ORDER BY source_row." + order
+		if t.name == "Message" || t.name == "Media" {
+			cols := strings.Split(t.columns, ",")
+			for i := range cols {
+				cols[i] = "u." + cols[i]
+			}
+			prefix := pq.QuoteIdentifier(schema) + "."
+			if t.name == "Message" {
+				q = "SELECT to_jsonb(source_row)::text FROM (SELECT " + strings.Join(cols, ",") + `, m."instanceId" AS "sessionInstance" FROM ` + prefix + `"Message" u LEFT JOIN ` + prefix + `"IntegrationSession" m ON u."sessionId"=m."id" WHERE u."instanceId" IN ` + nodeAllowedInstanceIDs(schema) + `) source_row ORDER BY source_row."id"`
+			} else {
+				q = "SELECT to_jsonb(source_row)::text FROM (SELECT " + strings.Join(cols, ",") + `, m."instanceId" AS "parentInstance", m."key"->>'id' AS "parentKeyId", m."key"->>'remoteJid' AS "parentRemoteJid" FROM ` + prefix + `"Media" u LEFT JOIN ` + prefix + `"Message" m ON u."messageId"=m."id" WHERE u."instanceId" IN ` + nodeAllowedInstanceIDs(schema) + `) source_row ORDER BY source_row."id"`
+			}
+		}
 		if t.name == "MessageUpdate" {
 			cols := strings.Split(t.columns, ",")
 			for i := range cols {
@@ -582,7 +598,7 @@ func nodeVisit(ctx context.Context, tx *sql.Tx, schema string, visit func(string
 
 var nodeUnmappedFields = map[string][]string{
 	"Instance": {"profilePicUrl", "clientName", "disconnectionReasonCode", "disconnectionObject", "disconnectionAt", "updatedAt"},
-	"Message":  {"chatwootMessageId", "chatwootInboxId", "chatwootConversationId", "chatwootContactInboxSourceId", "chatwootIsRead", "webhookUrl", "sessionId"},
+	"Message":  {"chatwootMessageId", "chatwootInboxId", "chatwootConversationId", "chatwootContactInboxSourceId", "chatwootIsRead", "webhookUrl"},
 }
 
 func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string, mysqlSource bool) (map[string]int64, error) {
@@ -768,7 +784,7 @@ func MigrateNode(ctx context.Context, o NodeMigrationOptions) (NodeMigrationRepo
 	b, _ = json.Marshal(r.Adjustments)
 	nodeHash(h, "adjustments", b)
 	r.PlanSHA256 = hex.EncodeToString(h.Sum(nil))
-	r.RequiresPartialApproval = len(r.Unmapped) > 0 || r.Adjustments["receiptPollDataNotMapped"] > 0 || r.Adjustments["receiptParticipantNotMapped"] > 0 || r.Adjustments["duplicateReceiptStatusCoalesced"] > 0 || r.Adjustments["missingSettingsUseSafeDefaults"] > 0 || r.Adjustments["pusherPrivateChannelDerived"] > 0 || r.Adjustments["pusherTLSRequired"] > 0 || r.Adjustments["chatwootRequiresSecretAndInboxValidation"] > 0 || r.Adjustments["chatwootBulkImportOrMergeNotSupported"] > 0 || r.Adjustments["metaCompatibilityRequiresActivation"] > 0 || r.Adjustments["botRequiresActivation"] > 0 || r.Adjustments["botCredentialNeedsReview"] > 0 || r.Adjustments["botSourceOptionsRequireReview"] > 0 || r.Adjustments["botFallbackNotMapped"] > 0 || r.Adjustments["metaBusinessLocalTokenRotated"] > 0 || r.Adjustments["metaBusinessRequiresVerification"] > 0 || r.Adjustments["managerSettingsRequireReview"] > 0 || r.Adjustments["cleanupExecutionInterrupted"] > 0 || r.Adjustments["integrationSnapshotRequiresVerification"] > 0
+	r.RequiresPartialApproval = len(r.Unmapped) > 0 || r.Adjustments["receiptPollDataNotMapped"] > 0 || r.Adjustments["receiptParticipantNotMapped"] > 0 || r.Adjustments["duplicateReceiptStatusCoalesced"] > 0 || r.Adjustments["missingSettingsUseSafeDefaults"] > 0 || r.Adjustments["pusherPrivateChannelDerived"] > 0 || r.Adjustments["pusherTLSRequired"] > 0 || r.Adjustments["chatwootRequiresSecretAndInboxValidation"] > 0 || r.Adjustments["chatwootBulkImportOrMergeNotSupported"] > 0 || r.Adjustments["metaCompatibilityRequiresActivation"] > 0 || r.Adjustments["botRequiresActivation"] > 0 || r.Adjustments["botCredentialNeedsReview"] > 0 || r.Adjustments["botSourceOptionsRequireReview"] > 0 || r.Adjustments["botFallbackNotMapped"] > 0 || r.Adjustments["metaBusinessLocalTokenRotated"] > 0 || r.Adjustments["metaBusinessRequiresVerification"] > 0 || r.Adjustments["managerSettingsRequireReview"] > 0 || r.Adjustments["cleanupExecutionInterrupted"] > 0 || r.Adjustments["integrationSnapshotRequiresVerification"] > 0 || r.Adjustments["mediaBytesRequireRecovery"] > 0
 	if r.Mapped["Instance"] == 0 {
 		return r, errors.New("source contains no supported WhatsApp instances")
 	}
@@ -981,6 +997,9 @@ func writeNodeRow(s *Store, tx *portableTx, table string, row Object) error {
 		}
 		b, _ := json.Marshal(m)
 		_, e = tx.Exec("INSERT INTO messages(instance_id,id,remote_jid,ts,body) VALUES(?,?,?,?,?)", instance, k.id, k.jid, m.Timestamp, string(b))
+		if e == nil {
+			e = writeNodeMessageSession(s, tx, row, m, k)
+		}
 	case "MessageUpdate":
 		_, e = tx.Exec("INSERT OR IGNORE INTO message_updates(instance_id,key_id,remote_jid,status,ts) VALUES(?,?,?,?,?)", instance, nodeValue(row, "keyId"), nodeValue(row, "remoteJid"), nodeValue(row, "status"), int64(0))
 	case "Label":

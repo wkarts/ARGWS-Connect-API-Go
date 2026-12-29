@@ -60,6 +60,7 @@ type WebhookInput struct {
 }
 type Message struct {
 	SourceID    string          `json:"id,omitempty"`
+	SessionID   string          `json:"sessionId,omitempty"`
 	Participant string          `json:"participant,omitempty"`
 	Source      string          `json:"source,omitempty"`
 	ContextInfo json.RawMessage `json:"contextInfo,omitempty"`

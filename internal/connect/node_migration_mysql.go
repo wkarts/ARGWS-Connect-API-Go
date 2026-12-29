@@ -29,6 +29,8 @@ func openMySQLNodeSource(ctx context.Context, o NodeMigrationOptions) (*sql.DB, 
 	if e != nil {
 		return nil, "", e
 	}
+	// Match the driver's UTC time decoding to MySQL session TIMESTAMP rendering.
+	cfg.Params["time_zone"] = "'+00:00'"
 	c, e := mysql.NewConnector(cfg)
 	if e != nil {
 		return nil, "", errors.New("invalid Node MySQL source")
@@ -136,6 +138,16 @@ func mysqlNodeVisit(ctx context.Context, tx *sql.Tx, schema string, visit func(s
 			}
 		}
 		q := "SELECT " + strings.Join(cols, ",") + " FROM " + prefix + mysqlNodeQuote(model.name) + " WHERE " + filter + " ORDER BY " + mysqlNodeQuote(nodeManagerOrder(model.name))
+		if model.name == "Message" || model.name == "Media" {
+			for i := range cols {
+				cols[i] = "u." + cols[i]
+			}
+			if model.name == "Message" {
+				q = "SELECT " + strings.Join(cols, ",") + ",m.`instanceId` AS sessionInstance FROM " + prefix + "`Message` u LEFT JOIN " + prefix + "`IntegrationSession` m ON u.`sessionId`=m.`id` WHERE u.`instanceId` IN " + mysqlNodeAllowed(schema) + " ORDER BY u.`id`"
+			} else {
+				q = "SELECT " + strings.Join(cols, ",") + ",m.`instanceId` AS parentInstance,JSON_UNQUOTE(JSON_EXTRACT(m.`key`,'$.id')) AS parentKeyId,JSON_UNQUOTE(JSON_EXTRACT(m.`key`,'$.remoteJid')) AS parentRemoteJid FROM " + prefix + "`Media` u LEFT JOIN " + prefix + "`Message` m ON u.`messageId`=m.`id` WHERE u.`instanceId` IN " + mysqlNodeAllowed(schema) + " ORDER BY u.`id`"
+			}
+		}
 		if model.name == "MessageUpdate" {
 			for i := range cols {
 				cols[i] = "u." + cols[i]

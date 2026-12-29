@@ -47,6 +47,11 @@ func storageMigrationFixture(t *testing.T, dir string, o databaseOptions) {
 		tx.Rollback()
 		t.Fatal(e)
 	}
+	mediaRow := Object{"id": "history-media", "instanceId": i.ID, "messageId": "history-message", "fileName": "private-fixture.pdf", "type": "document", "mimetype": "application/pdf", "createdAt": "2026-01-01", "parentInstance": i.ID, "parentKeyId": "a", "parentRemoteJid": "50000@s.whatsapp.net"}
+	if e = writeNodeIntegrationRecord(s, tx, "Media", mediaRow); e != nil {
+		tx.Rollback()
+		t.Fatal(e)
+	}
 	if e = tx.Commit(); e != nil {
 		t.Fatal(e)
 	}
@@ -70,7 +75,7 @@ func TestStorageMigrationSQLiteRoundtrip(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if plan.PlanSHA256 == "" || plan.Rows["instances"] != 1 || plan.Rows["messages"] != 2 || plan.Rows["graph_media"] != 1 || plan.Rows["integration_records"] != 1 || plan.SessionFiles == 0 || len(plan.Pending) != 0 {
+	if plan.PlanSHA256 == "" || plan.Rows["instances"] != 1 || plan.Rows["messages"] != 2 || plan.Rows["graph_media"] != 1 || plan.Rows["integration_records"] != 2 || plan.SessionFiles == 0 || len(plan.Pending) != 0 {
 		t.Fatalf("plan: %+v", plan)
 	}
 	if entries, e := os.ReadDir(dst); e != nil || len(entries) != 0 {
@@ -125,6 +130,10 @@ func TestStorageMigrationSQLiteRoundtrip(t *testing.T) {
 	history, e := s.integrationRecord("fixture-instance", historicalBotSessionRecord, "history-id")
 	if e != nil || str(asObject(history["context"]), "secret") != "fixture-history" || !boolv(history, "historical") {
 		t.Fatal("encrypted integration history lost")
+	}
+	archived, e := s.integrationRecord("fixture-instance", historicalMediaRecord, "history-media")
+	if e != nil || str(archived, "fileName") != "private-fixture.pdf" || archived["bytesRecovered"] != false {
+		t.Fatal("historical media metadata lost or falsely recovered")
 	}
 	// Source is still intact and dry-run produces the original digest.
 	after, e := MigrateStorage(ctx, StorageMigrationOptions{SourceDir: src, TargetDir: dst, SourceProvider: "sqlite", TargetProvider: "sqlite"})
@@ -280,6 +289,10 @@ func testStorageRemoteRoundtrip(t *testing.T, remote databaseOptions, remoteDir 
 	history, e = s.integrationRecord("fixture-instance", historicalBotSessionRecord, "history-id")
 	if e != nil || str(asObject(history["context"]), "secret") != "fixture-history" {
 		t.Fatal("reverse encrypted integration history mismatch")
+	}
+	archived, e := s.integrationRecord("fixture-instance", historicalMediaRecord, "history-media")
+	if e != nil || str(archived, "fileName") != "private-fixture.pdf" || archived["bytesRecovered"] != false {
+		t.Fatal("historical media metadata lost or falsely recovered")
 	}
 	var id string
 	if e = s.db.QueryRow("SELECT id FROM messages ORDER BY ts DESC,rowid DESC LIMIT 1").Scan(&id); e != nil || id != "new" {

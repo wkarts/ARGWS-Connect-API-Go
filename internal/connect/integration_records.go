@@ -13,6 +13,8 @@ import (
 // still query Meta; this table records receipts and preserves source metadata.
 const officialTemplateRecord = "meta-template"
 const historicalBotSessionRecord = "node-integration-session"
+const historicalMediaRecord = "node-media"
+const historicalMessageSessionRecord = "node-message-session"
 
 func integrationRecordAAD(instance, kind, id string) string {
 	return "integration-record:" + instance + ":" + kind + ":" + id
@@ -71,7 +73,7 @@ func (s *Store) removeMetaTemplateReceipt(instance, name, id string) error {
 	return e
 }
 func nodeIntegrationRecord(table string) bool {
-	return table == "Template" || table == "IntegrationSession"
+	return table == "Template" || table == "IntegrationSession" || table == "Media"
 }
 func nodeIntegrationText(r Object, k string, max int, required bool) error {
 	x := r[k]
@@ -85,6 +87,9 @@ func nodeIntegrationText(r Object, k string, max int, required bool) error {
 	return nil
 }
 func nodeIntegrationSnapshot(table string, row Object) (kind, id, remote, name, created, updated string, body Object, e error) {
+	if table == "Media" {
+		return nodeMediaSnapshot(row)
+	}
 	kind = historicalBotSessionRecord
 	id = nodeValue(row, "id")
 	if !migrationID.MatchString(id) {
@@ -154,7 +159,16 @@ func (v *nodeMigrationValidator) validateNodeIntegrationRecord(table string, row
 		return errors.New("duplicate source integration record")
 	}
 	v.configs[key] = true
-	v.adjust("integrationSnapshotRequiresVerification")
+	if table == "Media" {
+		parent := nodeValue(row, "instanceId") + "\x00node-media-message\x00" + nodeValue(row, "messageId")
+		if v.configs[parent] {
+			return errors.New("duplicate source media message association")
+		}
+		v.configs[parent] = true
+		v.adjust("mediaBytesRequireRecovery")
+	} else {
+		v.adjust("integrationSnapshotRequiresVerification")
+	}
 	return nil
 }
 func writeNodeIntegrationRecord(s *Store, tx *portableTx, table string, row Object) error {
@@ -170,6 +184,87 @@ func writeNodeIntegrationRecord(s *Store, tx *portableTx, table string, row Obje
 	_, e = tx.Exec("INSERT INTO integration_records(instance_id,record_kind,id,remote_id,record_name,cipher,created,updated) VALUES(?,?,?,?,?,?,?,?)", instance, kind, id, remote, name, cipher, created, updated)
 	if e != nil {
 		return errors.New("target integration record insert failed")
+	}
+	return nil
+}
+
+// The original Prisma Media row has no file bytes, size, hash or bucket ID.
+// Preserve its exact historical association, never publish it as a recovered
+// object or sign a URL until an independently verified object is recovered.
+func nodeMediaSnapshot(row Object) (kind, id, remote, name, created, updated string, body Object, e error) {
+	kind = historicalMediaRecord
+	id = nodeValue(row, "id")
+	remote = nodeValue(row, "messageId")
+	if !migrationID.MatchString(id) || !migrationID.MatchString(remote) ||
+		nodeValue(row, "parentInstance") != nodeValue(row, "instanceId") ||
+		nodeValue(row, "parentKeyId") == "" || nodeValue(row, "parentRemoteJid") == "" {
+		e = errors.New("invalid source media parent")
+		return
+	}
+	for _, k := range []string{"fileName", "type", "mimetype"} {
+		if e = nodeIntegrationText(row, k, 0, true); e != nil {
+			return
+		}
+	}
+	if row["createdAt"] != nil {
+		date, ok := row["createdAt"].(string)
+		if !ok {
+			e = errors.New("invalid source media date")
+			return
+		}
+		// The PostgreSQL source uses DATE, while the MySQL source uses
+		// TIMESTAMP. Preserve whichever precision the source actually has.
+		if _, err := time.Parse("2006-01-02", date); err == nil {
+			created = date
+		} else if normalized, ok := nodeDate(date); ok {
+			created = normalized
+		} else {
+			e = errors.New("invalid source media date")
+			return
+		}
+	}
+	body = Object{}
+	for k, x := range row {
+		body[k] = x
+	}
+	if created != "" {
+		body["createdAt"] = created
+	}
+	body["metadataSource"] = "node-migration-snapshot"
+	body["historical"] = true
+	body["bytesRecovered"] = false
+	return
+}
+
+func validateNodeMessageSession(row Object) error {
+	if row["sessionId"] == nil {
+		return nil
+	}
+	id, ok := row["sessionId"].(string)
+	if !ok || !migrationID.MatchString(id) || nodeValue(row, "sessionInstance") != nodeValue(row, "instanceId") {
+		return errors.New("source message/session relationship mismatch")
+	}
+	return nil
+}
+
+// Preserve the original link independently of the live message upsert. A
+// later history-sync event can replace the displayed payload, but cannot
+// erase the source relationship or cause a historical bot to resume.
+func writeNodeMessageSession(s *Store, tx *portableTx, row Object, m Message, k nodeKey) error {
+	if m.SessionID == "" {
+		return nil
+	}
+	if e := validateNodeMessageSession(row); e != nil {
+		return e
+	}
+	body := Object{"metadataSource": "node-migration-snapshot", "historical": true, "sourceMessageId": m.SourceID, "sourceSessionId": m.SessionID, "key": m.Key, "messageTimestamp": m.Timestamp}
+	cipher, e := encodeIntegrationRecord(s, k.instance, historicalMessageSessionRecord, m.SourceID, body)
+	if e != nil {
+		return errors.New("cannot encrypt source message/session link")
+	}
+	_, e = tx.Exec("INSERT INTO integration_records(instance_id,record_kind,id,remote_id,record_name,cipher,created,updated) VALUES(?,?,?,?,?,?,?,?)", k.instance, historicalMessageSessionRecord, m.SourceID, m.SessionID, "", cipher, "", "")
+	if e != nil {
+		return errors.New("cannot store source message/session link")
 	}
 	return nil
 }
