@@ -416,3 +416,51 @@ func ParseOfferRelayAck(ack waBinary.Node, requestID, callID string) (RelayAck, 
 	})
 	return result, nil
 }
+
+// Clone preserves the validated acknowledgment while allowing its owner to
+// discard private byte buffers independently of the Signal callback.
+func (r RelayAck) Clone() RelayAck {
+	out := r
+	out.Participants = append([]types.JID{}, r.Participants...)
+	out.hbhKey = bytes.Clone(r.hbhKey)
+	if r.SelfPID != nil {
+		v := *r.SelfPID
+		out.SelfPID = &v
+	}
+	if r.PeerPID != nil {
+		v := *r.PeerPID
+		out.PeerPID = &v
+	}
+	out.Candidates = append([]RelayCandidate{}, r.Candidates...)
+	for i := range out.Candidates {
+		c := &out.Candidates[i]
+		c.rawToken = bytes.Clone(c.rawToken)
+		c.rawAuthToken = bytes.Clone(c.rawAuthToken)
+		if c.RTT != nil {
+			v := *c.RTT
+			c.RTT = &v
+		}
+	}
+	return out
+}
+
+// ClearSecrets drops the owned sensitive buffers. Go strings cannot promise
+// physical zeroization; never persist or log the relay material.
+func (r *RelayAck) ClearSecrets() {
+	if r == nil {
+		return
+	}
+	clear(r.hbhKey)
+	for i := range r.Candidates {
+		c := &r.Candidates[i]
+		clear(c.rawToken)
+		clear(c.rawAuthToken)
+		c.rawToken = nil
+		c.rawAuthToken = nil
+		c.token = ""
+		c.authToken = ""
+		c.key = ""
+	}
+	r.hbhKey = nil
+	r.Candidates = nil
+}

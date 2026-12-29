@@ -134,7 +134,7 @@ func BuildReject(v SignalID) (waBinary.Node, error) {
 }
 func BuildTerminate(v SignalID, reason string) (waBinary.Node, error) {
 	switch reason {
-	case "", "hangup", "timeout", "busy", "rejected":
+	case "", "hangup", "timeout", "busy", "rejected", "accepted_elsewhere":
 	default:
 		return waBinary.Node{}, ErrSignal
 	}
@@ -150,4 +150,10 @@ func BuildMute(v SignalID, muted bool) (waBinary.Node, error) {
 		value = "1"
 	}
 	return callNode(v, "mute_v2", waBinary.Attrs{"mute-state": value}, nil)
+}
+
+// BuildAcceptedTransport selects the original relay network transport after
+// the correlated remote accept. It never claims connectivity by itself.
+func BuildAcceptedTransport(v SignalID) (waBinary.Node, error) {
+	return callNode(v, "transport", waBinary.Attrs{"transport-message-type": "1", "p2p-cand-round": "1"}, []waBinary.Node{node("net", waBinary.Attrs{"medium": "2", "protocol": "0"})})
 }

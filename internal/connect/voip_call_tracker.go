@@ -1,6 +1,7 @@
 package connect
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"time"
@@ -28,6 +29,14 @@ type trackedVoIPCall struct {
 	acceptedBeforeAck types.JID
 	offerUncertain    bool
 	relay             *voip.RelayAck
+	offerKey          [32]byte
+	hasOfferKey       bool
+	acceptNode        *waBinary.Node
+	acceptTime        time.Time
+	mediaStarting     bool
+	mediaCancel       context.CancelFunc
+	mediaExpiry       *time.Timer
+	media             *voip.MediaSession
 	created           time.Time
 }
 type waCallTracker struct {
@@ -43,6 +52,7 @@ func (t *waCallTracker) prune() {
 	for id, r := range t.calls {
 		view := r.call.Snapshot()
 		if view.State == voip.Ended || ((view.State == voip.Initiating || view.State == voip.Ringing || view.State == voip.IncomingRinging) && t.now().Sub(r.created) > voipOfferRetention) {
+			r.releasePrivate()
 			delete(t.calls, id)
 		}
 	}
@@ -130,12 +140,14 @@ func (t *waCallTracker) acknowledge(callID string, ack voip.RelayAck, err error)
 	}
 	if err != nil {
 		r.offerUncertain = true
+		r.releasePrivate()
 		return
 	}
 	if r.call.Transition("offer-sent", r.signal) != nil {
 		return
 	}
-	r.relay = &ack
+	copy := ack.Clone()
+	r.relay = &copy
 	if !r.acceptedBeforeAck.IsEmpty() {
 		if r.call.Transition("remote-accepted", r.signal) == nil {
 			r.selectedDevice = r.acceptedBeforeAck
@@ -145,13 +157,20 @@ func (t *waCallTracker) acknowledge(callID string, ack voip.RelayAck, err error)
 func (t *waCallTracker) observe(event string, meta types.BasicCallMeta) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.observeLocked(event, meta)
+}
+func (t *waCallTracker) observeLocked(event string, meta types.BasicCallMeta) bool {
 	t.prune()
 	r := t.calls[meta.CallID]
 	if r == nil || !meta.GroupJID.IsEmpty() || !r.creatorAliases[meta.CallCreator.ToNonAD()] || !r.allowedDevices[meta.From] {
 		return false
 	}
 	state := r.call.Snapshot()
-	if !r.selectedDevice.IsEmpty() && meta.From != r.selectedDevice {
+	selected := r.selectedDevice
+	if selected.IsEmpty() {
+		selected = r.acceptedBeforeAck
+	}
+	if !selected.IsEmpty() && meta.From != selected {
 		return false
 	}
 	switch event {
@@ -179,25 +198,23 @@ func (t *waCallTracker) observe(event string, meta types.BasicCallMeta) bool {
 		return true
 	case "reject":
 		r.rejected[meta.From] = true
-		if len(r.rejected) != len(r.allowedDevices) && r.selectedDevice.IsEmpty() {
+		if len(r.rejected) != len(r.allowedDevices) && selected.IsEmpty() {
 			return true
 		}
-		if state.State == voip.Initiating {
+		if state.State == voip.Initiating || state.State == voip.Connecting || state.State == voip.Active {
 			if r.call.Transition("terminated", r.signal) != nil {
 				return false
 			}
 		} else if r.call.Transition("rejected", r.signal) != nil {
 			return false
 		}
-		r.incomingOffer = nil
-		r.relay = nil
+		r.releasePrivate()
 		return true
 	case "terminate":
 		if r.call.Transition("terminated", r.signal) != nil {
 			return false
 		}
-		r.incomingOffer = nil
-		r.relay = nil
+		r.releasePrivate()
 		return true
 	case "transport", "relaylatency":
 		// Authenticated event belongs to the call; media is not accepted merely
@@ -211,8 +228,7 @@ func (t *waCallTracker) reset() {
 	defer t.mu.Unlock()
 	for _, r := range t.calls {
 		_ = r.call.Transition("connection-lost", r.signal)
-		r.incomingOffer = nil
-		r.relay = nil
+		r.releasePrivate()
 	}
 	t.calls = map[string]*trackedVoIPCall{}
 }
@@ -257,4 +273,142 @@ func boundedOffer(root waBinary.Node) bool {
 		return total <= 1<<20
 	}
 	return walk(root, 0)
+}
+
+// releasePrivate is called under the tracker mutex. Cancellation never waits
+// for the media worker while holding that mutex.
+func (r *trackedVoIPCall) releasePrivate() {
+	if r.mediaExpiry != nil {
+		r.mediaExpiry.Stop()
+		r.mediaExpiry = nil
+	}
+	clear(r.offerKey[:])
+	r.hasOfferKey = false
+	r.incomingOffer = nil
+	r.acceptNode = nil
+	if r.relay != nil {
+		r.relay.ClearSecrets()
+		r.relay = nil
+	}
+	if r.mediaCancel != nil {
+		r.mediaCancel()
+		r.mediaCancel = nil
+	}
+	r.media = nil
+}
+func cloneCallNode(n waBinary.Node) waBinary.Node {
+	out := waBinary.Node{Tag: n.Tag, Attrs: waBinary.Attrs{}}
+	for k, v := range n.Attrs {
+		out.Attrs[k] = v
+	}
+	switch v := n.Content.(type) {
+	case []byte:
+		out.Content = append([]byte{}, v...)
+	case []waBinary.Node:
+		children := make([]waBinary.Node, len(v))
+		for i, child := range v {
+			children[i] = cloneCallNode(child)
+		}
+		out.Content = children
+	default:
+		out.Content = v
+	}
+	return out
+}
+func (t *waCallTracker) bindOfferKey(id voip.SignalID, key [32]byte) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	r := t.calls[id.Call]
+	if r == nil || r.signal != id || r.hasOfferKey || r.call.Snapshot().State != voip.Initiating || key == ([32]byte{}) {
+		return false
+	}
+	r.offerKey = key
+	r.hasOfferKey = true
+	// Expire unused private offer material even if no subsequent call event
+	// arrives. Pointer identity prevents touching a later reused ID.
+	r.mediaExpiry = time.AfterFunc(voipOfferRetention, func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if t.calls[id.Call] != r || r.media != nil {
+			return
+		}
+		_ = r.call.Transition("timeout", r.signal)
+		r.releasePrivate()
+	})
+	return true
+}
+func (t *waCallTracker) observeAccept(meta types.BasicCallMeta, node *waBinary.Node) bool {
+	if node == nil || node.Tag != "accept" || !boundedOffer(*node) || node.Attrs["call-id"] != meta.CallID || node.Attrs["call-creator"] != meta.CallCreator {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	r := t.calls[meta.CallID]
+	if r == nil || r.acceptNode != nil || r.mediaStarting || r.media != nil || !t.observeLocked("accept", meta) {
+		return false
+	}
+	copy := cloneCallNode(*node)
+	r.acceptNode = &copy
+	r.acceptTime = meta.Timestamp
+	return true
+}
+
+type outgoingMediaClaim struct {
+	entry      *trackedVoIPCall
+	call       *voip.Call
+	signal     voip.SignalID
+	peer       types.JID
+	key        [32]byte
+	accept     waBinary.Node
+	acceptTime time.Time
+	ack        voip.RelayAck
+	ctx        context.Context
+	cancel     context.CancelFunc
+}
+
+// takeOutgoingMedia transfers each accepted offer's material at most once.
+// The claim is cancelled on terminate/reject/disconnect even while dialing.
+func (t *waCallTracker) takeOutgoingMedia(ctx context.Context, id string) (*outgoingMediaClaim, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.prune()
+	r := t.calls[id]
+	if ctx == nil || ctx.Err() != nil || r == nil || r.mediaStarting || r.media != nil || !r.hasOfferKey || r.relay == nil || r.acceptNode == nil || r.offerUncertain || r.selectedDevice.IsEmpty() || r.call.Snapshot().State != voip.Connecting || r.call.Snapshot().Incoming {
+		return nil, false
+	}
+	job, cancel := context.WithCancel(ctx)
+	claim := &outgoingMediaClaim{entry: r, call: r.call, signal: r.signal, peer: r.selectedDevice, key: r.offerKey, accept: *r.acceptNode, acceptTime: r.acceptTime, ack: *r.relay, ctx: job, cancel: cancel}
+	r.mediaStarting = true
+	r.mediaCancel = cancel
+	clear(r.offerKey[:])
+	r.hasOfferKey = false
+	r.acceptNode = nil
+	r.relay = nil
+	return claim, true
+}
+func (t *waCallTracker) finishOutgoingMedia(claim *outgoingMediaClaim, session *voip.MediaSession, err error) bool {
+	t.mu.Lock()
+	r := t.calls[claim.signal.Call]
+	valid := r == claim.entry && r.mediaStarting && claim.ctx.Err() == nil && r.call.Snapshot().State != voip.Ended
+	if valid && err == nil && session != nil {
+		r.media = session
+		r.mediaStarting = false
+		if r.mediaExpiry != nil {
+			r.mediaExpiry.Stop()
+			r.mediaExpiry = nil
+		}
+		t.mu.Unlock()
+		return true
+	}
+	if r == claim.entry {
+		_ = r.call.Transition("connection-lost", r.signal)
+		r.releasePrivate()
+		r.mediaStarting = false
+	}
+	t.mu.Unlock()
+	claim.cancel()
+	if session != nil {
+		_ = session.Close()
+	}
+	return false
 }

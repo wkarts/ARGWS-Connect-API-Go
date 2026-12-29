@@ -107,16 +107,16 @@ func (v waVoIPSignal) Send(ctx context.Context, frame waBinary.Node) error {
 	return v.client.DangerousInternals().SendNode(ctx, frame)
 }
 
-// decryptOfferKey limits nested encrypted destinations to this exact paired
+// decryptCallKey limits nested encrypted destinations to this exact paired
 // device and delegates Signal authentication, replay buffering and unpadding
 // to WhatsMeow. It never returns other message plaintext or session keys.
-func (v waVoIPSignal) decryptOfferKey(ctx context.Context, peer types.JID, offer waBinary.Node, serverTime time.Time) ([32]byte, error) {
+func (v waVoIPSignal) decryptCallKey(ctx context.Context, peer types.JID, offer waBinary.Node, serverTime time.Time) ([32]byte, error) {
 	var key [32]byte
 	c := v.client
 	if c == nil || c.Store == nil || !c.IsLoggedIn() {
 		return key, ErrDisconnected
 	}
-	if offer.Tag != "offer" || peer.IsEmpty() {
+	if (offer.Tag != "offer" && offer.Tag != "accept") || peer.IsEmpty() {
 		return key, voip.ErrSignal
 	}
 	own, lid := c.Store.GetJID(), c.Store.GetLID()
@@ -236,7 +236,13 @@ func (w *WA) prepareNativeOffer(ctx context.Context, peer types.JID, video bool,
 	if _, err = tracker.outgoing(signal, frame, video, alt); err != nil {
 		return signal, ack, err
 	}
+	if !tracker.bindOfferKey(signal, key) {
+		return signal, ack, voip.ErrSignal
+	}
 	ack, err = adapter.SendOffer(ctx, gate, signal, frame)
 	tracker.acknowledge(signal.Call, ack, err)
+	if err == nil {
+		w.maybeStartNativeOutgoingMedia(client, tracker, signal.Call)
+	}
 	return signal, ack, err
 }

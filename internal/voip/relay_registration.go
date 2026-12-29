@@ -402,3 +402,32 @@ func (r *registeredRelay) Close() error {
 	<-r.done
 	return nil
 }
+
+// WaitAuthenticatedRegistration has a caller-owned deadline; a valid
+// unsigned response or PONG cannot satisfy the media readiness gate.
+func (r *registeredRelay) WaitAuthenticatedRegistration(ctx context.Context) error {
+	if ctx == nil {
+		return ErrRelayClosed
+	}
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-r.done:
+			return ErrRelayClosed
+		default:
+		}
+		if r.Registration().Authenticated {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-r.done:
+			return ErrRelayClosed
+		case <-tick.C:
+		}
+	}
+}

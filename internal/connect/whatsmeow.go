@@ -157,8 +157,8 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 			tracker.observe("preaccept", v.BasicCallMeta)
 		}
 	case *events.CallAccept:
-		if tracker != nil {
-			tracker.observe("accept", v.BasicCallMeta)
+		if tracker != nil && tracker.observeAccept(v.BasicCallMeta, v.Data) {
+			w.maybeStartNativeOutgoingMedia(c, tracker, v.CallID)
 		}
 	case *events.CallTransport:
 		if tracker != nil {

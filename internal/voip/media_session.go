@@ -32,7 +32,8 @@ var ErrMediaNotReady = errors.New("voip: accepted media session is not ready")
 type MediaConfig struct {
 	Signal                                              SignalID
 	OwnDevice, PeerDevice                               types.JID
-	SendCallKey, ReceiveCallKey                         [32]byte `json:"-"`
+	VerifiedPeerAlias                                   types.JID `json:"-"` // pre-verified by owning native store
+	SendCallKey, ReceiveCallKey                         [32]byte  `json:"-"`
 	SelfAudio, PeerAudio, SelfVideo, PeerVideo, PeerRTX uint32
 }
 
@@ -104,7 +105,7 @@ func newMediaSession(ctx context.Context, call *Call, relay Relay, cfg MediaConf
 		return nil, err
 	}
 	peer, err := mediaDevice(cfg.PeerDevice)
-	if err != nil || own == peer || cfg.PeerDevice.ToNonAD() != cfg.Signal.Peer.ToNonAD() {
+	if err != nil || own == peer || !mediaPeerMatches(cfg.Signal, cfg.PeerDevice, cfg.VerifiedPeerAlias) {
 		return nil, ErrSignal
 	}
 	view := call.Snapshot()
