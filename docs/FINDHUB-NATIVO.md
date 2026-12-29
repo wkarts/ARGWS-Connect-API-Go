@@ -1,8 +1,6 @@
 # Find Hub nativo em Go — implementação incremental
 
-O canal `GOOGLE-FIND-HUB` atual no Manager continua usando o adaptador
-externo explicitamente identificado; não houve mudança de configuração,
-credenciais, coleta de posições ou rotas nessa etapa.
+O canal `GOOGLE-FIND-HUB` oferece dois modos separados: adaptador externo existente e catálogo nativo experimental opt-in. Não há coleta de posições nesta etapa.
 
 ## Componentes nativos já implementados
 
@@ -41,10 +39,18 @@ divergência de conta. Transporte simulado sem acesso ao Google.
 
 ## Ainda pendente
 
-Integração da vinculação autorizada no Manager (incluindo consentimento,
-isolamento por instância e armazenamento cifrado), cadastro/FCM/MCS,
+Obtenção de credenciais via fluxo de vinculação autorizado no Manager, cadastro/FCM/MCS,
 protocolos de chave e localização, ações autorizadas, rastreamento, eventos,
 paridade REST e testes com conta/dispositivos autorizados. Até a homologação,
 não marcar o adaptador externo como nativo, não ativar coleta na inicialização
-nem habilitar localização sem autorização. O catálogo implementado ainda não
-está encaminhado pela API pública ou Manager.
+nem habilitar localização sem autorização. O catálogo abaixo já está encaminhado pela API e Manager, sem afirmar paridade do canal completo.
+
+## Catálogo autorizado por instância (experimental, opt-in)
+
+`FINDHUB_NATIVE_ENABLED=true` habilita somente o modo de catálogo nativo. O Configurador Windows e Compose incluem a opção; o adaptador externo permanece separado. Criar `POST /instance/create` com `integration:"GOOGLE-FIND-HUB", findHubMode:"native"` cria um vínculo local fechado, sem chamada ao Google. Não ativa localização, som, tracking, FCM ou login em navegador. Sem credenciais válidas, não há catálogo disponível.
+
+O administrador, por TLS direto ou loopback HTTP sem cabeçalhos de encaminhamento, pode iniciar `POST /findhub/auth/start/{instanceName}` com `email`; recebe desafio de uso único, válido dez minutos. `POST /findhub/auth/import/{instanceName}` exige `sessionId`, `bridgeToken`, a mesma `email`, `androidId`, `accountToken` e `authorizedAccount:true` de uma inscrição previamente autorizada. Esta etapa não implementa obtenção de credenciais Google, captura de cookies, troca de artefatos do navegador, chaves de localização ou contorno de desafios de integridade. Não aceita dados FCM/sharedKey não utilizados. Não envie credenciais por chat, logs ou conexões intermediárias não verificadas.
+
+A importação consome a prova atomicamente antes da consulta de catálogo. A conta vinculada e o catálogo, quando verificados, são cifrados com isolamento de instância e AAD; dados de acesso, IMEI e outras informações pessoais desnecessárias não são copiados para a projeção. O armazenamento usa os registros de integração existentes, sem nova tabela. A autorização de catálogo retorna `CATALOGUE_READY` e `ready:false` quanto à conexão completa; estado de socket permanece fechado. A conta verificada não pode ser substituída por outra no mesmo identificador. `GET /findhub/devices/{instanceName}` lê projeção local, `POST /findhub/devices/refresh/{instanceName}` consulta explicitamente o Google com intervalo mínimo de 60 s e sem repetir automaticamente. Uma resposta parcial não elimina dispositivos anteriores; falhas transitórias deixam catálogo stale de forma explícita. O cabeçalho X-Connect-FindHub-Catalogue indica complete/partial/stale. Desvincular apaga credenciais locais, preserva a projeção cifrada sem expô-la antes de novo vínculo. Exclusão da instância remove somente seus dados locais. Todos os comandos de localização/som/tracking continuam retornando 501 neste modo.
+
+Manager mostra o catálogo experimental e não oferece ações de rastreamento inexistentes. Os testes utilizam apenas provedores fictícios, demonstram desafio único, TLS/loopback, impedimento de outra conta/instância, armazenamento cifrado, projeção limitada, preservação parcial e ausência de tráfego automático. Não houve autenticação, localização ou ação em conta Google real; homologação e o fluxo completo de vinculação continuam pendentes.

@@ -62,13 +62,14 @@ async function create() {
   try {
     const result = await connect.createConnection({
       instanceName: form.value.name.trim(),
-      integration: form.value.mode,
+      integration: form.value.mode === 'GOOGLE-FIND-HUB-NATIVE' ? 'GOOGLE-FIND-HUB' : form.value.mode,
+      ...(form.value.mode === 'GOOGLE-FIND-HUB-NATIVE' ? {findHubMode: 'native'} : form.value.mode === 'GOOGLE-FIND-HUB' ? {findHubMode: 'external'} : {}),
       token: secureToken(),
       number: form.value.number.replace(/\D/g, ''),
     })
     createOpen.value = false
     feedback.value = 'Instância criada com sucesso.'
-    if (form.value.mode === 'GOOGLE-FIND-HUB') {
+    if (form.value.mode.startsWith('GOOGLE-FIND-HUB')) {
       await router.push(findHubPath(String(result?.instance?.instanceId || form.value.name.trim())))
       return
     }
@@ -133,11 +134,12 @@ onMounted(load)
         <label class="field"><span>Provider</span>
           <select v-model="form.mode" class="select">
             <option value="WHATSAPP-WHATSMEOW">WhatsApp — WhatsMeow</option>
-            <option v-if="featureEnabled('findhub',false)" value="GOOGLE-FIND-HUB">Google Find Hub (serviço externo)</option>
+            <option v-if="featureEnabled('findhubExternal',featureEnabled('findhub',false))" value="GOOGLE-FIND-HUB">Google Find Hub (serviço externo)</option>
+            <option v-if="featureEnabled('findhubNative',false)" value="GOOGLE-FIND-HUB-NATIVE">Google Find Hub (catálogo nativo experimental)</option>
           </select>
           <small>Conexão WhatsApp para mensagens, grupos, perfis e integrações disponíveis.</small>
         </label>
-        <label v-if="form.mode!=='GOOGLE-FIND-HUB'" class="field"><span>Número</span><input v-model="form.number" inputmode="numeric" placeholder="5575999999999"/><small>Opcional. Informe DDI, DDD e número.</small></label>
+        <label v-if="!form.mode.startsWith('GOOGLE-FIND-HUB')" class="field"><span>Número</span><input v-model="form.number" inputmode="numeric" placeholder="5575999999999"/><small>Opcional. Informe DDI, DDD e número.</small></label>
       </form>
       <template #footer>
         <button class="btn ghost" :disabled="creating" @click="createOpen=false">Cancelar</button>

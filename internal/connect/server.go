@@ -24,13 +24,14 @@ import (
 	"time"
 )
 
-const Version = "0.6.4"
+const Version = "0.6.5"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type Server struct {
 	metaRequest       metaRequester
+	nativeCatalogue   nativeFindHubLister
 	sockets           *SocketRuntime
 	callMedia         *mediaGateway
 	graphMediaTickets *graphDownloadTickets

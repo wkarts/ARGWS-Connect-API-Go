@@ -72,7 +72,7 @@ func (c *NovaClient) fetch(ctx context.Context, token string, selector Catalog) 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept-Language", "en-US")
-	req.Header.Set("User-Agent", "ConnectApiGo/0.6.4")
+	req.Header.Set("User-Agent", "ConnectApiGo/0.6.5")
 	resp, err := c.client.Do(req)
 	if err != nil {
 		result.err = errors.New("Find Hub catalogue unavailable")
@@ -107,13 +107,23 @@ func (c *NovaClient) ListDevices(ctx context.Context) (CatalogueResult, error) {
 		return out, err
 	}
 	token, err := c.auth.ADMServiceToken(ctx)
-	if err != nil || token == "" || len(token) > 8192 || strings.IndexFunc(token, func(r rune) bool { return r <= ' ' || r >= 127 }) >= 0 {
+	if err != nil {
+		var auth *AuthFailure
+		if errors.As(err, &auth) {
+			return out, auth
+		}
+		return out, errors.New("Find Hub account authorization required")
+	}
+	if token == "" || len(token) > 8192 || strings.IndexFunc(token, func(r rune) bool { return r <= ' ' || r >= 127 }) >= 0 {
 		return out, errors.New("Find Hub account authorization required")
 	}
 	primary := c.fetch(ctx, token, CatalogSpot)
 	// An authorization rejection or rate limit is not a signal to probe
 	// further account catalogue selectors. Do not retry or evade it.
 	if primary.status == http.StatusUnauthorized || primary.status == http.StatusForbidden || primary.status == http.StatusTooManyRequests {
+		if primary.status == http.StatusUnauthorized || primary.status == http.StatusForbidden {
+			return out, &AuthFailure{Code: "invalid_credentials", Status: primary.status}
+		}
 		return out, primary.err
 	}
 	selectors := []Catalog{CatalogAndroid, CatalogAuto, CatalogFastPair, CatalogSupervised}
@@ -133,7 +143,7 @@ func (c *NovaClient) ListDevices(ctx context.Context) (CatalogueResult, error) {
 	}
 	for _, r := range responses {
 		if r.status == http.StatusUnauthorized || r.status == http.StatusForbidden {
-			return out, r.err
+			return out, &AuthFailure{Code: "invalid_credentials", Status: r.status}
 		}
 	}
 	newest := map[string]string{}

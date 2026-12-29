@@ -99,7 +99,7 @@ namespace ConnectApiGo.Windows {
         readonly TableLayoutPanel table=new TableLayoutPanel();
         readonly Dictionary<string,TextBox> edits=new Dictionary<string,TextBox>();
         readonly ComboBox database=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},speechProvider=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
-        readonly CheckBox s3=new CheckBox(),rabbit=new CheckBox(),auto=new CheckBox(),showKey=new CheckBox(),voip=new CheckBox(),speech=new CheckBox(),dictation=new CheckBox(),websocket=new CheckBox(),cloudMeta=new CheckBox();
+        readonly CheckBox s3=new CheckBox(),rabbit=new CheckBox(),auto=new CheckBox(),showKey=new CheckBox(),voip=new CheckBox(),speech=new CheckBox(),dictation=new CheckBox(),websocket=new CheckBox(),cloudMeta=new CheckBox(),findHubNative=new CheckBox();
         readonly Label status=new Label(),note=new Label();
         readonly FlowLayoutPanel actions=new FlowLayoutPanel();
         readonly Button browse=new Button{Text="Escolher pasta",AutoSize=true};
@@ -139,6 +139,7 @@ namespace ConnectApiGo.Windows {
             AddEdit("SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON","Conta Google JSON (secreta)","").UseSystemPasswordChar=true;
             websocket.Text="Habilitar eventos Socket.IO";websocket.AutoSize=true;AddText("Eventos",websocket);
             cloudMeta.Text="Habilitar Cloud API interna (compatibilidade Graph)";cloudMeta.AutoSize=true;AddText("WhatsApp Cloud",cloudMeta);
+            findHubNative.Text="Habilitar catálogo nativo Find Hub (experimental)";findHubNative.AutoSize=true;AddText("Google Find Hub",findHubNative);
             var key=AddEdit("AUTHENTICATION_API_KEY","Chave administrativa","");
             key.UseSystemPasswordChar=true;
             var keyActions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill};
@@ -212,6 +213,7 @@ namespace ConnectApiGo.Windows {
             speechProvider.SelectedIndex=Value("SPEECH_PROVIDER")=="google"?1:0;
             websocket.Checked=Value("WEBSOCKET_ENABLED")=="true";
             cloudMeta.Checked=Value("META_COMPAT_ENABLED")=="true";
+            findHubNative.Checked=Value("FINDHUB_NATIVE_ENABLED")=="true";
             RefreshStatus();
         }
         void DatabaseFields(){
@@ -242,6 +244,7 @@ namespace ConnectApiGo.Windows {
             result["SPEECH_PROVIDER"]=speechProvider.SelectedIndex==1?"google":"openai";
             result["WEBSOCKET_ENABLED"]=websocket.Checked?"true":"false";
             result["META_COMPAT_ENABLED"]=cloudMeta.Checked?"true":"false";
+            result["FINDHUB_NATIVE_ENABLED"]=findHubNative.Checked?"true":"false";
             result["S3_ENABLED"]=s3.Checked?"true":"false";
             result["RABBITMQ_ENABLED"]=rabbit.Checked?"true":"false";
             return result;

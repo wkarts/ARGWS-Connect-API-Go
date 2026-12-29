@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go",
-    "version": "0.6.4",
-    "description": "Contrato de referência: 290 de 302 operações implementadas ou adaptadas, 4 pendentes, 8 operações externas Meta desativadas (501). Cloud API interna usa WhatsMeow e token local; VoIP experimental habilitado com codec MLow, sem homologação real."
+    "version": "0.6.5",
+    "description": "Contrato de referência: 290 de 302 operações implementadas ou adaptadas, 4 pendentes, 8 operações externas Meta desativadas (501). Cloud API interna usa WhatsMeow e token local; VoIP experimental habilitado com codec MLow, sem homologação real. Find Hub nativo experimental permite apenas catálogo autorizado; as 44 rotas externas de compatibilidade permanecem separadas."
   },
   "servers": [
     {
@@ -6364,6 +6364,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -6377,7 +6383,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/auth/browser/complete/{instanceName}": {
@@ -6434,6 +6446,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -6447,7 +6465,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/auth/browser/exchange/{instanceName}": {
@@ -6504,6 +6528,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -6517,7 +6547,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/auth/browser/start/{instanceName}": {
@@ -6574,6 +6610,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -6590,7 +6632,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/auth/extension/{instanceName}": {
@@ -6648,10 +6696,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/auth/import/{instanceName}": {
@@ -6661,7 +6721,7 @@
         ],
         "summary": "Importar bundle autorizado e conectar",
         "operationId": "post_findhub_auth_import_instancename",
-        "description": "Exige apikey da instância, sessionId e bridgeToken. Cifra o bundle com FINDHUB_CREDENTIALS_KEY e tenta conectar o canal. Não recebe senha, cookies do navegador nem a chave de criptografia do servidor. Um login comum no Google não produz automaticamente esse bundle.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "description": "Exige apikey da instância, sessionId e bridgeToken. Cifra o bundle com FINDHUB_CREDENTIALS_KEY e tenta conectar o canal. Não recebe senha, cookies do navegador nem a chave de criptografia do servidor. Um login comum no Google não produz automaticamente esse bundle.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo No modo native, requer apikey global de administrador, TLS direto ou loopback, desafio único e authorizedAccount=true. Só valida catálogo, não localização ou FCM.",
         "parameters": [
           {
             "name": "instanceName",
@@ -6708,6 +6768,15 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "403": {
+            "description": "Administrador e transporte seguro obrigatórios"
+          },
+          "409": {
+            "description": "Não foi possível validar a autorização"
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -6716,12 +6785,25 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FindHubCredentialBundleRequest"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FindHubCredentialBundleRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FindHubNativeCatalogueCredentialRequest"
+                  }
+                ]
               }
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": true,
+          "behavior": "Verificação de catálogo autorizado; CATALOGUE_READY com ready=false; desafio consumido atomicamente"
+        }
       }
     },
     "/findhub/auth/start/{instanceName}": {
@@ -6731,7 +6813,7 @@
         ],
         "summary": "Iniciar vinculação da conta Google",
         "operationId": "post_findhub_auth_start_instancename",
-        "description": "Cria sessão de dez minutos e devolve bridgeToken sensível. Não devolve URL OAuth, QR Code ou callback Google: o CredentialProvider externo precisa obter o bundle autorizado.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "description": "Cria sessão de dez minutos e devolve bridgeToken sensível. Não devolve URL OAuth, QR Code ou callback Google: o CredentialProvider externo precisa obter o bundle autorizado.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo No modo native, retorna desafio local 201, sem abrir navegador; administrador e transporte direto seguro.",
         "parameters": [
           {
             "name": "instanceName",
@@ -6778,6 +6860,15 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "403": {
+            "description": "Administrador e transporte seguro obrigatórios"
+          },
+          "409": {
+            "description": "Vínculo ocupado ou conta divergente"
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -6794,7 +6885,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": true,
+          "behavior": "Desafio único de 10 minutos; administrador/TLS direto ou loopback; 201"
+        }
       }
     },
     "/findhub/auth/status/{instanceName}": {
@@ -6851,10 +6948,19 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": true,
+          "behavior": "Consulta estado de catálogo e capacidades, sem indicar conexão completa"
+        }
       }
     },
     "/findhub/device/avatar/{deviceId}/{instanceName}": {
@@ -6929,10 +7035,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       },
       "put": {
         "tags": [
@@ -6997,6 +7115,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -7013,7 +7137,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/device/{deviceId}/{instanceName}": {
@@ -7080,10 +7210,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "409": {
+            "description": "Catálogo não autorizado"
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": true,
+          "behavior": "Projeção local de dispositivo no mesmo vínculo; sem localização"
+        }
       }
     },
     "/findhub/devices/refresh/{instanceName}": {
@@ -7143,10 +7285,25 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "409": {
+            "description": "Catálogo não autorizado"
+          },
+          "429": {
+            "description": "Aguarde o intervalo de atualização"
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": true,
+          "behavior": "Consulta explícita; intervalo mínimo de 60 segundos, sem retry automático"
+        }
       }
     },
     "/findhub/devices/{instanceName}": {
@@ -7206,10 +7363,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "409": {
+            "description": "Catálogo não autorizado"
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": true,
+          "behavior": "Projeção local, cabeçalho X-Connect-FindHub-Catalogue: complete, partial ou stale"
+        }
       }
     },
     "/findhub/disconnect/{instanceName}": {
@@ -7266,10 +7435,19 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": true,
+          "behavior": "Apaga credenciais locais, sem ação externa ou exclusão do dispositivo"
+        }
       }
     },
     "/findhub/locate/{deviceId}/{instanceName}": {
@@ -7343,6 +7521,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -7359,7 +7543,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/positions/reconcile/{deviceId}/{instanceName}": {
@@ -7426,6 +7616,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -7439,7 +7635,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/positions/reconcile/{instanceName}": {
@@ -7496,6 +7698,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -7509,7 +7717,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/positions/{deviceId}/{instanceName}": {
@@ -7608,10 +7822,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/capture/archive/{instanceName}": {
@@ -7669,6 +7895,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -7686,7 +7918,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/capture/catalog/{catalog}/{instanceName}": {
@@ -7760,10 +7998,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/capture/device-update/{deviceId}/{instanceName}": {
@@ -7831,6 +8081,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -7847,7 +8103,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/capture/eid-info/{instanceName}": {
@@ -7905,10 +8167,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/capture/request/action/{action}/{deviceId}/{instanceName}": {
@@ -7990,10 +8264,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/capture/request/catalog/{catalog}/{instanceName}": {
@@ -8067,10 +8353,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/capture/request/eid-info/{instanceName}": {
@@ -8128,10 +8426,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/capture/request/security-unlock/{instanceName}": {
@@ -8189,10 +8499,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/flow/snapshot/{instanceName}": {
@@ -8249,10 +8571,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/flow/stream/{instanceName}": {
@@ -8309,10 +8643,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/inventory/{instanceName}": {
@@ -8370,10 +8716,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/protocol/state/{instanceName}": {
@@ -8430,10 +8788,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/sound/start/{deviceId}/{instanceName}": {
@@ -8500,6 +8870,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -8516,7 +8892,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/sound/stop/{deviceId}/{instanceName}": {
@@ -8583,6 +8965,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -8599,7 +8987,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/traccar/configuration/{instanceName}": {
@@ -8656,10 +9050,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       },
       "put": {
         "tags": [
@@ -8714,6 +9120,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -8734,7 +9146,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/traccar/provision/{deviceId}/{instanceName}": {
@@ -8801,10 +9219,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/traccar/{deviceId}/{instanceName}": {
@@ -8864,10 +9294,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       },
       "get": {
         "tags": [
@@ -8939,10 +9381,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       },
       "put": {
         "tags": [
@@ -9007,6 +9461,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -9025,7 +9485,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/tracking/settings/{instanceName}": {
@@ -9082,10 +9548,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       },
       "put": {
         "tags": [
@@ -9140,6 +9618,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -9160,7 +9644,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/tracking/snapshot/{instanceName}": {
@@ -9217,10 +9707,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/tracking/start/{deviceId}/{instanceName}": {
@@ -9287,6 +9789,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -9303,7 +9811,13 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/tracking/stop/{deviceId}/{instanceName}": {
@@ -9370,10 +9884,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/findhub/tracking/stream/{instanceName}": {
@@ -9430,10 +9956,22 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
+          },
+          "501": {
+            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
+        "x-connect-go-status": "external-adapter",
+        "x-connect-go-native-catalogue": {
+          "experimental": true,
+          "enabledBy": "FINDHUB_NATIVE_ENABLED=true",
+          "supported": false,
+          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+        }
       }
     },
     "/flowise/changeStatus/{instanceName}": {
@@ -11392,7 +11930,7 @@
         ],
         "summary": "Criar instância",
         "operationId": "post_instance_create",
-        "description": "Cria uma nova instância e retorna token, estado e QR/pairing quando solicitado. Em providers WhatsApp, grupos e status/broadcast começam ignorados (`groupsIgnore=true`, `readStatus=false`); a política pode ser alterada depois no Manager. Instâncias existentes não são reescritas.\n\nConnect API Go: Go nativo; homologação real pendente",
+        "description": "Cria uma nova instância e retorna token, estado e QR/pairing quando solicitado. Em providers WhatsApp, grupos e status/broadcast começam ignorados (`groupsIgnore=true`, `readStatus=false`); a política pode ser alterada depois no Manager. Instâncias existentes não são reescritas.\n\nConnect API Go: Go nativo; homologação real pendente O modo Find Hub native é experimental, opt-in e cria vínculo local fechado sem tráfego Google.",
         "security": [
           {
             "apiKey": []
@@ -26289,6 +26827,14 @@
             "type": "integer",
             "minimum": 1,
             "description": "Capacidade por instância do motor VoIP nativo experimental. Quando habilitado, utiliza o menor valor entre este inteiro positivo e a capacidade global ZAPO_VOIP_MAX_CONCURRENT_CALLS."
+          },
+          "findHubMode": {
+            "type": "string",
+            "enum": [
+              "native",
+              "external"
+            ],
+            "description": "Somente para GOOGLE-FIND-HUB. native exige FINDHUB_NATIVE_ENABLED=true e não aceita nome/token upstream. external preserva o adaptador autorizado."
           }
         },
         "required": [
@@ -26492,6 +27038,51 @@
             "minimum": 1
           }
         }
+      },
+      "FindHubNativeCatalogueCredentialRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId",
+          "bridgeToken",
+          "email",
+          "androidId",
+          "accountToken",
+          "authorizedAccount"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bridgeToken": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true
+          },
+          "email": {
+            "type": "string",
+            "minLength": 3
+          },
+          "androidId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "accountToken": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true,
+            "description": "Token AAS previamente obtido por um CredentialProvider compatível. Não é senha Google, API key do Cloud Console ou access_token OAuth público."
+          },
+          "authorizedAccount": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Consentimento explícito: dados AAS provenientes de autorização anterior da própria conta."
+          }
+        },
+        "description": "Modo catálogo nativo experimental, administrador, TLS direto ou loopback. Não recebe FCM/sharedKey, senha, cookies nem artefatos de navegador."
       }
     },
     "responses": {

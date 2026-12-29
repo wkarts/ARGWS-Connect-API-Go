@@ -100,6 +100,20 @@ func (s *Server) findHubRequest(ctx context.Context, b findHubBinding, method, p
 	return resp, nil
 }
 func (s *Server) findHubBind(w http.ResponseWriter, r *http.Request, b Object) {
+	switch str(b, "findHubMode") {
+	case "native":
+		s.nativeFindHubBind(w, r, b)
+		return
+	case "":
+		if nativeFindHubEnabled() && os.Getenv("FINDHUB_UPSTREAM_URL") == "" {
+			s.nativeFindHubBind(w, r, b)
+			return
+		}
+	case "external":
+	default:
+		writeError(w, bad("Invalid Find Hub mode"))
+		return
+	}
 	name, local := str(b, "instanceName"), str(b, "token")
 	if !namePattern.MatchString(name) {
 		writeError(w, bad("Invalid local instance name"))
@@ -174,6 +188,12 @@ func (s *Server) findHubBind(w http.ResponseWriter, r *http.Request, b Object) {
 	write(w, 201, Object{"instance": Object{"instanceName": i.Name, "instanceId": i.ID, "integration": findHubProvider, "status": state}, "hash": local, "provider": findHubProvider, "adapter": "external-findhub", "settings": Object{}})
 }
 func (s *Server) findHubState(ctx context.Context, i Instance) (string, error) {
+	// A verified catalogue does not establish a live FCM/location connection.
+	if _, _, native, e := s.nativeFindHubLookup(i); e != nil {
+		return "unknown", e
+	} else if native {
+		return "close", nil
+	}
 	b, e := s.store.findHubBinding(i.ID)
 	if e != nil {
 		return "unknown", e
@@ -217,6 +237,13 @@ func (s *Server) findHubLifecycle(w http.ResponseWriter, r *http.Request, i Inst
 		write(w, 200, Object{"instance": Object{"instanceName": i.Name, "state": state}})
 		return
 	}
+	if _, _, native, e := s.nativeFindHubLookup(i); e != nil {
+		writeError(w, e)
+		return
+	} else if native {
+		writeError(w, &ResponseError{501, "Native catalogue does not provide a live Find Hub connection"})
+		return
+	}
 	remote, e := s.store.findHubBinding(i.ID)
 	if e != nil {
 		writeError(w, e)
@@ -236,6 +263,15 @@ func (s *Server) findHubRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	if i.Integration != findHubProvider {
 		writeError(w, &ResponseError{409, "Find Hub channel required"})
+		return
+	}
+	a, c, native, e := s.nativeFindHubLookup(i)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	if native {
+		s.nativeFindHubRoute(w, r, i, a, c)
 		return
 	}
 	remote, e := s.store.findHubBinding(i.ID)

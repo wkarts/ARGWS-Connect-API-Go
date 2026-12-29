@@ -2,7 +2,7 @@
 
 Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local por padrão, admite PostgreSQL e MySQL 8.4 externos opcionais para os metadados e mantém as sessões no armazenamento local do próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
 
-## Escopo desta versão candidata 0.6.4
+## Escopo desta versão candidata 0.6.5
 
 Esta é uma implementação testável de 290 de 302 operações (seis de VoIP experimentais; oito operações da integração externa Meta foram desativadas por definição do produto) do contrato PR #249, não uma substituição integral já homologada de todos os canais, integrações e serviços do contrato 1.5.1. A [matriz REST](docs/compatibilidade-rest.md) registra todas as operações do contrato original e distingue as implementadas das que ainda retornam HTTP 501. O [OpenAPI do subconjunto](docs/openapi.json) serve como referência de desenvolvimento; GenericResponse da origem não prova equivalência sem homologação.
 
@@ -35,9 +35,9 @@ SQLite é integrado e continua padrão. PostgreSQL e MySQL 8.4 são opções de 
 
 Nenhum serviço externo é necessário para WhatsMeow: todas as integrações abaixo são opt-in e não adicionam Node, Kafka/NATS, ZooKeeper, Traccar, brokers ou armazenamento ao Compose. O operador mantém tokens/segredos em volume/variáveis protegidas e valida destinatários antes de ativar.
 
-### Google Find Hub (compatibilidade externa, não Google nativo)
+### Google Find Hub (adaptador externo e catálogo nativo experimental)
 
-As 44 rotas são encaminhadas por Go a um serviço Find Hub compatível **preexistente e autorizado**. O protocolo Google privado, a autenticação assistida, E2EE, localização, ações e implementação de dispositivo permanecem a cargo desse serviço; não há captura própria de cookies/PIN/chaves, nem login Google implementado em Go. Configure `FINDHUB_UPSTREAM_URL` e `FINDHUB_UPSTREAM_INSTANCES_JSON` com nome local → objeto `{"remoteName":"conta","token":"token-dedicado-da-instancia"}`. Permita hostname privado apenas quando necessário. O cadastro `GOOGLE-FIND-HUB` valida exatamente uma instância remota com o token dedicado, armazena vínculo cifrado e emite apikey local diferente. API REST, SSE e downloads binários são encaminhados com escopo fixo, sem cookies ou chave global. Exclusão da instância apenas desvincula o registro local; a conta remota é preservada. Desconectar explicitamente usa rota upstream. Não reintroduz Traccar, nem afirma paridade nativa/homologação Google. Manager habilita Find Hub somente quando upstream configurado.
+No modo externo as 44 rotas são encaminhadas por Go a um serviço Find Hub compatível **preexistente e autorizado**. O protocolo Google privado, a autenticação assistida, E2EE, localização, ações e implementação de dispositivo permanecem a cargo desse serviço; não há captura própria de cookies/PIN/chaves, nem login Google implementado em Go. Configure `FINDHUB_UPSTREAM_URL` e `FINDHUB_UPSTREAM_INSTANCES_JSON` com nome local → objeto `{"remoteName":"conta","token":"token-dedicado-da-instancia"}`. Permita hostname privado apenas quando necessário. O cadastro `GOOGLE-FIND-HUB` valida exatamente uma instância remota com o token dedicado, armazena vínculo cifrado e emite apikey local diferente. API REST, SSE e downloads binários são encaminhados com escopo fixo, sem cookies ou chave global. Exclusão da instância apenas desvincula o registro local; a conta remota é preservada. Desconectar explicitamente usa rota upstream. Não reintroduz Traccar, nem afirma paridade nativa/homologação Google. O Manager distingue o modo externo do catálogo nativo experimental, habilitado por `FINDHUB_NATIVE_ENABLED=true`. O catálogo nativo não depende de Node e aceita exclusivamente inscrição previamente autorizada pelo administrador; não realiza login Google, localização, som, tracking ou FCM. Veja [escopo e contrato nativos](docs/FINDHUB-NATIVO.md).
 
 ### Chatbots e Chatwoot
 

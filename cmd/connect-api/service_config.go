@@ -21,7 +21,7 @@ var serviceKeys = map[string]bool{
 	"ALLOW_LEGACY_BAILEYS_ALIAS": true, "CONNECT_NATIVE_VOIP_ENABLED": true, "ZAPO_VOIP_ENABLED": true, "ZAPO_VOIP_MAX_CONCURRENT_CALLS": true, "ALLOWED_PRIVATE_HOSTS": true, "ALLOWED_PROXY_HOSTS": true,
 	"SPEECH_ENABLED": true, "DICTATION_ENABLED": true, "SPEECH_PROVIDER": true, "SPEECH_MODEL": true, "SPEECH_OPENAI_API_KEY": true, "SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON": true, "SPEECH_LANGUAGE": true,
 	"OPERATIONS_AGENT_URL": true, "OPERATIONS_AGENT_TOKEN": true, "MANAGER_IFRAME_ENABLED": true, "MANAGER_FRAME_ANCESTORS": true,
-	"FINDHUB_UPSTREAM_URL": true, "FINDHUB_UPSTREAM_INSTANCES_JSON": true,
+	"FINDHUB_NATIVE_ENABLED": true, "FINDHUB_UPSTREAM_URL": true, "FINDHUB_UPSTREAM_INSTANCES_JSON": true,
 	"CHATBOT_ENABLED": true, "CHATBOT_ALLOWED_HOSTS": true, "CHATBOT_ALLOW_HTTP": true, "CHATWOOT_ENABLED": true,
 	"PUSHER_ENABLED": true, "RABBITMQ_ENABLED": true, "RABBITMQ_URI": true, "RABBITMQ_AUTO_DECLARE": true,
 	"SQS_ENABLED": true, "SQS_ACCESS_KEY_ID": true, "SQS_SECRET_ACCESS_KEY": true, "SQS_SESSION_TOKEN": true, "SQS_ACCOUNT_ID": true, "SQS_REGION": true, "SQS_ENDPOINT": true,
@@ -80,7 +80,7 @@ func decodeServiceFields(r io.Reader) (map[string]string, error) {
 }
 
 func validateServiceConfig(values map[string]string) error {
-	for _, key := range []string{"CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "META_COMPAT_ENABLED"} {
+	for _, key := range []string{"CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "META_COMPAT_ENABLED", "FINDHUB_NATIVE_ENABLED"} {
 		if v := values[key]; v != "" && v != "true" && v != "false" {
 			return errors.New("invalid feature enablement")
 		}
@@ -157,7 +157,7 @@ func mergeServiceConfig(old, patch map[string]string) (map[string]string, error)
 // Explicit non-secret allowlist rather than a denylist. URI fields can contain credentials.
 func serviceConfigInfo(cfg map[string]string) map[string]any {
 	fields := map[string]string{}
-	for _, key := range []string{"LISTEN_ADDR", "DATA_DIR", "SERVER_URL", "AUTO_CONNECT", "WHATSAPP_DEVICE_NAME", "CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "DATABASE_PROVIDER", "DATABASE_SCHEMA", "ALLOWED_PRIVATE_HOSTS", "S3_ENABLED", "S3_BUCKET", "S3_ENDPOINT", "S3_REGION", "S3_USE_SSL", "S3_PORT", "RABBITMQ_ENABLED", "RABBITMQ_AUTO_DECLARE", "SPEECH_ENABLED", "DICTATION_ENABLED", "SPEECH_PROVIDER", "SPEECH_MODEL", "SPEECH_LANGUAGE", "WEBSOCKET_ENABLED", "META_COMPAT_ENABLED"} {
+	for _, key := range []string{"LISTEN_ADDR", "DATA_DIR", "SERVER_URL", "AUTO_CONNECT", "WHATSAPP_DEVICE_NAME", "CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "DATABASE_PROVIDER", "DATABASE_SCHEMA", "ALLOWED_PRIVATE_HOSTS", "S3_ENABLED", "S3_BUCKET", "S3_ENDPOINT", "S3_REGION", "S3_USE_SSL", "S3_PORT", "RABBITMQ_ENABLED", "RABBITMQ_AUTO_DECLARE", "SPEECH_ENABLED", "DICTATION_ENABLED", "SPEECH_PROVIDER", "SPEECH_MODEL", "SPEECH_LANGUAGE", "WEBSOCKET_ENABLED", "META_COMPAT_ENABLED", "FINDHUB_NATIVE_ENABLED"} {
 		if value, ok := cfg[key]; ok {
 			// URLs may include userinfo, signed paths or query; do not echo those.
 			switch key {

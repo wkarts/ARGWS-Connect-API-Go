@@ -329,6 +329,7 @@ export const current = {
     }
     if (data?.number) payload.number = String(data.number).replace(/\D/g, '')
     if (data?.businessId) payload.businessId = String(data.businessId).trim()
+    if (data?.findHubMode) payload.findHubMode = String(data.findHubMode)
     const result = await api('/instance/create', { method: 'POST', data: payload })
     // The dedicated channel immediately resolves the newly created ID for routing.
     await rawInstances(payload.integration === 'GOOGLE-FIND-HUB')
