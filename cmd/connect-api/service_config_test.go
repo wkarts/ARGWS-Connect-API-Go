@@ -20,9 +20,46 @@ func TestServiceConfig(t *testing.T) {
 		`{"AUTHENTICATION_API_KEY":"synthetic-fixture-key","AUTO_CONNECT":false}`,
 		`{"AUTHENTICATION_API_KEY":"synthetic-fixture-key","AUTO_CONNECT":"false","AUTO_CONNECT":"true"}`,
 		good + "{}",
+		good + strings.Repeat(" ", maxServiceConfig),
+		`{"AUTHENTICATION_API_KEY":"synthetic-fixture-key","AUTO_CONNECT":null}`,
 	} {
 		if _, e := decodeServiceConfig(strings.NewReader(input)); e == nil {
 			t.Fatal("invalid configuration accepted")
 		}
+	}
+}
+
+func TestServiceConfigPatchPreservesSecrets(t *testing.T) {
+	old := map[string]string{"AUTHENTICATION_API_KEY": "synthetic-fixture-key", "RABBITMQ_URI": "amqp://secret:secret@host", "S3_SECRET_KEY": "private-synthetic-secret", "META_INSTANCES_JSON": "{\"token\":\"secret\"}", "LISTEN_ADDR": "127.0.0.1:8080"}
+	patch, err := decodeServiceFields(strings.NewReader(`{"LISTEN_ADDR":"127.0.0.1:8081"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := mergeServiceConfig(old, patch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range old {
+		if k != "LISTEN_ADDR" && cfg[k] != v {
+			t.Fatalf("field %s was lost", k)
+		}
+	}
+	if old["LISTEN_ADDR"] == cfg["LISTEN_ADDR"] {
+		t.Fatal("patch not applied")
+	}
+	if _, err = mergeServiceConfig(old, map[string]string{"DATA_DIR": "new"}); err == nil {
+		t.Fatal("implicit data migration allowed")
+	}
+	if _, err = mergeServiceConfig(old, map[string]string{"AUTHENTICATION_API_KEY": ""}); err == nil {
+		t.Fatal("empty key accepted")
+	}
+	info := serviceConfigInfo(cfg)["fields"].(map[string]string)
+	for _, k := range []string{"AUTHENTICATION_API_KEY", "RABBITMQ_URI", "S3_SECRET_KEY", "META_INSTANCES_JSON"} {
+		if _, ok := info[k]; ok {
+			t.Fatalf("secret %s exposed", k)
+		}
+	}
+	if info["LISTEN_ADDR"] != "127.0.0.1:8081" {
+		t.Fatal("safe field unavailable")
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -28,7 +29,23 @@ var serviceKeys = map[string]bool{
 }
 
 func decodeServiceConfig(r io.Reader) (map[string]string, error) {
-	d := json.NewDecoder(io.LimitReader(r, maxServiceConfig+1))
+	values, err := decodeServiceFields(r)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateServiceConfig(values); err != nil {
+		return nil, err
+	}
+	return values, nil
+}
+
+func decodeServiceFields(r io.Reader) (map[string]string, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, maxServiceConfig+1))
+	if err != nil || len(raw) > maxServiceConfig {
+		return nil, errors.New("service configuration exceeds maximum size or cannot be read")
+	}
+	defer clear(raw)
+	d := json.NewDecoder(bytes.NewReader(raw))
 	t, err := d.Token()
 	if err != nil || t != json.Delim('{') {
 		return nil, errors.New("service configuration must be a JSON object")
@@ -43,11 +60,11 @@ func decodeServiceConfig(r io.Reader) (map[string]string, error) {
 		if _, ok = values[key]; ok {
 			return nil, errors.New("duplicate service configuration field")
 		}
-		var value string
-		if e = d.Decode(&value); e != nil || strings.ContainsRune(value, 0) {
+		var value *string
+		if e = d.Decode(&value); e != nil || value == nil || strings.ContainsRune(*value, 0) {
 			return nil, errors.New("invalid service configuration field")
 		}
-		values[key] = value
+		values[key] = *value
 	}
 	if t, err = d.Token(); err != nil || t != json.Delim('}') {
 		return nil, errors.New("invalid configuration object")
@@ -58,18 +75,61 @@ func decodeServiceConfig(r io.Reader) (map[string]string, error) {
 	if d.InputOffset() > maxServiceConfig {
 		return nil, errors.New("service configuration exceeds maximum size")
 	}
+	return values, nil
+}
+
+func validateServiceConfig(values map[string]string) error {
 	if len(values["AUTHENTICATION_API_KEY"]) < 16 {
-		return nil, errors.New("administrative API key must contain at least 16 characters")
+		return errors.New("administrative API key must contain at least 16 characters")
 	}
 	if addr := values["LISTEN_ADDR"]; addr != "" {
 		_, port, e := net.SplitHostPort(addr)
 		n, e2 := strconv.Atoi(port)
 		if e != nil || e2 != nil || n < 1 || n > 65535 {
-			return nil, errors.New("invalid listener address")
+			return errors.New("invalid listener address")
 		}
 	}
 	if dir := values["DATA_DIR"]; dir != "" && !filepath.IsAbs(dir) {
-		return nil, errors.New("data directory must be absolute")
+		return errors.New("data directory must be absolute")
+	}
+	return nil
+}
+
+// The configurator may change a subset of fields; absent values are retained.
+// Data directory changes are not an implicit data migration. A separate
+// explicit migration must be performed before an existing installation moves.
+func mergeServiceConfig(old, patch map[string]string) (map[string]string, error) {
+	values := make(map[string]string, len(old)+len(patch))
+	for key, value := range old {
+		values[key] = value
+	}
+	for key, value := range patch {
+		if !serviceKeys[key] {
+			return nil, errors.New("unsupported service configuration field")
+		}
+		if key == "DATA_DIR" && old != nil && value != old[key] {
+			return nil, errors.New("data directory cannot be changed through settings; migrate and back up separately")
+		}
+		values[key] = value
+	}
+	if err := validateServiceConfig(values); err != nil {
+		return nil, err
 	}
 	return values, nil
+}
+
+// Explicit non-secret allowlist rather than a denylist. URI fields can contain credentials.
+func serviceConfigInfo(cfg map[string]string) map[string]any {
+	fields := map[string]string{}
+	for _, key := range []string{"LISTEN_ADDR", "DATA_DIR", "SERVER_URL", "AUTO_CONNECT", "ALLOWED_PRIVATE_HOSTS", "S3_ENABLED", "S3_BUCKET", "S3_ENDPOINT", "S3_REGION", "S3_USE_SSL", "S3_PORT", "RABBITMQ_ENABLED", "RABBITMQ_AUTO_DECLARE", "SPEECH_ENABLED", "SPEECH_PROVIDER", "SPEECH_MODEL"} {
+		if value, ok := cfg[key]; ok {
+			// URLs may include userinfo, signed paths or query; do not echo those.
+			switch key {
+			case "SERVER_URL", "S3_ENDPOINT":
+				continue
+			}
+			fields[key] = value
+		}
+	}
+	return map[string]any{"configured": cfg != nil, "fields": fields, "api_key_configured": len(cfg["AUTHENTICATION_API_KEY"]) >= 16}
 }

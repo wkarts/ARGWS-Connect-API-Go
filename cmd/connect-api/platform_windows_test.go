@@ -4,6 +4,8 @@ package main
 
 import (
 	"bytes"
+	"golang.org/x/sys/windows"
+	"path/filepath"
 	"testing"
 )
 
@@ -41,5 +43,21 @@ func TestWindowsDPAPIRoundTrip(t *testing.T) {
 	cipher[len(cipher)-1] ^= 0xff
 	if _, err = dpapi(cipher, false); err == nil {
 		t.Fatal("altered ciphertext accepted")
+	}
+}
+
+func TestWindowsPrivateServiceDirectory(t *testing.T) {
+	if !windows.GetCurrentProcessToken().IsElevated() {
+		t.Skip("administrator required")
+	}
+	dir := filepath.Join(t.TempDir(), "private")
+	if err := protectedConfigDirectory(dir); err != nil {
+		t.Fatal(err)
+	}
+	if !privateServiceDirectory(dir) {
+		t.Fatal("created directory lacks exact private ownership and ACL")
+	}
+	if err := protectedConfigDirectory(dir); err != nil {
+		t.Fatal(err)
 	}
 }

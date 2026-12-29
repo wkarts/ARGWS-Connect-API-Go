@@ -103,6 +103,56 @@ jobs:
             dist/ConnectApiGo-Windows-x64.zip
             dist/ConnectApiGo-Windows-x64.zip.sha256
           if-no-files-found: error
+  windows-installer:
+    needs: windows-portable
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ConnectApiGo-Windows-x64
+          path: dist
+      - name: Verify portable package and compile graphical controller
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = 'dist/ConnectApiGo-Windows-x64.zip'
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $wanted = ((Get-Content "$archive.sha256" -Raw).Trim() -split '\s+')[0]
+          if ($hash -ne $wanted) { throw 'Portable artifact checksum mismatch' }
+          Expand-Archive -Path $archive -DestinationPath dist/windows-installer-source
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          if (!(Test-Path $csc)) { throw 'Windows .NET Framework compiler unavailable' }
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /win32icon:dist/windows-installer-source/manager/favicon.ico /out:dist/windows-installer-source/ConnectApiControl.exe /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.ServiceProcess.dll /reference:System.Web.Extensions.dll deploy/windows/ConnectApiControl.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Configurator build failed' }
+      - name: Compile native Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) { throw 'Inno Setup 6 is not available on the runner' }
+          $version = [regex]::Match((Get-Content internal/connect/server.go -Raw),'const Version = "([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
+          if (!$version) { throw 'Version unavailable' }
+          $package = (Resolve-Path dist/windows-installer-source).Path
+          $out = (Resolve-Path dist).Path
+          & $iscc "/DPackageDir=$package" "/DProductVersion=$version" "/O$out" deploy/windows/ConnectApiGo.iss
+          if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
+      - name: Validate fresh installation, update, uninstall and reinstall
+        shell: pwsh
+        run: ./scripts/smoke-windows-installer.ps1 -Installer dist/ConnectApiGo-Setup-Windows-x64.exe
+      - name: Hash native installer
+        shell: pwsh
+        run: |
+          $file = 'dist/ConnectApiGo-Setup-Windows-x64.exe'
+          $sum = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  ConnectApiGo-Setup-Windows-x64.exe" | Set-Content -Encoding ascii "$file.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ConnectApiGo-Setup-Windows-x64
+          path: |
+            dist/ConnectApiGo-Setup-Windows-x64.exe
+            dist/ConnectApiGo-Setup-Windows-x64.exe.sha256
+          if-no-files-found: error
   version:
     needs: test
     runs-on: ubuntu-latest
@@ -172,7 +222,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
   release:
-    needs: [version, container]
+    needs: [version, container, windows-portable, windows-installer]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -183,7 +233,21 @@ jobs:
       IMAGE_NAME: ${{ needs.version.outputs.name }}
     steps:
       - uses: actions/checkout@v4
-      - name: Publish release after successful multi-architecture image
+      - uses: actions/download-artifact@v4
+        with:
+          name: ConnectApiGo-Windows-x64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: ConnectApiGo-Setup-Windows-x64
+          path: dist
+      - name: Verify Windows release artifacts
+        shell: bash
+        run: |
+          cd dist
+          sha256sum -c ConnectApiGo-Windows-x64.zip.sha256
+          sha256sum -c ConnectApiGo-Setup-Windows-x64.exe.sha256
+      - name: Publish release after successful multi-architecture image and Windows packages
         shell: bash
         run: |
           set -euo pipefail
@@ -194,4 +258,4 @@ jobs:
           flags=()
           if [[ "$GITHUB_REF_NAME" == develop ]]; then flags+=(--prerelease); else flags+=(--latest); fi
           printf 'Imagem multi-arquitetura: `%s:%s`\n\nConsulte a matriz de compatibilidade antes da implantação.\n' "$IMAGE_NAME" "$RELEASE_TAG" > release-notes.md
-          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$RELEASE_TAG" --notes-file release-notes.md "${flags[@]}" deploy/compose.yaml deploy/.env.example deploy/deploy.sh docs/compatibilidade-rest.md
+          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$RELEASE_TAG" --notes-file release-notes.md "${flags[@]}" deploy/compose.yaml deploy/.env.example deploy/deploy.sh docs/compatibilidade-rest.md dist/ConnectApiGo-Windows-x64.zip dist/ConnectApiGo-Windows-x64.zip.sha256 dist/ConnectApiGo-Setup-Windows-x64.exe dist/ConnectApiGo-Setup-Windows-x64.exe.sha256

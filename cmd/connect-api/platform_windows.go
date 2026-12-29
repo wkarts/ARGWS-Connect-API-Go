@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"connect-api-go/internal/connect"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,7 +30,52 @@ func platformCommand(args []string) (bool, error) {
 		if len(args) != 1 {
 			return true, errors.New("configuration is supplied via standard input only")
 		}
-		return true, writeServiceConfig(os.Stdin)
+		return true, writeServiceConfig(os.Stdin, false)
+	case "--update-service-config":
+		if len(args) != 1 {
+			return true, errors.New("configuration is supplied via standard input only")
+		}
+		return true, writeServiceConfig(os.Stdin, true)
+	case "--service-config-info":
+		if len(args) != 1 || !windows.GetCurrentProcessToken().IsElevated() {
+			return true, errors.New("administrator elevation is required")
+		}
+		cfg, err := readServiceConfig()
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return true, err
+		}
+		return true, json.NewEncoder(os.Stdout).Encode(serviceConfigInfo(cfg))
+	case "--test-service-config":
+		if len(args) != 1 || !windows.GetCurrentProcessToken().IsElevated() {
+			return true, errors.New("administrator elevation is required")
+		}
+		fields, err := decodeServiceFields(os.Stdin)
+		if err != nil {
+			return true, err
+		}
+		old, err := readServiceConfig()
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return true, err
+		}
+		cfg, err := mergeServiceConfig(old, fields)
+		if err != nil {
+			return true, err
+		}
+		if err = applyServiceEnvironment(cfg); err != nil {
+			return true, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+		return true, connect.ProbeConfiguredResources(ctx)
+	case "--service-admin":
+		if len(args) != 2 {
+			return true, errors.New("specify install, start, stop or remove")
+		}
+		switch args[1] {
+		case "install", "start", "stop", "remove", "check-running":
+			return true, administrativeService(args[1])
+		}
+		return true, errors.New("unsupported service administrative action")
 	case "--service":
 		if len(args) != 1 {
 			return true, errors.New("unexpected service argument")
@@ -94,7 +140,7 @@ func protectedConfigDirectory(dir string) error {
 	if err := rejectReparse(parent); err != nil {
 		return err
 	}
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	sd, err := windows.SecurityDescriptorFromString("O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
 	if err != nil {
 		return err
 	}
@@ -109,11 +155,18 @@ func protectedConfigDirectory(dir string) error {
 	if err = rejectReparse(dir); err != nil {
 		return err
 	}
+	if privateServiceDirectory(dir) {
+		return nil
+	}
 	dacl, _, err := sd.DACL()
 	if err != nil {
 		return err
 	}
-	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+	owner, _, err := sd.Owner()
+	if err != nil {
+		return err
+	}
+	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, owner, nil, dacl, nil)
 }
 
 func dpapi(data []byte, protect bool) ([]byte, error) {
@@ -138,11 +191,49 @@ func dpapi(data []byte, protect bool) ([]byte, error) {
 	return bytes.Clone(unsafe.Slice(out.Data, out.Size)), nil
 }
 
-func writeServiceConfig(r io.Reader) error {
+func writeServiceConfig(r io.Reader, patch bool) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return errors.New("administrator elevation is required to configure the service")
 	}
-	cfg, err := decodeServiceConfig(r)
+	dir, err := configDirectory()
+	if err != nil {
+		return err
+	}
+	if err = protectedConfigDirectory(dir); err != nil {
+		return err
+	}
+	lockPath, err := windows.UTF16PtrFromString(filepath.Join(dir, ".config.lock"))
+	if err != nil {
+		return err
+	}
+	lock, err := windows.CreateFile(lockPath, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, nil, windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return errors.New("service configuration is busy")
+	}
+	defer windows.CloseHandle(lock)
+	var cfg map[string]string
+	if patch {
+		fields, e := decodeServiceFields(r)
+		if e != nil {
+			return e
+		}
+		old, e := readServiceConfig()
+		if e != nil && !errors.Is(e, os.ErrNotExist) {
+			return e
+		}
+		cfg, err = mergeServiceConfig(old, fields)
+		if err == nil && old == nil {
+			exe, e := os.Executable()
+			if e != nil {
+				return e
+			}
+			if e = prepareServiceData(exe, cfg); e != nil {
+				return e
+			}
+		}
+	} else {
+		cfg, err = decodeServiceConfig(r)
+	}
 	if err != nil {
 		return err
 	}
@@ -153,13 +244,6 @@ func writeServiceConfig(r io.Reader) error {
 	encrypted, err := dpapi(raw, true)
 	clear(raw)
 	if err != nil {
-		return err
-	}
-	dir, err := configDirectory()
-	if err != nil {
-		return err
-	}
-	if err = protectedConfigDirectory(dir); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(dir, ".config-*.tmp")
@@ -191,37 +275,66 @@ func writeServiceConfig(r io.Reader) error {
 	return windows.MoveFileEx(a, b, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
 }
 
-func loadServiceConfig() error {
+func readServiceConfig() (map[string]string, error) {
 	dir, err := configDirectory()
 	if err != nil {
-		return err
+		return nil, err
+	}
+	// Only create ACL folder in write path; report missing configuration
+	// without creating the directory on an informational query.
+	if _, err = os.Stat(dir); err != nil {
+		return nil, err
 	}
 	// Re-assert permissions before reading machine-scope DPAPI data.
 	if err = protectedConfigDirectory(dir); err != nil {
-		return err
+		return nil, err
 	}
 	path := filepath.Join(dir, "config.dpapi")
+	if _, err = os.Stat(path); err != nil {
+		return nil, err
+	}
 	if err = rejectReparse(path); err != nil {
-		return err
+		return nil, err
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer f.Close()
 	cipher, err := io.ReadAll(io.LimitReader(f, 2*maxServiceConfig+1))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	raw, err := dpapi(cipher, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer clear(raw)
 	cfg, err := decodeServiceConfig(bytes.NewReader(raw))
 	if err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func loadServiceConfig() error {
+	cfg, err := readServiceConfig()
+	if err != nil {
 		return err
 	}
+	exe, e := os.Executable()
+	if e != nil {
+		return e
+	}
+	if managedInstall(exe) {
+		if e = prepareServiceData(exe, cfg); e != nil {
+			return e
+		}
+	}
+	return applyServiceEnvironment(cfg)
+}
+func applyServiceEnvironment(cfg map[string]string) error {
+	var err error
 	// Unset inherited operator config keys; the encrypted file is authoritative.
 	for k := range serviceKeys {
 		if err = os.Unsetenv(k); err != nil {
