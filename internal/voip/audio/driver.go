@@ -84,6 +84,11 @@ func (d *Driver) AcceptEncoded(packet []byte) error {
 	if len(frame) == 0 || len(frame) > 2*FrameSamples {
 		return ErrFrame
 	}
+	if len(frame) < FrameSamples {
+		padded := make([]int16, FrameSamples)
+		copy(padded, frame)
+		frame = padded
+	}
 	return d.playout.Write(frame)
 }
 func (d *Driver) Run(ctx context.Context, transmit func([]byte) error) error {

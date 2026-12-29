@@ -27,9 +27,10 @@ type Snapshot struct {
 	Reason                          string
 }
 type Call struct {
-	mu   sync.Mutex
-	id   SignalID
-	view Snapshot
+	mu           sync.Mutex
+	id           SignalID
+	view         Snapshot
+	mediaClaimed bool
 }
 
 func NewOutgoing(id SignalID, video bool) (*Call, error) { return newCall(id, false, video) }
@@ -99,5 +100,16 @@ func (c *Call) Transition(event string, remote SignalID) error {
 	default:
 		return ErrTransition
 	}
+	return nil
+}
+
+// claimMedia transfers ownership exactly once after actual call acceptance.
+func (c *Call) claimMedia(id SignalID) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.id != id || c.view.State != Connecting || c.mediaClaimed {
+		return ErrTransition
+	}
+	c.mediaClaimed = true
 	return nil
 }

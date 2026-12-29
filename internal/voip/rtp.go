@@ -119,3 +119,23 @@ func FullIntraRequest(sender, media uint32, seq uint8) []byte {
 	b[16] = seq
 	return b
 }
+
+// BuildRTPWithExtension adds an authenticated clear RTP extension. The
+// WhatsApp driver uses profile 0xdebe, including the zero-word audio form.
+func BuildRTPWithExtension(h RTPHeader, payload []byte, profile uint16, ext []byte) ([]byte, error) {
+	if len(ext)%4 != 0 || len(ext) > 1024 || len(payload) > maxPacket-16-len(ext) {
+		return nil, ErrPacket
+	}
+	b, err := BuildRTP(h, payload)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]byte, len(b)+4+len(ext))
+	copy(result, b[:12])
+	result[0] |= 0x10
+	binary.BigEndian.PutUint16(result[12:14], profile)
+	binary.BigEndian.PutUint16(result[14:16], uint16(len(ext)/4))
+	copy(result[16:], ext)
+	copy(result[16+len(ext):], b[12:])
+	return result, nil
+}
