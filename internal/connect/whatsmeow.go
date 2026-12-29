@@ -17,13 +17,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"sync"
 	"time"
 )
 
 type WA struct {
+	instanceID      string
 	pendingProxy    string
 	proxyConfigured bool
 	op              sync.Mutex
@@ -60,7 +60,7 @@ func WhatsMeowFactory(dir string) Factory {
 		}
 		_ = os.Chmod(dbPath, 0600)
 		ctx, cancel := context.WithCancel(context.Background())
-		w := &WA{db: db, nativeVoIP: nativeVoIPConfigured(), ctx: ctx, cancel: cancel, emit: emit, state: "close", calls: map[string]types.BasicCallMeta{}, settings: Object{}}
+		w := &WA{instanceID: i.ID, db: db, nativeVoIP: nativeVoIPConfigured(), ctx: ctx, cancel: cancel, emit: emit, state: "close", calls: map[string]types.BasicCallMeta{}, settings: Object{}}
 		if w.VoIPEnabled() {
 			w.callEvents = newCallEventQueue(emit)
 		}
@@ -1051,54 +1051,15 @@ func (w *WA) Call(ctx context.Context, op string, b Object) (any, error) {
 		}
 		return Object{"wuid": j.String(), "name": name, "status": v[j].Status, "pictureId": v[j].PictureID}, nil
 	case "findContacts":
-		where, _ := b["where"].(map[string]any)
+		query, e := parseContactQuery(b)
+		if e != nil {
+			return nil, e
+		}
 		all, e := c.Store.Contacts.GetAllContacts(ctx)
 		if e != nil {
 			return nil, e
 		}
-		out := []Object{}
-		filter := str(where, "remoteJid")
-		if filter != "" && !strings.Contains(filter, "@") {
-			if j, e := jid(filter); e == nil {
-				filter = j.String()
-			}
-		}
-		for j, v := range all {
-			if filter != "" && filter != j.String() {
-				continue
-			}
-			name := v.PushName
-			if name == "" {
-				name = v.FullName
-			}
-			if name == "" {
-				name = v.BusinessName
-			}
-			if f := str(where, "pushName"); f != "" && f != name {
-				continue
-			}
-			if f := str(where, "id"); f != "" && f != j.String() {
-				continue
-			}
-			out = append(out, Object{"id": j.String(), "remoteJid": j.String(), "pushName": name, "profilePicUrl": nil, "isSaved": name != "", "isGroup": j.Server == types.GroupServer, "type": "contact"})
-		}
-		sort.Slice(out, func(i, j int) bool { return str(out[i], "remoteJid") < str(out[j], "remoteJid") })
-		take := intv(b, "offset")
-		page := intv(b, "page")
-		if take > 0 {
-			if take > 1000 {
-				take = 1000
-			}
-			if page < 1 {
-				page = 1
-			}
-			start := (page - 1) * take
-			if start >= len(out) {
-				return []Object{}, nil
-			}
-			out = out[start:min(len(out), start+take)]
-		}
-		return out, nil
+		return nativeContactRows(w.instanceID, all, query), nil
 	case "fetchPrivacySettings":
 		v := c.GetPrivacySettings(ctx)
 		return Object{"readreceipts": v.ReadReceipts, "profile": v.Profile, "status": v.Status, "online": v.Online, "last": v.LastSeen, "groupadd": v.GroupAdd}, nil

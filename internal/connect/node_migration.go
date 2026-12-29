@@ -1011,8 +1011,7 @@ func writeNodeRow(s *Store, tx *portableTx, table string, row Object) error {
 		} else {
 			body["pushName"] = row["pushName"]
 			body["profilePicUrl"] = row["profilePicUrl"]
-			body["isGroup"] = strings.HasSuffix(remote, "@g.us")
-			body["type"] = "contact"
+			contactClassification(body)
 			b, _ := json.Marshal(body)
 			_, e = tx.Exec("INSERT INTO node_contact_metadata(instance_id,remote_jid,source_id,push_name,body) VALUES(?,?,?,?,?)", instance, remote, id, nodeValue(row, "pushName"), string(b))
 		}

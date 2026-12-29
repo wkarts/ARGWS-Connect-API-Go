@@ -1,9 +1,6 @@
 package connect
 
-import (
-	"encoding/json"
-	"strings"
-)
+import "fmt"
 
 // A snapshot from the old application is useful while the new provider is
 // unpaired. It is deliberately identified as historical, not live WhatsApp
@@ -14,40 +11,32 @@ func (s *Store) importedContacts(instance string, b Object) ([]Object, bool, err
 	if e := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM node_migration_instances WHERE instance_id=?)", instance).Scan(&migrated); e != nil || !migrated {
 		return nil, migrated, e
 	}
-	where, _ := b["where"].(map[string]any)
-	for k, v := range where {
-		if v != nil && k != "remoteJid" && k != "id" && k != "pushName" {
-			return nil, true, ErrUnsupported
-		}
+	f, e := parseContactQuery(b)
+	if e != nil {
+		return nil, true, e
 	}
 	query := "SELECT body FROM node_contact_metadata WHERE instance_id=?"
 	args := []any{instance}
-	if remote := str(where, "remoteJid"); remote != "" {
-		if !strings.Contains(remote, "@") {
-			if j, e := jid(remote); e == nil {
-				remote = j.String()
-			}
+	// MySQL's default collation can match names/IDs case-insensitively;
+	// preserve exact Node equality before applying pagination.
+	exact := func(column string) string {
+		if s.db.provider() == "mysql" {
+			return fmt.Sprintf("BINARY %s=BINARY ?", column)
 		}
-		query += " AND remote_jid=?"
-		args = append(args, remote)
+		return column + "=?"
 	}
-	if name := str(where, "pushName"); name != "" {
-		query += " AND push_name=?"
-		args = append(args, name)
-	}
-	if id := str(where, "id"); id != "" {
-		query += " AND (source_id=? OR remote_jid=?)"
-		args = append(args, id, id)
+	for _, field := range []struct{ column, value string }{
+		{"remote_jid", f.remote}, {"source_id", f.id}, {"push_name", f.name},
+	} {
+		if field.value != "" {
+			query += " AND " + exact(field.column)
+			args = append(args, field.value)
+		}
 	}
 	query += " ORDER BY remote_jid"
-	if take := intv(b, "offset"); take > 0 {
-		take = min(take, 1000)
-		page := max(intv(b, "page"), 1)
-		if uint64(page-1) > uint64(^uint(0)>>1)/uint64(take) {
-			return nil, true, bad("invalid page")
-		}
+	if f.take > 0 {
 		query += " LIMIT ? OFFSET ?"
-		args = append(args, take, (page-1)*take)
+		args = append(args, f.take, f.skip)
 	}
 	rows, e := s.db.Query(query, args...)
 	if e != nil {
@@ -61,10 +50,10 @@ func (s *Store) importedContacts(instance string, b Object) ([]Object, bool, err
 		if e = rows.Scan(&raw); e != nil {
 			return nil, true, e
 		}
-		if e = json.Unmarshal([]byte(raw), &row); e != nil {
+		if row, e = decodeChatObject(raw); e != nil {
 			return nil, true, e
 		}
-		out = append(out, row)
+		out = append(out, contactClassification(row))
 	}
 	return out, true, rows.Err()
 }
