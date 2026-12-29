@@ -165,7 +165,15 @@ func TestIncomingAcceptanceAndCompanionCancel(t *testing.T) {
 	if !tracker.observeOwnCompanionAccept(other, own, types.JID{}) {
 		t.Fatal("other own device accepted elsewhere not handled")
 	}
-	if r.call.Snapshot().State != voip.Ended || c.ctx.Err() == nil {
+	if r.call.Snapshot().State != voip.Ended || r.call.Snapshot().Reason != "answered-elsewhere" || c.ctx.Err() == nil {
 		t.Fatal("companion not cancelled")
+	}
+	event := nativeCallEventData(r.signal, r.call.Snapshot(), false)
+	call, ok := event["call"].(Object)
+	if !ok || event["action"] != "ended" || event["provider"] != "WHATSAPP-WHATSMEOW" || call["status"] != "answered_elsewhere" || call["terminal"] != true {
+		t.Fatal("canonical companion event mismatch")
+	}
+	if call["stateData"].(Object)["acceptedAt"] != nil {
+		t.Fatal("companion accept fabricated a local acceptance")
 	}
 }

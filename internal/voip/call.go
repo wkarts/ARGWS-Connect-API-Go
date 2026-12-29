@@ -31,6 +31,7 @@ type Call struct {
 	id           SignalID
 	view         Snapshot
 	mediaClaimed bool
+	observer     func(Snapshot)
 }
 
 func NewOutgoing(id SignalID, video bool) (*Call, error) { return newCall(id, false, video) }
@@ -47,6 +48,20 @@ func newCall(id SignalID, incoming, video bool) (*Call, error) {
 }
 func (c *Call) Snapshot() Snapshot { c.mu.Lock(); defer c.mu.Unlock(); return c.view }
 
+// Observe registers the single lifecycle observer before the call is exposed.
+// The observer receives immutable snapshots in transition order and must only enqueue, never block on I/O or reenter Call.
+func (c *Call) Observe(observer func(Snapshot), initial bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.observer != nil || observer == nil {
+		return
+	}
+	c.observer = observer
+	if initial {
+		observer(c.view)
+	}
+}
+
 // Transition only updates success states after actual matching signaling or
 // authenticated media evidence; a request to accept is never itself active.
 func (c *Call) Transition(event string, remote SignalID) error {
@@ -55,6 +70,7 @@ func (c *Call) Transition(event string, remote SignalID) error {
 	if c.id.Call != remote.Call || c.id.Creator.ToNonAD() != remote.Creator.ToNonAD() || c.id.Peer.ToNonAD() != remote.Peer.ToNonAD() {
 		return ErrSignal
 	}
+	before := c.view
 	v := &c.view
 	if v.State == Ended {
 		return ErrTransition
@@ -84,11 +100,18 @@ func (c *Call) Transition(event string, remote SignalID) error {
 		v.State = Active
 		v.ConnectedAt = time.Now().UTC()
 	case "rejected":
-		if v.State != IncomingRinging && v.State != Ringing {
+		if v.State != IncomingRinging && v.State != Ringing && (v.State != Initiating || v.Incoming) {
 			return ErrTransition
 		}
 		v.State = Ended
 		v.Reason = "rejected"
+		v.EndedAt = time.Now().UTC()
+	case "answered-elsewhere":
+		if !v.Incoming || v.State != IncomingRinging {
+			return ErrTransition
+		}
+		v.State = Ended
+		v.Reason = "answered-elsewhere"
 		v.EndedAt = time.Now().UTC()
 	case "terminated", "connection-lost", "timeout":
 		v.State = Ended
@@ -101,6 +124,9 @@ func (c *Call) Transition(event string, remote SignalID) error {
 		v.Muted = event == "mute"
 	default:
 		return ErrTransition
+	}
+	if c.observer != nil && before != c.view {
+		c.observer(c.view)
 	}
 	return nil
 }

@@ -42,6 +42,7 @@ type WA struct {
 	calls           map[string]types.BasicCallMeta
 	offerAcks       *offerAckGate
 	voipCalls       *waCallTracker
+	callEvents      *callEventQueue
 	nativeVoIP      bool
 	settings        Object
 }
@@ -60,7 +61,13 @@ func WhatsMeowFactory(dir string) Factory {
 		_ = os.Chmod(dbPath, 0600)
 		ctx, cancel := context.WithCancel(context.Background())
 		w := &WA{db: db, nativeVoIP: nativeVoIPConfigured(), ctx: ctx, cancel: cancel, emit: emit, state: "close", calls: map[string]types.BasicCallMeta{}, settings: Object{}}
+		if w.VoIPEnabled() {
+			w.callEvents = newCallEventQueue(emit)
+		}
 		if e = w.newClient(); e != nil {
+			if w.callEvents != nil {
+				w.callEvents.close()
+			}
 			cancel()
 			db.Close()
 			return nil, e
@@ -81,9 +88,12 @@ func (w *WA) newClient() error {
 		w.offerAcks.close()
 	}
 	if w.voipCalls != nil {
-		w.voipCalls.reset()
+		w.voipCalls.retire()
 	}
 	w.voipCalls = newWACallTracker()
+	if w.callEvents != nil {
+		w.voipCalls.observeEvent = w.callEvents.enqueue
+	}
 	if w.nativeVoIP {
 		w.voipCalls.limit = effectiveNativeLimit(nativeVoIPLimit(), w.settings)
 	}
@@ -127,16 +137,23 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		w.setState("close")
 		w.emit(Event{Name: "connection.update", Data: Object{"state": "close", "reason": "logged-out"}})
 	case *events.CallOffer:
-		w.mu.Lock()
-		w.calls[v.CallID] = v.BasicCallMeta
-		w.mu.Unlock()
-		w.emit(Event{Name: "call", Data: Object{"id": v.CallID, "from": v.From.String(), "status": "offer", "timestamp": v.Timestamp.Unix()}})
 		if tracker != nil && !w.setting("rejectCall") && v.Data != nil && v.GroupJID.IsEmpty() {
 			ctx, cancel := context.WithTimeout(w.ctx, 2*time.Second)
 			alt := verifiedCallAlias(ctx, c, v.BasicCallMeta)
 			cancel()
-			_, _ = tracker.incoming(v.BasicCallMeta, v.Data, alt)
+			entry, _ := tracker.incoming(v.BasicCallMeta, v.Data, alt)
+			if w.callEvents != nil && (entry != nil || tracker.hasCall(v.CallID)) {
+				return
+			}
 		}
+		w.mu.Lock()
+		if w.closed || w.generation != gen {
+			w.mu.Unlock()
+			return
+		}
+		w.calls[v.CallID] = v.BasicCallMeta
+		w.mu.Unlock()
+		w.emit(Event{Name: "call", Data: Object{"id": v.CallID, "from": v.From.String(), "status": "offer", "timestamp": v.Timestamp.Unix()}})
 		if w.setting("rejectCall") {
 			ctx, cancel := context.WithTimeout(w.ctx, 10*time.Second)
 			if err := c.RejectCall(ctx, v.From, v.CallID); err == nil {
@@ -187,9 +204,16 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 			tracker.observe("terminate", v.BasicCallMeta)
 		}
 		w.mu.Lock()
+		if w.closed || w.generation != gen {
+			w.mu.Unlock()
+			return
+		}
+		_, legacy := w.calls[v.CallID]
 		delete(w.calls, v.CallID)
 		w.mu.Unlock()
-		w.emit(Event{Name: "call", Data: Object{"id": v.CallID, "from": v.From.String(), "status": "terminated", "reason": v.Reason}})
+		if w.callEvents == nil || legacy {
+			w.emit(Event{Name: "call", Data: Object{"id": v.CallID, "from": v.From.String(), "status": "terminated", "reason": v.Reason}})
+		}
 	case *events.LabelEdit:
 		if v.Action != nil {
 			w.emit(Event{Name: "labels.edit", Data: Object{"id": v.LabelID, "name": v.Action.GetName(), "color": v.Action.GetColor(), "predefinedId": v.Action.GetPredefinedID(), "deleted": v.Action.GetDeleted()}})
@@ -442,7 +466,10 @@ func (w *WA) Close() error {
 	tracker := w.voipCalls
 	w.mu.Unlock()
 	if tracker != nil {
-		tracker.reset()
+		tracker.retire()
+	}
+	if w.callEvents != nil {
+		w.callEvents.close()
 	}
 	w.cancel()
 	if w.qrCancel != nil {

@@ -43,20 +43,42 @@ type trackedVoIPCall struct {
 	created           time.Time
 }
 type waCallTracker struct {
-	mu    sync.Mutex
-	calls map[string]*trackedVoIPCall
-	now   func() time.Time
-	limit int
+	mu           sync.Mutex
+	calls        map[string]*trackedVoIPCall
+	now          func() time.Time
+	limit        int
+	retired      bool
+	finished     map[string]time.Time
+	observeEvent func(voip.SignalID, voip.Snapshot, bool)
 }
 
 func newWACallTracker() *waCallTracker {
 	return &waCallTracker{calls: map[string]*trackedVoIPCall{}, now: time.Now, limit: maxTrackedVoIPCalls}
 }
+func (t *waCallTracker) rememberFinished(id string) {
+	if t.observeEvent == nil {
+		return
+	}
+	if t.finished == nil {
+		t.finished = map[string]time.Time{}
+	}
+	t.finished[id] = t.now().Add(voipOfferRetention)
+}
 func (t *waCallTracker) prune() {
+	now := t.now()
+	for id, until := range t.finished {
+		if !now.Before(until) {
+			delete(t.finished, id)
+		}
+	}
 	for id, r := range t.calls {
 		view := r.call.Snapshot()
 		if view.State == voip.Ended || ((view.State == voip.Initiating || view.State == voip.Ringing || view.State == voip.IncomingRinging) && t.now().Sub(r.created) > voipOfferRetention) {
+			if view.State != voip.Ended {
+				_ = r.call.Transition("timeout", r.signal)
+			}
 			r.releasePrivate()
+			t.rememberFinished(id)
 			delete(t.calls, id)
 		}
 	}
@@ -89,8 +111,11 @@ func (t *waCallTracker) incoming(meta types.BasicCallMeta, offer *waBinary.Node,
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.retired {
+		return nil, voip.ErrTransition
+	}
 	t.prune()
-	if old := t.calls[meta.CallID]; old != nil {
+	if old := t.calls[meta.CallID]; old != nil || !t.finished[meta.CallID].IsZero() {
 		return nil, errors.New("voip: duplicate call offer")
 	}
 	if len(t.calls) >= t.limit {
@@ -102,6 +127,7 @@ func (t *waCallTracker) incoming(meta types.BasicCallMeta, offer *waBinary.Node,
 		entry.relay = &relay
 	}
 	t.calls[meta.CallID] = entry
+	t.watch(entry, true)
 	t.scheduleOfferExpiry(entry)
 	return entry, nil
 }
@@ -132,12 +158,16 @@ func (t *waCallTracker) outgoing(signal voip.SignalID, frame waBinary.Node, vide
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.retired {
+		return nil, voip.ErrTransition
+	}
 	t.prune()
-	if t.calls[signal.Call] != nil || len(t.calls) >= t.limit {
+	if t.calls[signal.Call] != nil || !t.finished[signal.Call].IsZero() || len(t.calls) >= t.limit {
 		return nil, errors.New("voip: call capacity reached or duplicate")
 	}
 	entry := &trackedVoIPCall{signal: signal, call: call, creatorAliases: creatorSet(signal.Creator, verifiedOwnAlt), allowedDevices: allowed, created: t.now(), preaccepted: map[types.JID]bool{}, rejected: map[types.JID]bool{}}
 	t.calls[signal.Call] = entry
+	t.watch(entry, false)
 	return entry, nil
 }
 func (t *waCallTracker) acknowledge(callID string, ack voip.RelayAck, err error) {
@@ -210,7 +240,7 @@ func (t *waCallTracker) observeLocked(event string, meta types.BasicCallMeta) bo
 		if len(r.rejected) != len(r.allowedDevices) && selected.IsEmpty() {
 			return true
 		}
-		if state.State == voip.Initiating || state.State == voip.Connecting || state.State == voip.Active {
+		if state.State == voip.Connecting || state.State == voip.Active {
 			if r.call.Transition("terminated", r.signal) != nil {
 				return false
 			}
@@ -232,11 +262,37 @@ func (t *waCallTracker) observeLocked(event string, meta types.BasicCallMeta) bo
 	}
 	return false
 }
+func (t *waCallTracker) watch(r *trackedVoIPCall, initial bool) {
+	if t.observeEvent == nil {
+		return
+	}
+	emit := t.observeEvent
+	first := initial
+	r.call.Observe(func(v voip.Snapshot) {
+		emit(r.signal, v, first)
+		first = false
+	}, initial)
+}
+func (t *waCallTracker) hasCall(id string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.calls[id] != nil || t.now().Before(t.finished[id])
+}
 func (t *waCallTracker) reset() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	for _, r := range t.calls {
+	t.resetLocked()
+}
+func (t *waCallTracker) retire() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.retired = true
+	t.resetLocked()
+}
+func (t *waCallTracker) resetLocked() {
+	for id, r := range t.calls {
 		_ = r.call.Transition("connection-lost", r.signal)
+		t.rememberFinished(id)
 		r.releasePrivate()
 	}
 	t.calls = map[string]*trackedVoIPCall{}
@@ -558,7 +614,7 @@ func (t *waCallTracker) observeOwnCompanionAccept(meta types.BasicCallMeta, pn, 
 	if r == nil || !r.creatorAliases[meta.CallCreator.ToNonAD()] || !r.call.Snapshot().Incoming || r.call.Snapshot().State != voip.IncomingRinging {
 		return false
 	}
-	if r.call.Transition("terminated", r.signal) != nil {
+	if r.call.Transition("answered-elsewhere", r.signal) != nil {
 		return false
 	}
 	r.releasePrivate()

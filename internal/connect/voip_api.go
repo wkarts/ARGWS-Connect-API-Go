@@ -95,7 +95,9 @@ func (w *WA) BindCallMedia(callID string, video bool) (callMediaBinding, error) 
 	return callMediaBinding{stream: stream, generation: gen}, nil
 }
 func nativeCallSnapshot(r *trackedVoIPCall) Object {
-	v := r.call.Snapshot()
+	return nativeCallSnapshotFrom(r.signal, r.call.Snapshot())
+}
+func nativeCallSnapshotFrom(signal voip.SignalID, v voip.Snapshot) Object {
 	status := "unknown"
 	switch v.State {
 	case voip.Initiating, voip.Ringing, voip.IncomingRinging:
@@ -115,6 +117,8 @@ func nativeCallSnapshot(r *trackedVoIPCall) Object {
 			}
 		case "connection-lost":
 			status = "failed"
+		case "answered-elsewhere":
+			status = "answered_elsewhere"
 		}
 	}
 	state := strings.ReplaceAll(string(v.State), "-", "_")
@@ -122,7 +126,7 @@ func nativeCallSnapshot(r *trackedVoIPCall) Object {
 	if v.Incoming {
 		direction = "incoming"
 	}
-	j := r.signal.Peer.String()
+	j := signal.Peer.String()
 	data := Object{"state": state, "audioMuted": v.Muted, "videoOff": !v.Video}
 	if !v.AcceptedAt.IsZero() {
 		data["acceptedAt"] = v.AcceptedAt
@@ -137,9 +141,9 @@ func nativeCallSnapshot(r *trackedVoIPCall) Object {
 			data["durationSecs"] = int64(v.EndedAt.Sub(v.ConnectedAt) / time.Second)
 		}
 	}
-	out := Object{"callId": v.ID, "peerJid": j, "displayPeerJid": j, "peerJidRaw": j, "callCreator": r.signal.Creator.String(), "callCreatorJid": r.signal.Creator.String(), "isVideo": v.Video, "direction": direction, "state": state, "stateData": data, "muted": v.Muted, "canAccept": v.State == voip.IncomingRinging, "canReject": v.State == voip.IncomingRinging || v.State == voip.Ringing, "createdAt": v.CreatedAt, "status": status, "providerState": state, "terminal": v.State == voip.Ended}
-	if r.signal.Peer.Server == types.DefaultUserServer {
-		out["callerPn"] = r.signal.Peer.User
+	out := Object{"callId": v.ID, "peerJid": j, "displayPeerJid": j, "peerJidRaw": j, "callCreator": signal.Creator.String(), "callCreatorJid": signal.Creator.String(), "isVideo": v.Video, "direction": direction, "state": state, "stateData": data, "muted": v.Muted, "canAccept": v.State == voip.IncomingRinging, "canReject": v.State == voip.IncomingRinging || v.State == voip.Ringing, "createdAt": v.CreatedAt, "status": status, "providerState": state, "terminal": v.State == voip.Ended}
+	if signal.Peer.Server == types.DefaultUserServer {
+		out["callerPn"] = signal.Peer.User
 		out["callerPnJid"] = j
 	}
 	if v.Reason != "" {
@@ -147,6 +151,22 @@ func nativeCallSnapshot(r *trackedVoIPCall) Object {
 	}
 	return out
 }
+
+// Canonical CALL payload mirrors the original Zapo action/provider/call
+// envelope. Snapshot is immutable, and contains no media, key, relay token,
+// Signal material or raw node. The event dispatcher will consume only
+// authenticated lifecycle transitions, never optimistic REST responses.
+func nativeCallEventData(signal voip.SignalID, v voip.Snapshot, initialIncoming bool) Object {
+	action := "state"
+	if initialIncoming && v.Incoming && v.State == voip.IncomingRinging {
+		action = "incoming"
+	}
+	if v.State == voip.Ended {
+		action = "ended"
+	}
+	return Object{"action": action, "provider": "WHATSAPP-WHATSMEOW", "call": nativeCallSnapshotFrom(signal, v)}
+}
+
 func callIDField(b Object) (string, error) {
 	id, ok := b["callId"].(string)
 	if !ok || id == "" || len(id) > 128 {
