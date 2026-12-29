@@ -2,7 +2,9 @@ package connect
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http/httptest"
 	"net/url"
@@ -136,4 +138,38 @@ func TestGraphMediaLazyProviderAndAmbiguousMessage(t *testing.T) {
 	}
 	graphMediaHTTP(t, s, "GET", "/graph/v20.0/incoming-media", "one-token", 409)
 	graphMediaHTTP(t, s, "GET", str(v, "url"), "", 404)
+}
+
+func TestGraphMediaRequiresCanonicalServerURLBeforeMaterialization(t *testing.T) {
+	s, _, i := graphFixture(t)
+	initialURL := s.serverURL
+	s.serverURL = ""
+	data := []byte{137, 80, 78, 71, 0, 1, 2, 255}
+	upload := graphMediaUploadFixture(t, s, data)
+	saved, e := s.store.graphMediaGet(i.ID, upload)
+	if e != nil {
+		t.Fatal(e)
+	}
+	graphMediaHTTP(t, s, "GET", "/graph/v20.0/"+upload, "", 401)
+	result := graphMediaHTTP(t, s, "GET", "/graph/v20.0/"+upload, "one-token", 503)
+	if !bytes.Contains(result, []byte("SERVER_URL")) {
+		t.Fatal("missing actionable configuration error")
+	}
+	m := Message{Key: Object{"id": "unmaterialized", "remoteJid": "5511999997777@s.whatsapp.net", "fromMe": false}, Message: json.RawMessage(`{"documentMessage":{"mimetype":"application/octet-stream","fileName":"fixture.bin"}}`), MessageType: "documentMessage", Timestamp: 1}
+	if e = s.store.SaveMessage(i.ID, m); e != nil {
+		t.Fatal(e)
+	}
+	graphMediaHTTP(t, s, "GET", "/graph/v20.0/unmaterialized", "one-token", 503)
+	if _, e = s.store.graphMediaGet(i.ID, "unmaterialized"); !errors.Is(e, sql.ErrNoRows) {
+		t.Fatal("provider downloaded before URL was configured")
+	}
+	s.serverURL = initialURL
+	metadata := graphMediaMetadataFixture(t, s, upload)
+	if metadata["sha256"] != saved.SHA256 {
+		t.Fatal("upload changed while URL absent")
+	}
+	if got := graphMediaHTTP(t, s, "GET", str(metadata, "url"), "", 200); !bytes.Equal(got, data) {
+		t.Fatal("download changed bytes")
+	}
+	_ = graphMediaMetadataFixture(t, s, "unmaterialized")
 }

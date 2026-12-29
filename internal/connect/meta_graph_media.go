@@ -312,17 +312,23 @@ func (s *Server) graphGetMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("mediaId")
+	if !graphMediaIDPattern.MatchString(id) {
+		writeError(w, bad("Invalid media ID"))
+		return
+	}
+	// Check installation configuration before a possibly expensive provider
+	// download. Never derive a public ticket origin from an inbound Host.
+	base := strings.TrimRight(s.serverURL, "/")
+	parsed, parseErr := url.Parse(base)
+	if base == "" || validURL(base) != nil || parseErr != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		writeError(w, &ResponseError{503, "SERVER_URL required for temporary media URL"})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 	m, e := s.graphMaterialize(ctx, i, id)
 	if e != nil {
 		writeError(w, e)
-		return
-	}
-	base := strings.TrimRight(s.serverURL, "/")
-	parsed, parseErr := url.Parse(base)
-	if base == "" || validURL(base) != nil || parseErr != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-		writeError(w, &ResponseError{503, "SERVER_URL required for temporary media URL"})
 		return
 	}
 	cfg, _, e := s.graphState(i)

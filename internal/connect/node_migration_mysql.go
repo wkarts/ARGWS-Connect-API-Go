@@ -50,8 +50,8 @@ func openMySQLNodeSource(ctx context.Context, o NodeMigrationOptions) (*sql.DB, 
 	return db, name, nil
 }
 
-var mysqlNodeBoolFields = map[string]bool{"enabled": true, "rejectCall": true, "groupsIgnore": true, "alwaysOnline": true, "readMessages": true, "readStatus": true, "syncFullHistory": true, "webhookByEvents": true, "webhookBase64": true, "fromMe": true, "useTLS": true, "duplicateStatus": true, "signMsg": true, "reopenConversation": true, "conversationPending": true, "mergeBrazilContacts": true, "importContacts": true, "importMessages": true}
-var mysqlNodeJSONFields = map[string]bool{"Webhook.headers": true, "Webhook.events": true, "Webhook.phoneNumbers": true, "Webhook.additionalTargets": true, "Rabbitmq.events": true, "Sqs.events": true, "Websocket.events": true, "Pusher.events": true, "Message.key": true, "Message.message": true, "Message.contextInfo": true, "MessageUpdate.pollUpdates": true, "Chat.labels": true, "LocalTemplate.components": true, "Chatwoot.ignoreJids": true}
+var mysqlNodeBoolFields = map[string]bool{"configured": true, "pendingDisable": true, "orphanCleanupEnabled": true, "enabled": true, "rejectCall": true, "groupsIgnore": true, "alwaysOnline": true, "readMessages": true, "readStatus": true, "syncFullHistory": true, "webhookByEvents": true, "webhookBase64": true, "fromMe": true, "useTLS": true, "duplicateStatus": true, "signMsg": true, "reopenConversation": true, "conversationPending": true, "mergeBrazilContacts": true, "importContacts": true, "importMessages": true}
+var mysqlNodeJSONFields = map[string]bool{"ManagerEmbeddingSetting.allowedOrigins": true, "StorageCleanupPolicy.rules": true, "Webhook.headers": true, "Webhook.events": true, "Webhook.phoneNumbers": true, "Webhook.additionalTargets": true, "Rabbitmq.events": true, "Sqs.events": true, "Websocket.events": true, "Pusher.events": true, "Message.key": true, "Message.message": true, "Message.contextInfo": true, "MessageUpdate.pollUpdates": true, "Chat.labels": true, "LocalTemplate.components": true, "Chatwoot.ignoreJids": true}
 
 func mysqlNodeValue(model, column string, v any) (any, error) {
 	if v == nil {
@@ -129,7 +129,13 @@ func mysqlNodeVisit(ctx context.Context, tx *sql.Tx, schema string, visit func(s
 		if model.name == "Instance" {
 			filter = mysqlNodeProviders()
 		}
-		q := "SELECT " + strings.Join(cols, ",") + " FROM " + prefix + mysqlNodeQuote(model.name) + " WHERE " + filter + " ORDER BY `id`"
+		if nodeManagerModel(model.name) {
+			filter = "TRUE"
+			if model.name == "StorageCleanupExecution" {
+				filter = "(`instanceId` IS NULL OR `instanceId` IN " + mysqlNodeAllowed(schema) + ")"
+			}
+		}
+		q := "SELECT " + strings.Join(cols, ",") + " FROM " + prefix + mysqlNodeQuote(model.name) + " WHERE " + filter + " ORDER BY " + mysqlNodeQuote(nodeManagerOrder(model.name))
 		if model.name == "MessageUpdate" {
 			for i := range cols {
 				cols[i] = "u." + cols[i]
