@@ -2,9 +2,9 @@
 
 Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local e armazenamento de sessões fornecido pelo próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
 
-## Escopo desta versão 0.5.0
+## Escopo desta versão candidata 0.6.0
 
-Esta é uma implementação testável de 289 de 302 operações do contrato PR #249, não uma substituição integral já homologada de todos os canais, integrações e serviços do contrato 1.5.1. A [matriz REST](docs/compatibilidade-rest.md) registra todas as operações do contrato original e distingue as implementadas das que ainda retornam HTTP 501. O [OpenAPI do subconjunto](docs/openapi.json) serve como referência de desenvolvimento; GenericResponse da origem não prova equivalência sem homologação.
+Esta é uma implementação testável de 292 de 302 operações do contrato PR #249, não uma substituição integral já homologada de todos os canais, integrações e serviços do contrato 1.5.1. A [matriz REST](docs/compatibilidade-rest.md) registra todas as operações do contrato original e distingue as implementadas das que ainda retornam HTTP 501. O [OpenAPI do subconjunto](docs/openapi.json) serve como referência de desenvolvimento; GenericResponse da origem não prova equivalência sem homologação.
 
 - Instâncias isoladas, criação, listagem, QR PNG e código de pareamento, estado, reconexão de dispositivos registrados, restart, logout, exclusão local.
 - Token global no header `apikey`, tokens por instância e escopo na listagem; token de instância cifrado AES-256-GCM no banco, com hash separado para comparação; chave local 0600. A listagem devolve o token somente ao administrador global ou ao próprio titular, conforme o contrato legado.
@@ -16,9 +16,13 @@ Esta é uma implementação testável de 289 de 302 operações do contrato PR #
 - Envelopes legados de mensagem são normalizados com precedência dos campos raiz.
 - O uso do alias `WHATSAPP-BAILEYS` é opcional (`ALLOW_LEGACY_BAILEYS_ALIAS=true`) **apenas para novas sessões**; a tecnologia real retornada é sempre `WHATSAPP-WHATSMEOW`. Não há migração de sessão Baileys/Zapo.
 
+### Motor nativo de voz e vídeo (em desenvolvimento)
+
+O driver de videochamadas da Connect API é a referência para uma implementação própria em Go, sem Node ou serviço externo. A base RTP/SRTP/SRTCP, STUN, H.264, transporte UDP/DTLS/SCTP e sinalização WhatsMeow está em `internal/voip`; o transporte foi testado em rede virtual isolada, não com relays do WhatsApp. As seis operações de mídia permanecem desabilitadas até integrar e homologar a sessão integral; não há chamadas ou tickets simulados. Consulte [a implementação e as evidências](docs/VOIP.md).
+
 ### Limitações explícitas
 
-As 13 operações restantes são identificadas por causa na matriz: mídia VoIP, internos criptográficos Baileys e migração de sessão. Implementação não equivale a homologação: 105 operações de core Go, 135 executores Go com serviços opcionais, 49 adapters externos de compatibilidade (44 Find Hub e 5 Operations). Não inclui Windows CLI, conversão geral de mídia WhatsApp ou link preview automático.
+As 10 operações restantes são identificadas por causa na matriz: mídia VoIP, internos criptográficos Baileys e migração de sessão. Implementação não equivale a homologação: 108 operações de core Go, 135 executores Go com serviços opcionais, 49 adapters externos de compatibilidade (44 Find Hub e 5 Operations). Não inclui Windows CLI, conversão geral de mídia WhatsApp ou link preview automático.
 
 Notas de voz exigem OGG/Opus já normalizado, stickers WebP e fotos do perfil/grupo JPEG. Limite de mídia: 20 MiB; enriquecimento base64 opcional de webhook até 10 MiB. Não modifica codec, não efetua pagamentos e não converte listas em catálogo de produtos. Status requer allContacts=true e sem lista de números explícita, respeitando privacidade da conta. Importa apenas histórico efetivamente recebido quando opt-in; consultas usam registros locais, não o histórico remoto completo. Filtros avançados podem retornar 501. A semântica e apresentação de dados, mídia interativa, perfil, privacidade, grupos, status, chamadas e eventos precisam ser aferidas com conta WhatsApp de homologação. Nenhum envio real foi feito.
 

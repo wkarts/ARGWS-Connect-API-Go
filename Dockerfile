@@ -6,13 +6,15 @@ RUN npm ci --no-audit --no-fund
 COPY manager/ ./
 RUN npm run build
 FROM golang:1.27.5-alpine AS build
-RUN apk add --no-cache build-base ca-certificates
+RUN apk add --no-cache build-base ca-certificates curl
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
+COPY scripts/build-mlow.sh ./scripts/build-mlow.sh
+RUN sh scripts/build-mlow.sh /opt/connect-mlow
 COPY cmd ./cmd
 COPY internal ./internal
-RUN CGO_ENABLED=1 go build -buildvcs=false -trimpath -ldflags="-s -w" -o /out/connect-api ./cmd/connect-api
+RUN CGO_ENABLED=1 CGO_CFLAGS="-I/opt/connect-mlow/include" CGO_LDFLAGS="-L/opt/connect-mlow/lib" go build -tags mlow -buildvcs=false -trimpath -ldflags="-s -w" -o /out/connect-api ./cmd/connect-api
 FROM alpine:3.23
 RUN apk add --no-cache ca-certificates tzdata ffmpeg && addgroup -S -g 10001 connect && adduser -S -D -H -u 10001 -G connect connect && mkdir -p /data && chown 10001:10001 /data
 COPY --from=build /out/connect-api /usr/local/bin/connect-api

@@ -119,3 +119,36 @@ Pinned editions; complete upstream license/notice copies in licenses/.
 | go.uber.org/mock | v0.5.0 | licenses/go.uber.org__mock/LICENSE |
 | golang.org/x/telemetry | v0.0.0-20261209163622-71384a4e5764 | See upstream pinned module repository |
 | gopkg.in/check.v1 | v1.0.0-20201130134442-10cb98267c6c | See upstream pinned module repository |
+
+## Native Go video / transport additions
+
+The earlier Connect API video driver was used as the implementation reference, preserving its applicable notices (including MIT video packetization reference in vinikjkkj/zapo PR #274). Pion provides the embedded Go ICE/DTLS/SCTP stack; no external service is required.
+
+| Module | Version | License notices copied |
+|---|---|---|
+| github.com/pion/logging | v0.2.4 | licenses/github.com__pion__logging@v0.2.4/LICENSE |
+| github.com/pion/transport/v5 | v5.1.7 | licenses/github.com__pion__transport__v5@v5.1.7/LICENSE |
+| github.com/pion/webrtc/v4 | v4.2.32 | licenses/github.com__pion__webrtc__v4@v4.2.32/LICENSE |
+| github.com/pion/datachannel | v1.6.4 | licenses/github.com__pion__datachannel@v1.6.4/LICENSE |
+| github.com/pion/dtls/v3 | v3.1.16 | licenses/github.com__pion__dtls__v3@v3.1.16/LICENSE |
+| github.com/pion/ice/v4 | v4.4.11 | licenses/github.com__pion__ice__v4@v4.4.11/LICENSE |
+| github.com/pion/interceptor | v0.1.53 | licenses/github.com__pion__interceptor@v0.1.53/LICENSE |
+| github.com/pion/mdns/v2 | v2.2.2 | licenses/github.com__pion__mdns__v2@v2.2.2/LICENSE |
+| github.com/pion/randutil | v0.1.0 | licenses/github.com__pion__randutil@v0.1.0/LICENSE |
+| github.com/pion/rtcp | v1.2.21 | licenses/github.com__pion__rtcp@v1.2.21/LICENSE |
+| github.com/pion/rtp | v1.10.6 | licenses/github.com__pion__rtp@v1.10.6/LICENSE |
+| github.com/pion/sctp | v1.12.4 | licenses/github.com__pion__sctp@v1.12.4/LICENSE |
+| github.com/pion/sdp/v3 | v3.0.20 | licenses/github.com__pion__sdp__v3@v3.0.20/LICENSE |
+| github.com/pion/srtp/v3 | v3.1.3 | licenses/github.com__pion__srtp__v3@v3.1.3/LICENSE |
+| github.com/pion/stun/v4 | v4.0.1 | licenses/github.com__pion__stun__v4@v4.0.1/LICENSE |
+| github.com/pion/turn/v5 | v5.1.5 | licenses/github.com__pion__turn__v5@v5.1.5/LICENSE |
+| github.com/wlynxg/anet | v0.0.5 | licenses/github.com__wlynxg__anet@v0.0.5/LICENSE |
+| golang.org/x/time | v0.14.0 | licenses/golang.org__x__time@v0.14.0/LICENSE, licenses/golang.org__x__time@v0.14.0/PATENTS |
+
+## Audio codec (source-built)
+
+Opus/MLow 1.0.1, 16 kHz mono SMPL, pinned release archive SHA-256 `2b730f9ccbc13b02b9360e889079ef2ca831cbf181fa8cb2dae634f532f76ca0`; built from [upstream source](https://github.com/edgardmessias/opus_mlow/releases/tag/v1.0.1), static library, BSD-style [COPYING](licenses/edgardmessias__opus_mlow@1.0.1/COPYING). No Node/WASM runtime or external codec service.
+
+- Test transitive module github.com/stretchr/testify v1.12.1: licenses/github.com__stretchr__testify@v1.12.1/LICENSE.
+
+- Test transitive module go.yaml.in/yaml/v3 v3.0.5: licenses/go.yaml.in__yaml__v3@v3.0.5/LICENSE, licenses/go.yaml.in__yaml__v3@v3.0.5/NOTICE.

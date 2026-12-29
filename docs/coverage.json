@@ -2,10 +2,10 @@
   "reference": "4610f24de9156cb551bff8f6fd6ec6c92ce47df4",
   "operations": 302,
   "counts": {
-    "native-core": 105,
+    "native-core": 108,
     "native-optional-provider": 135,
     "external-adapter": 49,
-    "unsupported": 13
+    "unsupported": 10
   },
   "implemented": [
     "DELETE /chat/deleteMessageForEveryone/{instanceName}",
@@ -133,6 +133,9 @@
     "GET /webhook/find/{instanceName}",
     "GET /webhook/meta",
     "GET /websocket/find/{instanceName}",
+    "POST /baileys/assertSessions/{instanceName}",
+    "POST /baileys/generateMessageTag/{instanceName}",
+    "POST /baileys/getAuthState/{instanceName}",
     "POST /baileys/getUSyncDevices/{instanceName}",
     "POST /baileys/onWhatsapp/{instanceName}",
     "POST /baileys/profilePictureUrl/{instanceName}",
@@ -299,10 +302,7 @@
     "PUT /typebot/update/{typebotId}/{instanceName}"
   ],
   "unsupported": [
-    "POST /baileys/assertSessions/{instanceName}",
     "POST /baileys/createParticipantNodes/{instanceName}",
-    "POST /baileys/generateMessageTag/{instanceName}",
-    "POST /baileys/getAuthState/{instanceName}",
     "POST /baileys/sendNode/{instanceName}",
     "POST /baileys/signalRepositoryDecryptMessage/{instanceName}",
     "POST /call/accept/{instanceName}",
@@ -439,10 +439,10 @@
     "GET /webhook/find/{instanceName}": "native-core",
     "GET /webhook/meta": "native-optional-provider",
     "GET /websocket/find/{instanceName}": "native-core",
-    "POST /baileys/assertSessions/{instanceName}": "unsupported",
+    "POST /baileys/assertSessions/{instanceName}": "native-core",
     "POST /baileys/createParticipantNodes/{instanceName}": "unsupported",
-    "POST /baileys/generateMessageTag/{instanceName}": "unsupported",
-    "POST /baileys/getAuthState/{instanceName}": "unsupported",
+    "POST /baileys/generateMessageTag/{instanceName}": "native-core",
+    "POST /baileys/getAuthState/{instanceName}": "native-core",
     "POST /baileys/getUSyncDevices/{instanceName}": "native-core",
     "POST /baileys/onWhatsapp/{instanceName}": "native-core",
     "POST /baileys/profilePictureUrl/{instanceName}": "native-core",

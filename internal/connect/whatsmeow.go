@@ -816,11 +816,23 @@ func (w *WA) Call(ctx context.Context, op string, b Object) (any, error) {
 		w.mu.RUnlock()
 		return out, nil
 	}
+	if op == "baileysGetAuthState" {
+		w.mu.RLock()
+		defer w.mu.RUnlock()
+		if w.closed || w.client == nil {
+			return nil, ErrDisconnected
+		}
+		return nativeAuthState(w.client.Store)
+	}
 	c, e := w.clientOpen()
 	if e != nil {
 		return nil, e
 	}
 	switch op {
+	case "baileysGenerateMessageTag":
+		return c.DangerousInternals().GenerateRequestID(), nil
+	case "baileysAssertSessions":
+		return assertNativeSessions(ctx, c, b)
 	case "baileysOnWhatsapp":
 		raw := str(b, "jid")
 		j, e := jid(raw)

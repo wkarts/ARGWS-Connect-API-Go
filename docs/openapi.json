@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go",
-    "version": "0.5.0",
-    "description": "289 de 302 operações presentes; 105 core (incluindo facade Graph parcial), 135 opcionais, 49 adapters externos, 13 não implementadas. Homologação real pendente."
+    "version": "0.6.0",
+    "description": "292 de 302 operações disponíveis ou adaptadas; 108 core, 135 opcionais, 49 adapters externos, 10 ainda não implementadas. Motor de mídia VoIP Go em desenvolvimento; homologação real pendente."
   },
   "servers": [
     {
@@ -150,6 +150,214 @@
           }
         },
         "x-source-file": "src/api/routes/index.router.ts",
+        "x-connect-go-status": "native-core"
+      }
+    },
+    "/baileys/assertSessions/{instanceName}": {
+      "post": {
+        "tags": [
+          "Channels"
+        ],
+        "summary": "Preparar sessões Signal",
+        "operationId": "post_baileys_assertsessions_instancename",
+        "description": "Confirma sessões existentes ou busca e aplica prekeys de dispositivos individuais com o Signal do WhatsMeow; retorna se criou alguma. Rejeita força de substituição para preservar sessão/trust.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resultado da operação nativa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/integrations/channel/whatsapp/baileys.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "jids"
+                ],
+                "properties": {
+                  "jids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  },
+                  "force": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "true não é suportado; não redefine sessões."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-core"
+      }
+    },
+    "/baileys/generateMessageTag/{instanceName}": {
+      "post": {
+        "tags": [
+          "Channels"
+        ],
+        "summary": "Tag de sinalização nativa",
+        "operationId": "post_baileys_generatemessagetag_instancename",
+        "description": "Gera ID de requisição do WhatsMeow para sessão autenticada; não reutiliza formato Baileys interno.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resultado da operação nativa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/integrations/channel/whatsapp/baileys.router.ts",
+        "x-connect-go-status": "native-core"
+      }
+    },
+    "/baileys/getAuthState/{instanceName}": {
+      "post": {
+        "tags": [
+          "Channels"
+        ],
+        "summary": "Identidade pública do aparelho",
+        "operationId": "post_baileys_getauthstate_instancename",
+        "description": "Retorna me/account com dados de identidade assinada públicos em Buffer JSON; não expõe chaves privadas, token ou estado de sessão Signal.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Resultado da operação nativa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/integrations/channel/whatsapp/baileys.router.ts",
         "x-connect-go-status": "native-core"
       }
     },
@@ -364,6 +572,148 @@
           }
         },
         "x-connect-go-status": "native-core"
+      }
+    },
+    "/business/getCatalog/{instanceName}": {
+      "post": {
+        "tags": [
+          "Business"
+        ],
+        "summary": "Get Catalog",
+        "operationId": "post_business_getcatalog_instancename",
+        "description": "Endpoint descoberto do código em `src/api/routes/business.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/routes/business.router.ts",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "x-connect-go-category": "native-optional-provider"
+      }
+    },
+    "/business/getCollections/{instanceName}": {
+      "post": {
+        "tags": [
+          "Business"
+        ],
+        "summary": "Get Collections",
+        "operationId": "post_business_getcollections_instancename",
+        "description": "Endpoint descoberto do código em `src/api/routes/business.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/routes/business.router.ts",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "x-connect-go-category": "native-optional-provider"
       }
     },
     "/call/capabilities/{instanceName}": {
@@ -1290,6 +1640,58 @@
         "x-connect-go-status": "native-core"
       }
     },
+    "/chat/findPublishedStatusViews/{instanceName}/{statusId}": {
+      "get": {
+        "tags": [
+          "Chats & Contacts"
+        ],
+        "summary": "Consultar visualizações de Status publicado",
+        "operationId": "get_chat_findpublishedstatusviews_instancename_statusid",
+        "description": "Retorna somente confirmações READ/PLAYED recebidas para um Status próprio ainda presente no histórico desta instância. Não consulta dados antigos que o WhatsApp/provider não tenha sincronizado.\n\nConnect API Go: Go nativo; homologação real pendente",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          },
+          {
+            "name": "statusId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+            },
+            "description": "Parâmetro de rota statusId."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de participantes com confirmação de visualização."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/routes/chat.router.ts",
+        "x-connect-go-status": "native-core"
+      }
+    },
     "/chat/findPublishedStatuses/{instanceName}": {
       "get": {
         "tags": [
@@ -1338,58 +1740,6 @@
         "responses": {
           "200": {
             "description": "Status publicados da instância."
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "x-source-file": "src/api/routes/chat.router.ts",
-        "x-connect-go-status": "native-core"
-      }
-    },
-    "/chat/findPublishedStatusViews/{instanceName}/{statusId}": {
-      "get": {
-        "tags": [
-          "Chats & Contacts"
-        ],
-        "summary": "Consultar visualizações de Status publicado",
-        "operationId": "get_chat_findpublishedstatusviews_instancename_statusid",
-        "description": "Retorna somente confirmações READ/PLAYED recebidas para um Status próprio ainda presente no histórico desta instância. Não consulta dados antigos que o WhatsApp/provider não tenha sincronizado.\n\nConnect API Go: Go nativo; homologação real pendente",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          },
-          {
-            "name": "statusId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
-            },
-            "description": "Parâmetro de rota statusId."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Lista de participantes com confirmação de visualização."
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2593,6 +2943,117 @@
           }
         },
         "x-connect-go-status": "native-optional-provider"
+      }
+    },
+    "/compat/meta/{instanceName}": {
+      "get": {
+        "tags": [
+          "Meta Compatible Admin"
+        ],
+        "summary": "Consultar Meta Compatible",
+        "operationId": "get_compat_meta_instancename",
+        "description": "Retorna a identidade Graph derivada da instância e a configuração opcional do webhook Meta Compatible.\nFacade Graph parcial opcional: identidade, webhook texto e envio básico; não equivale à extensão Graph completa",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Identidade Meta Compatible da instância.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaCompatibilityConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/compat/meta-cloud/meta-cloud.router.ts",
+        "x-connect-go-category": "native-core"
+      },
+      "put": {
+        "tags": [
+          "Meta Compatible Admin"
+        ],
+        "summary": "Configurar Meta Compatible",
+        "operationId": "put_compat_meta_instancename",
+        "description": "Endpoint descoberto do código em `src/api/compat/meta-cloud/meta-cloud.router.ts`.\nFacade Graph parcial opcional: identidade, webhook texto e envio básico; não equivale à extensão Graph completa",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuração Meta Compatible atualizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaCompatibilityConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/compat/meta-cloud/meta-cloud.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetaCompatibilityUpdateRequest"
+              },
+              "example": {
+                "webhookUrl": "https://example.com/webhooks/meta"
+              }
+            }
+          }
+        },
+        "x-connect-go-category": "native-core"
       }
     },
     "/connectAI/changeStatus/{instanceName}": {
@@ -6446,76 +6907,6 @@
         "x-connect-go-status": "external-adapter"
       }
     },
-    "/findhub/device/{deviceId}/{instanceName}": {
-      "get": {
-        "tags": [
-          "Google Find Hub"
-        ],
-        "summary": "Consultar um dispositivo",
-        "operationId": "get_findhub_device_deviceid_instancename",
-        "description": "Use o id local retornado na listagem, não googleDeviceId. A consulta permanece restrita à instância autorizada.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
-        "parameters": [
-          {
-            "name": "deviceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Parâmetro de rota deviceId."
-          },
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Consultar um dispositivo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FindHubDevice"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "default": {
-            "description": "Erro de configuração, autenticação, transporte Google ou integração. A aprovação de CI não garante disponibilidade do protocolo privado.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
-      }
-    },
     "/findhub/device/avatar/{deviceId}/{instanceName}": {
       "get": {
         "tags": [
@@ -6675,15 +7066,25 @@
         "x-connect-go-status": "external-adapter"
       }
     },
-    "/findhub/devices/{instanceName}": {
+    "/findhub/device/{deviceId}/{instanceName}": {
       "get": {
         "tags": [
           "Google Find Hub"
         ],
-        "summary": "Listar dispositivos cadastrados",
-        "operationId": "get_findhub_devices_instancename",
-        "description": "Retorna o catálogo local da instância; não força uma consulta nova ao Google. O decoder aceita o layout legado e o layout vivo observado em 2026, incluindo metadados Android e dispositivos supervisionados do Family Link quando o provider os entrega.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "summary": "Consultar um dispositivo",
+        "operationId": "get_findhub_device_deviceid_instancename",
+        "description": "Use o id local retornado na listagem, não googleDeviceId. A consulta permanece restrita à instância autorizada.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
         "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Parâmetro de rota deviceId."
+          },
           {
             "name": "instanceName",
             "in": "path",
@@ -6702,14 +7103,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Listar dispositivos cadastrados",
+            "description": "Consultar um dispositivo",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/FindHubDevice"
-                  }
+                  "$ref": "#/components/schemas/FindHubDevice"
                 }
               }
             }
@@ -6766,6 +7164,69 @@
         "responses": {
           "200": {
             "description": "Atualizar catálogo pelo Google Find Hub",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FindHubDevice"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "description": "Erro de configuração, autenticação, transporte Google ou integração. A aprovação de CI não garante disponibilidade do protocolo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
+        "x-connect-go-status": "external-adapter"
+      }
+    },
+    "/findhub/devices/{instanceName}": {
+      "get": {
+        "tags": [
+          "Google Find Hub"
+        ],
+        "summary": "Listar dispositivos cadastrados",
+        "operationId": "get_findhub_devices_instancename",
+        "description": "Retorna o catálogo local da instância; não força uma consulta nova ao Google. O decoder aceita o layout legado e o layout vivo observado em 2026, incluindo metadados Android e dispositivos supervisionados do Family Link quando o provider os entrega.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listar dispositivos cadastrados",
             "content": {
               "application/json": {
                 "schema": {
@@ -6951,108 +7412,6 @@
         "x-connect-go-status": "external-adapter"
       }
     },
-    "/findhub/positions/{deviceId}/{instanceName}": {
-      "get": {
-        "tags": [
-          "Google Find Hub"
-        ],
-        "summary": "Consultar histórico de posições",
-        "operationId": "get_findhub_positions_deviceid_instancename",
-        "description": "Histórico local desta conta/dispositivo, mais recente primeiro. Gravação controlada nas configurações da conta; posições anteriores continuam legíveis ao desabilitar novas gravações. Sem recuperar histórico que nunca foi coletado. Retenção 0 é indefinida; valores positivos permitem limpeza em lotes.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
-        "parameters": [
-          {
-            "name": "deviceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Parâmetro de rota deviceId."
-          },
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 1000,
-              "default": 100
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Consultar histórico de posições",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/FindHubStoredPosition"
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "default": {
-            "description": "Erro de configuração, autenticação, transporte Google ou integração. A aprovação de CI não garante disponibilidade do protocolo privado.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
-      }
-    },
     "/findhub/positions/reconcile/{deviceId}/{instanceName}": {
       "post": {
         "tags": [
@@ -7200,6 +7559,108 @@
             }
           }
         },
+        "x-connect-go-status": "external-adapter"
+      }
+    },
+    "/findhub/positions/{deviceId}/{instanceName}": {
+      "get": {
+        "tags": [
+          "Google Find Hub"
+        ],
+        "summary": "Consultar histórico de posições",
+        "operationId": "get_findhub_positions_deviceid_instancename",
+        "description": "Histórico local desta conta/dispositivo, mais recente primeiro. Gravação controlada nas configurações da conta; posições anteriores continuam legíveis ao desabilitar novas gravações. Sem recuperar histórico que nunca foi coletado. Retenção 0 é indefinida; valores positivos permitem limpeza em lotes.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Parâmetro de rota deviceId."
+          },
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consultar histórico de posições",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FindHubStoredPosition"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "description": "Erro de configuração, autenticação, transporte Google ou integração. A aprovação de CI não garante disponibilidade do protocolo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
         "x-connect-go-status": "external-adapter"
       }
     },
@@ -8191,6 +8652,211 @@
         "x-connect-go-status": "external-adapter"
       }
     },
+    "/findhub/traccar/configuration/{instanceName}": {
+      "get": {
+        "tags": [
+          "Google Find Hub"
+        ],
+        "summary": "Consultar integração oficial Traccar",
+        "operationId": "get_findhub_traccar_configuration_instancename",
+        "description": "Retorna modo, disponibilidade e hasToken. Segredo e endereço interno não são enviados ao frontend.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consultar integração oficial Traccar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindHubTraccarConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "description": "Erro de configuração, autenticação, transporte Google ou integração. A aprovação de CI não garante disponibilidade do protocolo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
+        "x-connect-go-status": "external-adapter"
+      },
+      "put": {
+        "tags": [
+          "Google Find Hub"
+        ],
+        "summary": "Configurar Traccar externo",
+        "operationId": "put_findhub_traccar_configuration_instancename",
+        "description": "O servidor externo exige origens HTTPS previamente autorizadas pelo administrador e token protegido. Valida sessão oficial antes de salvar; alteração de destino invalida somente vínculos locais de forma transacional, preservando dispositivos e históricos remotos. Desabilitar não afeta o canal Google.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configurar Traccar externo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindHubTraccarConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "description": "Erro de configuração, autenticação, transporte Google ou integração. A aprovação de CI não garante disponibilidade do protocolo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindHubTraccarConnectionRequest"
+              },
+              "example": {
+                "mode": "external",
+                "url": "https://traccar.example.invalid",
+                "receiverUrl": "https://receiver.example.invalid",
+                "token": "<token>",
+                "timeoutMs": 10000
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "external-adapter"
+      }
+    },
+    "/findhub/traccar/provision/{deviceId}/{instanceName}": {
+      "post": {
+        "tags": [
+          "Google Find Hub"
+        ],
+        "summary": "Provisionar dispositivo no Traccar e vincular",
+        "operationId": "post_findhub_traccar_provision_deviceid_instancename",
+        "description": "Consulta/cria dispositivo pela API oficial usando identificador estável derivado de conta + dispositivo e valida a associação. Retorna vínculo local. Posições usam OsmAnd; eventos retornam por /api/socket com sessão exclusiva do backend e são filtrados por vínculo/conta.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Parâmetro de rota deviceId."
+          },
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Provisionar dispositivo no Traccar e vincular",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindHubTraccarBinding"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "description": "Erro de configuração, autenticação, transporte Google ou integração. A aprovação de CI não garante disponibilidade do protocolo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
+        "x-connect-go-status": "external-adapter"
+      }
+    },
     "/findhub/traccar/{deviceId}/{instanceName}": {
       "delete": {
         "tags": [
@@ -8409,211 +9075,6 @@
             }
           }
         },
-        "x-connect-go-status": "external-adapter"
-      }
-    },
-    "/findhub/traccar/configuration/{instanceName}": {
-      "get": {
-        "tags": [
-          "Google Find Hub"
-        ],
-        "summary": "Consultar integração oficial Traccar",
-        "operationId": "get_findhub_traccar_configuration_instancename",
-        "description": "Retorna modo, disponibilidade e hasToken. Segredo e endereço interno não são enviados ao frontend.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Consultar integração oficial Traccar",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FindHubTraccarConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "default": {
-            "description": "Erro de configuração, autenticação, transporte Google ou integração. A aprovação de CI não garante disponibilidade do protocolo privado.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "x-connect-go-status": "external-adapter"
-      },
-      "put": {
-        "tags": [
-          "Google Find Hub"
-        ],
-        "summary": "Configurar Traccar externo",
-        "operationId": "put_findhub_traccar_configuration_instancename",
-        "description": "O servidor externo exige origens HTTPS previamente autorizadas pelo administrador e token protegido. Valida sessão oficial antes de salvar; alteração de destino invalida somente vínculos locais de forma transacional, preservando dispositivos e históricos remotos. Desabilitar não afeta o canal Google.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Configurar Traccar externo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FindHubTraccarConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "default": {
-            "description": "Erro de configuração, autenticação, transporte Google ou integração. A aprovação de CI não garante disponibilidade do protocolo privado.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FindHubTraccarConnectionRequest"
-              },
-              "example": {
-                "mode": "external",
-                "url": "https://traccar.example.invalid",
-                "receiverUrl": "https://receiver.example.invalid",
-                "token": "<token>",
-                "timeoutMs": 10000
-              }
-            }
-          }
-        },
-        "x-connect-go-status": "external-adapter"
-      }
-    },
-    "/findhub/traccar/provision/{deviceId}/{instanceName}": {
-      "post": {
-        "tags": [
-          "Google Find Hub"
-        ],
-        "summary": "Provisionar dispositivo no Traccar e vincular",
-        "operationId": "post_findhub_traccar_provision_deviceid_instancename",
-        "description": "Consulta/cria dispositivo pela API oficial usando identificador estável derivado de conta + dispositivo e valida a associação. Retorna vínculo local. Posições usam OsmAnd; eventos retornam por /api/socket com sessão exclusiva do backend e são filtrados por vínculo/conta.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
-        "parameters": [
-          {
-            "name": "deviceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Parâmetro de rota deviceId."
-          },
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Provisionar dispositivo no Traccar e vincular",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FindHubTraccarBinding"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "default": {
-            "description": "Erro de configuração, autenticação, transporte Google ou integração. A aprovação de CI não garante disponibilidade do protocolo privado.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
         "x-connect-go-status": "external-adapter"
       }
     },
@@ -16228,6 +16689,279 @@
         "x-connect-go-status": "native-optional-provider"
       }
     },
+    "/template/create/{instanceName}": {
+      "post": {
+        "tags": [
+          "Templates"
+        ],
+        "summary": "Create",
+        "operationId": "post_template_create_instancename",
+        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/routes/template.router.ts",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "x-connect-go-category": "native-optional-provider"
+      }
+    },
+    "/template/delete/{instanceName}": {
+      "delete": {
+        "tags": [
+          "Templates"
+        ],
+        "summary": "Delete",
+        "operationId": "delete_template_delete_instancename",
+        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Operação concluída com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/routes/template.router.ts",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "x-connect-go-category": "native-optional-provider"
+      }
+    },
+    "/template/edit/{instanceName}": {
+      "post": {
+        "tags": [
+          "Templates"
+        ],
+        "summary": "Edit",
+        "operationId": "post_template_edit_instancename",
+        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Operação aceita/criada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/routes/template.router.ts",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "x-connect-go-category": "native-optional-provider"
+      }
+    },
+    "/template/find/{instanceName}": {
+      "get": {
+        "tags": [
+          "Templates"
+        ],
+        "summary": "Find",
+        "operationId": "get_template_find_instancename",
+        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Operação concluída com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-source-file": "src/api/routes/template.router.ts",
+        "x-connect-go-category": "native-optional-provider"
+      }
+    },
     "/typebot/changeStatus/{instanceName}": {
       "post": {
         "tags": [
@@ -18493,6 +19227,148 @@
         "x-connect-go-status": "native-optional-provider"
       }
     },
+    "/v1/speech/instances/{instanceName}/transcriptions/upload": {
+      "post": {
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Enviar áudio para transcrição",
+        "operationId": "post_v1_speech_instances_instancename_transcriptions_upload",
+        "description": "Recebe áudio em arquivo temporário com prazo e reserva durável antes do corpo; grava a fonte em armazenamento privado e publica somente metadados pelo protocolo v2. JSON de metadados é limitado a 64 KiB. Não há áudio base64 na fila. A chave deve autorizar a instância da rota; operações de modelo exigem chave administrativa.\n\nConnect API Go: Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          },
+          {
+            "name": "X-Speech-Instance-Id",
+            "in": "header",
+            "description": "No caminho administrativo, reserva a cota da instância antes do corpo. A rota escopada já determina a instância.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave da mesma operação lógica, isolada por escopo e modo.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Job e outbox persistidos. O processamento pode aguardar na fila.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionJob"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A credencial não autoriza este escopo ou operação administrativa."
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "408": {
+            "description": "Upload ou reserva de recepção expirou."
+          },
+          "409": {
+            "description": "Recurso desabilitado, modelo incompatível ou execução em conflito."
+          },
+          "413": {
+            "description": "Áudio ou corpo de metadados excede o limite."
+          },
+          "415": {
+            "description": "Formato não suportado; arquivos usam multipart/form-data."
+          },
+          "429": {
+            "description": "Limite de trabalhos, bytes, duração ou uploads atingido.",
+            "headers": {
+              "Retry-After": {
+                "description": "Espera sugerida, em segundos.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Controle, banco, armazenamento ou pool de fala indisponível.",
+            "headers": {
+              "Retry-After": {
+                "description": "Espera sugerida, em segundos.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        "x-source-file": "src/api/routes/speech.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "audio"
+                ],
+                "properties": {
+                  "audio": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "language": {
+                    "type": "string",
+                    "example": "pt-BR"
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Deve corresponder ao modelo configurado; não seleciona fallback.",
+                    "example": "whisper-1"
+                  },
+                  "instanceId": {
+                    "type": "string",
+                    "description": "Campo administrativo legado. Uma instância determinada pela rota/header não pode ser substituída."
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
     "/v1/speech/instances/{instanceName}/transcriptions/{jobId}": {
       "delete": {
         "tags": [
@@ -18873,148 +19749,6 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": true
-              }
-            }
-          }
-        },
-        "x-connect-go-status": "native-optional-provider"
-      }
-    },
-    "/v1/speech/instances/{instanceName}/transcriptions/upload": {
-      "post": {
-        "tags": [
-          "Speech"
-        ],
-        "summary": "Enviar áudio para transcrição",
-        "operationId": "post_v1_speech_instances_instancename_transcriptions_upload",
-        "description": "Recebe áudio em arquivo temporário com prazo e reserva durável antes do corpo; grava a fonte em armazenamento privado e publica somente metadados pelo protocolo v2. JSON de metadados é limitado a 64 KiB. Não há áudio base64 na fila. A chave deve autorizar a instância da rota; operações de modelo exigem chave administrativa.\n\nConnect API Go: Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          },
-          {
-            "name": "X-Speech-Instance-Id",
-            "in": "header",
-            "description": "No caminho administrativo, reserva a cota da instância antes do corpo. A rota escopada já determina a instância.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Chave da mesma operação lógica, isolada por escopo e modo.",
-            "schema": {
-              "type": "string",
-              "maxLength": 128
-            }
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Job e outbox persistidos. O processamento pode aguardar na fila.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TranscriptionJob"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "A credencial não autoriza este escopo ou operação administrativa."
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "408": {
-            "description": "Upload ou reserva de recepção expirou."
-          },
-          "409": {
-            "description": "Recurso desabilitado, modelo incompatível ou execução em conflito."
-          },
-          "413": {
-            "description": "Áudio ou corpo de metadados excede o limite."
-          },
-          "415": {
-            "description": "Formato não suportado; arquivos usam multipart/form-data."
-          },
-          "429": {
-            "description": "Limite de trabalhos, bytes, duração ou uploads atingido.",
-            "headers": {
-              "Retry-After": {
-                "description": "Espera sugerida, em segundos.",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Controle, banco, armazenamento ou pool de fala indisponível.",
-            "headers": {
-              "Retry-After": {
-                "description": "Espera sugerida, em segundos.",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
-            }
-          }
-        },
-        "x-source-file": "src/api/routes/speech.router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "audio"
-                ],
-                "properties": {
-                  "audio": {
-                    "type": "string",
-                    "format": "binary"
-                  },
-                  "language": {
-                    "type": "string",
-                    "example": "pt-BR"
-                  },
-                  "model": {
-                    "type": "string",
-                    "description": "Deve corresponder ao modelo configurado; não seleciona fallback.",
-                    "example": "whisper-1"
-                  },
-                  "instanceId": {
-                    "type": "string",
-                    "description": "Campo administrativo legado. Uma instância determinada pela rota/header não pode ser substituída."
-                  },
-                  "idempotencyKey": {
-                    "type": "string",
-                    "maxLength": 128
-                  }
-                }
               }
             }
           }
@@ -19610,6 +20344,138 @@
         "x-connect-go-status": "native-optional-provider"
       }
     },
+    "/v1/speech/transcriptions/upload": {
+      "post": {
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Enviar áudio para transcrição",
+        "operationId": "post_v1_speech_transcriptions_upload",
+        "description": "Recebe áudio em arquivo temporário com prazo e reserva durável antes do corpo; grava a fonte em armazenamento privado e publica somente metadados pelo protocolo v2. JSON de metadados é limitado a 64 KiB. Não há áudio base64 na fila. Exige chave administrativa global.\n\nConnect API Go: Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local",
+        "parameters": [
+          {
+            "name": "X-Speech-Instance-Id",
+            "in": "header",
+            "description": "No caminho administrativo, reserva a cota da instância antes do corpo. A rota escopada já determina a instância.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave da mesma operação lógica, isolada por escopo e modo.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Job e outbox persistidos. O processamento pode aguardar na fila.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionJob"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A credencial não autoriza este escopo ou operação administrativa."
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "408": {
+            "description": "Upload ou reserva de recepção expirou."
+          },
+          "409": {
+            "description": "Recurso desabilitado, modelo incompatível ou execução em conflito."
+          },
+          "413": {
+            "description": "Áudio ou corpo de metadados excede o limite."
+          },
+          "415": {
+            "description": "Formato não suportado; arquivos usam multipart/form-data."
+          },
+          "429": {
+            "description": "Limite de trabalhos, bytes, duração ou uploads atingido.",
+            "headers": {
+              "Retry-After": {
+                "description": "Espera sugerida, em segundos.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Controle, banco, armazenamento ou pool de fala indisponível.",
+            "headers": {
+              "Retry-After": {
+                "description": "Espera sugerida, em segundos.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        "x-source-file": "src/api/routes/speech.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "audio"
+                ],
+                "properties": {
+                  "audio": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "language": {
+                    "type": "string",
+                    "example": "pt-BR"
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Deve corresponder ao modelo configurado; não seleciona fallback.",
+                    "example": "whisper-1"
+                  },
+                  "instanceId": {
+                    "type": "string",
+                    "description": "Campo administrativo legado. Uma instância determinada pela rota/header não pode ser substituída."
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
     "/v1/speech/transcriptions/{jobId}": {
       "delete": {
         "tags": [
@@ -19957,138 +20823,6 @@
         "x-connect-go-status": "native-optional-provider"
       }
     },
-    "/v1/speech/transcriptions/upload": {
-      "post": {
-        "tags": [
-          "Speech"
-        ],
-        "summary": "Enviar áudio para transcrição",
-        "operationId": "post_v1_speech_transcriptions_upload",
-        "description": "Recebe áudio em arquivo temporário com prazo e reserva durável antes do corpo; grava a fonte em armazenamento privado e publica somente metadados pelo protocolo v2. JSON de metadados é limitado a 64 KiB. Não há áudio base64 na fila. Exige chave administrativa global.\n\nConnect API Go: Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local",
-        "parameters": [
-          {
-            "name": "X-Speech-Instance-Id",
-            "in": "header",
-            "description": "No caminho administrativo, reserva a cota da instância antes do corpo. A rota escopada já determina a instância.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Chave da mesma operação lógica, isolada por escopo e modo.",
-            "schema": {
-              "type": "string",
-              "maxLength": 128
-            }
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Job e outbox persistidos. O processamento pode aguardar na fila.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TranscriptionJob"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "A credencial não autoriza este escopo ou operação administrativa."
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "408": {
-            "description": "Upload ou reserva de recepção expirou."
-          },
-          "409": {
-            "description": "Recurso desabilitado, modelo incompatível ou execução em conflito."
-          },
-          "413": {
-            "description": "Áudio ou corpo de metadados excede o limite."
-          },
-          "415": {
-            "description": "Formato não suportado; arquivos usam multipart/form-data."
-          },
-          "429": {
-            "description": "Limite de trabalhos, bytes, duração ou uploads atingido.",
-            "headers": {
-              "Retry-After": {
-                "description": "Espera sugerida, em segundos.",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Controle, banco, armazenamento ou pool de fala indisponível.",
-            "headers": {
-              "Retry-After": {
-                "description": "Espera sugerida, em segundos.",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
-            }
-          }
-        },
-        "x-source-file": "src/api/routes/speech.router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "audio"
-                ],
-                "properties": {
-                  "audio": {
-                    "type": "string",
-                    "format": "binary"
-                  },
-                  "language": {
-                    "type": "string",
-                    "example": "pt-BR"
-                  },
-                  "model": {
-                    "type": "string",
-                    "description": "Deve corresponder ao modelo configurado; não seleciona fallback.",
-                    "example": "whisper-1"
-                  },
-                  "instanceId": {
-                    "type": "string",
-                    "description": "Campo administrativo legado. Uma instância determinada pela rota/header não pode ser substituída."
-                  },
-                  "idempotencyKey": {
-                    "type": "string",
-                    "maxLength": 128
-                  }
-                }
-              }
-            }
-          }
-        },
-        "x-connect-go-status": "native-optional-provider"
-      }
-    },
     "/v1/transcriptions": {
       "get": {
         "tags": [
@@ -20177,6 +20911,275 @@
                   "model": {
                     "type": "string",
                     "example": "whisper-1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
+    "/v1/transcriptions/cleanup": {
+      "post": {
+        "tags": [
+          "Core"
+        ],
+        "summary": "Limpar áudios temporários expirados",
+        "operationId": "post_v1_transcriptions_cleanup",
+        "description": "Remove fontes próprias expiradas em lotes limitados, preservando resultados e mídias de mensagens. Considera lease e execução antes de apagar o objeto. Exige confirm=true no corpo.\n\nConnect API Go: Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resumo da limpeza executada; resultados preservados, hasMore e nextCursor indicam continuação."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "description": "MinIO ou banco indisponível."
+          }
+        },
+        "x-source-file": "src/api/routes/transcription.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "confirm"
+                ],
+                "properties": {
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "olderThanSeconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 31536000,
+                    "example": 86400
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "example": 250
+                  },
+                  "cursor": {
+                    "type": "string",
+                    "maxLength": 191,
+                    "description": "nextCursor retornado no lote anterior."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
+    "/v1/transcriptions/health": {
+      "get": {
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Consultar saúde do pool de fala",
+        "operationId": "get_v1_transcriptions_health",
+        "description": "Distingue supervisor, broker, configuração do provedor verificada, prontidão do motor, capacidade e última inferência real. Pool frio pode aceitar trabalho para preparar o cliente cloud. Exige chave administrativa global.\n\nConnect API Go: Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Diagnóstico do pool; contagens respeitam o escopo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechHealth"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A credencial não autoriza este escopo ou operação administrativa."
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Recurso desabilitado, modelo incompatível ou execução em conflito."
+          },
+          "429": {
+            "description": "Limite de trabalhos, bytes, duração ou uploads atingido.",
+            "headers": {
+              "Retry-After": {
+                "description": "Espera sugerida, em segundos.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Controle, banco, armazenamento ou pool de fala indisponível.",
+            "headers": {
+              "Retry-After": {
+                "description": "Espera sugerida, em segundos.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        "x-source-file": "src/api/routes/transcription.router.ts",
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
+    "/v1/transcriptions/upload": {
+      "post": {
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Enviar áudio para transcrição",
+        "operationId": "post_v1_transcriptions_upload",
+        "description": "Recebe áudio em arquivo temporário com prazo e reserva durável antes do corpo; grava a fonte em armazenamento privado e publica somente metadados pelo protocolo v2. JSON de metadados é limitado a 64 KiB. Não há áudio base64 na fila. Exige chave administrativa global.\n\nConnect API Go: Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local",
+        "parameters": [
+          {
+            "name": "X-Speech-Instance-Id",
+            "in": "header",
+            "description": "No caminho administrativo, reserva a cota da instância antes do corpo. A rota escopada já determina a instância.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave da mesma operação lógica, isolada por escopo e modo.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Job e outbox persistidos. O processamento pode aguardar na fila.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionJob"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A credencial não autoriza este escopo ou operação administrativa."
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "408": {
+            "description": "Upload ou reserva de recepção expirou."
+          },
+          "409": {
+            "description": "Recurso desabilitado, modelo incompatível ou execução em conflito."
+          },
+          "413": {
+            "description": "Áudio ou corpo de metadados excede o limite."
+          },
+          "415": {
+            "description": "Formato não suportado; arquivos usam multipart/form-data."
+          },
+          "429": {
+            "description": "Limite de trabalhos, bytes, duração ou uploads atingido.",
+            "headers": {
+              "Retry-After": {
+                "description": "Espera sugerida, em segundos.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Controle, banco, armazenamento ou pool de fala indisponível.",
+            "headers": {
+              "Retry-After": {
+                "description": "Espera sugerida, em segundos.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        "x-source-file": "src/api/routes/transcription.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "audio"
+                ],
+                "properties": {
+                  "audio": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "language": {
+                    "type": "string",
+                    "example": "pt-BR"
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Deve corresponder ao modelo configurado; não seleciona fallback.",
+                    "example": "whisper-1"
+                  },
+                  "instanceId": {
+                    "type": "string",
+                    "description": "Campo administrativo legado. Uma instância determinada pela rota/header não pode ser substituída."
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "maxLength": 128
                   }
                 }
               }
@@ -20494,275 +21497,6 @@
         "x-connect-go-status": "native-optional-provider"
       }
     },
-    "/v1/transcriptions/cleanup": {
-      "post": {
-        "tags": [
-          "Core"
-        ],
-        "summary": "Limpar áudios temporários expirados",
-        "operationId": "post_v1_transcriptions_cleanup",
-        "description": "Remove fontes próprias expiradas em lotes limitados, preservando resultados e mídias de mensagens. Considera lease e execução antes de apagar o objeto. Exige confirm=true no corpo.\n\nConnect API Go: Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local",
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resumo da limpeza executada; resultados preservados, hasMore e nextCursor indicam continuação."
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "503": {
-            "description": "MinIO ou banco indisponível."
-          }
-        },
-        "x-source-file": "src/api/routes/transcription.router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "confirm"
-                ],
-                "properties": {
-                  "confirm": {
-                    "type": "boolean",
-                    "enum": [
-                      true
-                    ]
-                  },
-                  "olderThanSeconds": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 31536000,
-                    "example": 86400
-                  },
-                  "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 1000,
-                    "example": 250
-                  },
-                  "cursor": {
-                    "type": "string",
-                    "maxLength": 191,
-                    "description": "nextCursor retornado no lote anterior."
-                  }
-                }
-              }
-            }
-          }
-        },
-        "x-connect-go-status": "native-optional-provider"
-      }
-    },
-    "/v1/transcriptions/health": {
-      "get": {
-        "tags": [
-          "Speech"
-        ],
-        "summary": "Consultar saúde do pool de fala",
-        "operationId": "get_v1_transcriptions_health",
-        "description": "Distingue supervisor, broker, configuração do provedor verificada, prontidão do motor, capacidade e última inferência real. Pool frio pode aceitar trabalho para preparar o cliente cloud. Exige chave administrativa global.\n\nConnect API Go: Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local",
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Diagnóstico do pool; contagens respeitam o escopo.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechHealth"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "A credencial não autoriza este escopo ou operação administrativa."
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "description": "Recurso desabilitado, modelo incompatível ou execução em conflito."
-          },
-          "429": {
-            "description": "Limite de trabalhos, bytes, duração ou uploads atingido.",
-            "headers": {
-              "Retry-After": {
-                "description": "Espera sugerida, em segundos.",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Controle, banco, armazenamento ou pool de fala indisponível.",
-            "headers": {
-              "Retry-After": {
-                "description": "Espera sugerida, em segundos.",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
-            }
-          }
-        },
-        "x-source-file": "src/api/routes/transcription.router.ts",
-        "x-connect-go-status": "native-optional-provider"
-      }
-    },
-    "/v1/transcriptions/upload": {
-      "post": {
-        "tags": [
-          "Speech"
-        ],
-        "summary": "Enviar áudio para transcrição",
-        "operationId": "post_v1_transcriptions_upload",
-        "description": "Recebe áudio em arquivo temporário com prazo e reserva durável antes do corpo; grava a fonte em armazenamento privado e publica somente metadados pelo protocolo v2. JSON de metadados é limitado a 64 KiB. Não há áudio base64 na fila. Exige chave administrativa global.\n\nConnect API Go: Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local",
-        "parameters": [
-          {
-            "name": "X-Speech-Instance-Id",
-            "in": "header",
-            "description": "No caminho administrativo, reserva a cota da instância antes do corpo. A rota escopada já determina a instância.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Chave da mesma operação lógica, isolada por escopo e modo.",
-            "schema": {
-              "type": "string",
-              "maxLength": 128
-            }
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Job e outbox persistidos. O processamento pode aguardar na fila.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TranscriptionJob"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "A credencial não autoriza este escopo ou operação administrativa."
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "408": {
-            "description": "Upload ou reserva de recepção expirou."
-          },
-          "409": {
-            "description": "Recurso desabilitado, modelo incompatível ou execução em conflito."
-          },
-          "413": {
-            "description": "Áudio ou corpo de metadados excede o limite."
-          },
-          "415": {
-            "description": "Formato não suportado; arquivos usam multipart/form-data."
-          },
-          "429": {
-            "description": "Limite de trabalhos, bytes, duração ou uploads atingido.",
-            "headers": {
-              "Retry-After": {
-                "description": "Espera sugerida, em segundos.",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Controle, banco, armazenamento ou pool de fala indisponível.",
-            "headers": {
-              "Retry-After": {
-                "description": "Espera sugerida, em segundos.",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
-            }
-          }
-        },
-        "x-source-file": "src/api/routes/transcription.router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "audio"
-                ],
-                "properties": {
-                  "audio": {
-                    "type": "string",
-                    "format": "binary"
-                  },
-                  "language": {
-                    "type": "string",
-                    "example": "pt-BR"
-                  },
-                  "model": {
-                    "type": "string",
-                    "description": "Deve corresponder ao modelo configurado; não seleciona fallback.",
-                    "example": "whisper-1"
-                  },
-                  "instanceId": {
-                    "type": "string",
-                    "description": "Campo administrativo legado. Uma instância determinada pela rota/header não pode ser substituída."
-                  },
-                  "idempotencyKey": {
-                    "type": "string",
-                    "maxLength": 128
-                  }
-                }
-              }
-            }
-          }
-        },
-        "x-connect-go-status": "native-optional-provider"
-      }
-    },
     "/verify-creds": {
       "post": {
         "tags": [
@@ -20850,299 +21584,6 @@
         },
         "x-source-file": "src/api/integrations/event/webhook/webhook.router.ts",
         "x-connect-go-status": "native-core"
-      }
-    },
-    "/webhook/set/{instanceName}": {
-      "post": {
-        "tags": [
-          "Webhooks"
-        ],
-        "summary": "Configurar webhook principal e destinos adicionais",
-        "operationId": "post_webhook_set_instancename",
-        "description": "Até dez destinos adicionais independentes. Cada destino aceita phoneNumbers (lista vazia sem filtro). Se additionalTargets for omitido, a lista atual permanece; envie [] para removê-la. Requisições HTTP 404 do receptor não são repetidas. Consulte docs/guides/webhooks.md.\n\nConnect API Go: Go nativo; homologação real pendente\n\nDetalhes:  Enriquecimento base64 opcional, até 10 MiB por mídia; queue pelo menos uma vez.",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Configuração salva.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebhookStoredConfig"
-                }
-              }
-            }
-          }
-        },
-        "x-source-file": "src/api/integrations/event/webhook/webhook.router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WebhookSettingsRequest"
-              }
-            }
-          }
-        },
-        "x-connect-go-status": "native-core"
-      }
-    },
-    "/template/delete/{instanceName}": {
-      "delete": {
-        "tags": [
-          "Templates"
-        ],
-        "summary": "Delete",
-        "operationId": "delete_template_delete_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Operação concluída com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação concluída com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "x-source-file": "src/api/routes/template.router.ts",
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        },
-        "x-connect-go-category": "native-optional-provider"
-      }
-    },
-    "/compat/meta/{instanceName}": {
-      "get": {
-        "tags": [
-          "Meta Compatible Admin"
-        ],
-        "summary": "Consultar Meta Compatible",
-        "operationId": "get_compat_meta_instancename",
-        "description": "Retorna a identidade Graph derivada da instância e a configuração opcional do webhook Meta Compatible.\nFacade Graph parcial opcional: identidade, webhook texto e envio básico; não equivale à extensão Graph completa",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Identidade Meta Compatible da instância.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MetaCompatibilityConfig"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "x-source-file": "src/api/compat/meta-cloud/meta-cloud.router.ts",
-        "x-connect-go-category": "native-core"
-      },
-      "put": {
-        "tags": [
-          "Meta Compatible Admin"
-        ],
-        "summary": "Configurar Meta Compatible",
-        "operationId": "put_compat_meta_instancename",
-        "description": "Endpoint descoberto do código em `src/api/compat/meta-cloud/meta-cloud.router.ts`.\nFacade Graph parcial opcional: identidade, webhook texto e envio básico; não equivale à extensão Graph completa",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Configuração Meta Compatible atualizada.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MetaCompatibilityConfig"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "x-source-file": "src/api/compat/meta-cloud/meta-cloud.router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MetaCompatibilityUpdateRequest"
-              },
-              "example": {
-                "webhookUrl": "https://example.com/webhooks/meta"
-              }
-            }
-          }
-        },
-        "x-connect-go-category": "native-core"
-      }
-    },
-    "/template/find/{instanceName}": {
-      "get": {
-        "tags": [
-          "Templates"
-        ],
-        "summary": "Find",
-        "operationId": "get_template_find_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Operação concluída com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação concluída com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "x-source-file": "src/api/routes/template.router.ts",
-        "x-connect-go-category": "native-optional-provider"
       }
     },
     "/webhook/meta": {
@@ -21250,6 +21691,57 @@
         "x-connect-go-category": "native-optional-provider"
       }
     },
+    "/webhook/set/{instanceName}": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Configurar webhook principal e destinos adicionais",
+        "operationId": "post_webhook_set_instancename",
+        "description": "Até dez destinos adicionais independentes. Cada destino aceita phoneNumbers (lista vazia sem filtro). Se additionalTargets for omitido, a lista atual permanece; envie [] para removê-la. Requisições HTTP 404 do receptor não são repetidas. Consulte docs/guides/webhooks.md.\n\nConnect API Go: Go nativo; homologação real pendente\n\nDetalhes:  Enriquecimento base64 opcional, até 10 MiB por mídia; queue pelo menos uma vez.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Configuração salva.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookStoredConfig"
+                }
+              }
+            }
+          }
+        },
+        "x-source-file": "src/api/integrations/event/webhook/webhook.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookSettingsRequest"
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-core"
+      }
+    },
     "/websocket/find/{instanceName}": {
       "get": {
         "tags": [
@@ -21308,290 +21800,6 @@
         },
         "x-source-file": "src/api/integrations/event/websocket/websocket.router.ts",
         "x-connect-go-category": "native-core"
-      }
-    },
-    "/business/getCatalog/{instanceName}": {
-      "post": {
-        "tags": [
-          "Business"
-        ],
-        "summary": "Get Catalog",
-        "operationId": "post_business_getcatalog_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/business.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "x-source-file": "src/api/routes/business.router.ts",
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        },
-        "x-connect-go-category": "native-optional-provider"
-      }
-    },
-    "/business/getCollections/{instanceName}": {
-      "post": {
-        "tags": [
-          "Business"
-        ],
-        "summary": "Get Collections",
-        "operationId": "post_business_getcollections_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/business.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "x-source-file": "src/api/routes/business.router.ts",
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        },
-        "x-connect-go-category": "native-optional-provider"
-      }
-    },
-    "/template/create/{instanceName}": {
-      "post": {
-        "tags": [
-          "Templates"
-        ],
-        "summary": "Create",
-        "operationId": "post_template_create_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "x-source-file": "src/api/routes/template.router.ts",
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        },
-        "x-connect-go-category": "native-optional-provider"
-      }
-    },
-    "/template/edit/{instanceName}": {
-      "post": {
-        "tags": [
-          "Templates"
-        ],
-        "summary": "Edit",
-        "operationId": "post_template_edit_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
-          }
-        ],
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "x-source-file": "src/api/routes/template.router.ts",
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        },
-        "x-connect-go-category": "native-optional-provider"
       }
     },
     "/websocket/set/{instanceName}": {

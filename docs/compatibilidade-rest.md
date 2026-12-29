@@ -2,12 +2,12 @@
 
 Referência develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249 head `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`.
 
-286 caminhos; 302 operações. **289 disponíveis em Go ou adapter condicionado; 13 HTTP 501.**
+286 caminhos; 302 operações. **292 disponíveis em Go ou adapter condicionado; 10 HTTP 501.**
 
-- 105 core Go/WhatsMeow/SQLite.
+- 108 core Go/WhatsMeow/SQLite.
 - 135 executores Go com provedor externo opcional (speech, chatbots, brokers, S3).
 - 49 adapters de compatibilidade externos (44 Find Hub, 5 Operations), sem afirmar implementação nativa.
-- 13 não implementadas.
+- 10 não implementadas.
 
 Nenhuma homologação real inferida. Opções não implementadas são explicitamente recusadas.
 
@@ -138,10 +138,10 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `GET /webhook/find/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `GET /webhook/meta` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
 | `GET /websocket/find/{instanceName}` | native-core | Socket.IO v4 real, opcional; rooms e autenticação escopada; sem mídia VoIP |
-| `POST /baileys/assertSessions/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
+| `POST /baileys/assertSessions/{instanceName}` | native-core | Confirma sessões existentes ou busca e aplica prekeys de dispositivos individuais com o Signal do WhatsMeow; retorna se criou alguma. Rejeita força de substituição para preservar sessão/trust. Homologação real pendente. |
 | `POST /baileys/createParticipantNodes/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
-| `POST /baileys/generateMessageTag/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
-| `POST /baileys/getAuthState/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
+| `POST /baileys/generateMessageTag/{instanceName}` | native-core | Gera ID de requisição do WhatsMeow para sessão autenticada; não reutiliza formato Baileys interno. Homologação real pendente. |
+| `POST /baileys/getAuthState/{instanceName}` | native-core | Retorna me/account com dados de identidade assinada públicos em Buffer JSON; não expõe chaves privadas, token ou estado de sessão Signal. Homologação real pendente. |
 | `POST /baileys/getUSyncDevices/{instanceName}` | native-core | Go nativo: alias de descoberta via WhatsMeow; API interna não exposta |
 | `POST /baileys/onWhatsapp/{instanceName}` | native-core | Go nativo: alias de descoberta via WhatsMeow; API interna não exposta |
 | `POST /baileys/profilePictureUrl/{instanceName}` | native-core | Go nativo: alias de descoberta via WhatsMeow; API interna não exposta |

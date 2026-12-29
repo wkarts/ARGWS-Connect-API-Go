@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const Version = "0.5.0"
+const Version = "0.6.0"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
@@ -497,7 +497,7 @@ func (s *Server) routes() {
 			s.mux.HandleFunc(route, s.storage.action)
 		}
 	}
-	for op, method := range map[string]string{"onWhatsapp": "baileysOnWhatsapp", "profilePictureUrl": "baileysProfilePictureUrl", "getUSyncDevices": "baileysGetUSyncDevices"} {
+	for op, method := range map[string]string{"onWhatsapp": "baileysOnWhatsapp", "profilePictureUrl": "baileysProfilePictureUrl", "getUSyncDevices": "baileysGetUSyncDevices", "generateMessageTag": "baileysGenerateMessageTag", "getAuthState": "baileysGetAuthState", "assertSessions": "baileysAssertSessions"} {
 		op, method := op, method
 		s.mux.HandleFunc("POST /baileys/"+op+"/{instanceName}", func(w http.ResponseWriter, r *http.Request) { s.call(w, r, method) })
 	}

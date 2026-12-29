@@ -9,3 +9,5 @@ token.key
 
 manager/node_modules/
 manager/dist/
+
+/vendor-build-cache/

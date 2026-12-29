@@ -61,7 +61,7 @@ var supportedRoutes = func() map[string]bool {
 			v[route] = true
 		}
 	}
-	add("POST", "baileys", "onWhatsapp profilePictureUrl getUSyncDevices")
+	add("POST", "baileys", "onWhatsapp profilePictureUrl getUSyncDevices generateMessageTag getAuthState assertSessions")
 	add("GET", "proxy", "find")
 	add("POST", "proxy", "set")
 	v["GET /metrics"] = true

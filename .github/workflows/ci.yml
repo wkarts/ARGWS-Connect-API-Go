@@ -27,11 +27,19 @@ jobs:
       - run: go mod verify
       - run: go vet ./...
       - run: go test -race -count=1 ./...
+      - name: Build pinned native MLow codec and test audio
+        run: |
+          sh scripts/build-mlow.sh "$RUNNER_TEMP/connect-mlow"
+          export CGO_CFLAGS="-I$RUNNER_TEMP/connect-mlow/include"
+          export CGO_LDFLAGS="-L$RUNNER_TEMP/connect-mlow/lib"
+          go test -race -tags mlow -count=1 ./...
       - run: npm ci --no-audit --no-fund
         working-directory: manager
       - run: npm test
         working-directory: manager
-      - run: mkdir -p dist && go build -buildvcs=false -trimpath -o dist/connect-api ./cmd/connect-api
+      - run: |
+          mkdir -p dist
+          CGO_CFLAGS="-I$RUNNER_TEMP/connect-mlow/include" CGO_LDFLAGS="-L$RUNNER_TEMP/connect-mlow/lib" go build -tags mlow -buildvcs=false -trimpath -o dist/connect-api ./cmd/connect-api
       - run: MANAGER_DIR="$PWD/manager/dist" python3 scripts/smoke.py
   version:
     needs: test
