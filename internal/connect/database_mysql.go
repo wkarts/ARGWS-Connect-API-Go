@@ -195,7 +195,7 @@ func mysqlQuery(q string) string {
 	q = strings.ReplaceAll(q, "DELETE FROM diagnostic_events WHERE seq IN (SELECT seq FROM diagnostic_events ORDER BY seq LIMIT 1000)", "DELETE FROM diagnostic_events ORDER BY seq LIMIT 1000")
 	q = strings.ReplaceAll(q, "UPDATE speech_jobs SET audio=NULL WHERE id IN (SELECT id FROM speech_jobs WHERE status NOT IN ('queued','processing') AND audio IS NOT NULL AND updated<? ORDER BY id LIMIT ?)", "UPDATE speech_jobs SET audio=NULL WHERE status NOT IN ('queued','processing') AND audio IS NOT NULL AND updated<? ORDER BY id LIMIT ?")
 
-	q = strings.ReplaceAll(q, "json_extract(body,'$.key.fromMe')=1", "JSON_UNQUOTE(JSON_EXTRACT(body,'$.key.fromMe'))='true'")
+	q = strings.ReplaceAll(q, "json_extract(body,'$.key.fromMe')=1", "(JSON_UNQUOTE(JSON_EXTRACT(body,'$.key.fromMe')) COLLATE utf8mb4_0900_bin)='true'")
 	q = strings.ReplaceAll(q, "ts DESC,rowid DESC", "ts DESC,seq DESC")
 	q = strings.ReplaceAll(q, ") WHERE rank=1", ") AS ranked_rows WHERE rank=1")
 	q = strings.ReplaceAll(q, "HAVING count(*)=?)", "HAVING count(*)=?) AS grouped_rows")

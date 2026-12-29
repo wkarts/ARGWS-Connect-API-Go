@@ -18,6 +18,13 @@ import (
 )
 
 func TestMySQLDialect(t *testing.T) {
+	// MySQL 8.4 JSON_UNQUOTE returns utf8mb4_bin while the application
+	// connection uses utf8mb4_0900_bin. Explicitly reconcile before equality.
+	filter := mysqlQuery("SELECT body FROM messages WHERE json_extract(body,'$.key.fromMe')=1")
+	if filter != "SELECT body FROM messages WHERE (JSON_UNQUOTE(JSON_EXTRACT(body,'$.key.fromMe')) COLLATE utf8mb4_0900_bin)='true'" {
+		t.Fatal(filter)
+	}
+
 	q := "SELECT key,call,rank,instance,'$.key.fromMe' FROM manager_settings WHERE key=?"
 	if want := "SELECT `key`,`call`,`rank`,`instance`,'$.key.fromMe' FROM manager_settings WHERE `key`=?"; mysqlQuery(q) != want {
 		t.Fatal(mysqlQuery(q))
