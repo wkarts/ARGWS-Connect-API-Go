@@ -26,7 +26,7 @@ import (
 )
 
 const NodeMigrationReference = "4610f24de9156cb551bff8f6fd6ec6c92ce47df4"
-const nodeMigrationFormat = "node-metadata/v3"
+const nodeMigrationFormat = "node-metadata/v4"
 
 type NodeMigrationOptions struct {
 	SourceURI, SourceSchema, DataDir, ExpectedPlan string
@@ -65,6 +65,8 @@ var nodeTables = append([]nodeTable{
 	{"MessageUpdate", `"id","instanceId","messageId","keyId","remoteJid","fromMe","participant","pollUpdates","status"`},
 	{"Label", `"id","instanceId","labelId","name","color","predefinedId","createdAt","updatedAt"`},
 	{"LocalTemplate", `"id","instanceId","name","language","components","enabled","version","deletedAt","createdAt","updatedAt"`},
+	{"Template", `"id","instanceId","templateId","name","template","webhookUrl","createdAt","updatedAt"`},
+	{"IntegrationSession", `"id","instanceId","sessionId","remoteJid","pushName","status","awaitUser","context","type","createdAt","updatedAt","parameters","botId"`},
 	{"ManagerOptionalServiceSetting", `"service","enabled","pendingDisable","version","createdAt","updatedAt"`},
 	{"ManagerEmbeddingSetting", `"id","configured","enabled","allowedOrigins","version","createdAt","updatedAt"`},
 	{"StorageCleanupPolicy", `"id","enabled","statusRetentionHours","runEveryHours","orphanCleanupEnabled","orphanRetentionHours","rules","version","lastRunAt","nextRunAt","leaseUntil","createdAt","updatedAt"`},
@@ -325,6 +327,9 @@ func (v *nodeMigrationValidator) validate(table string, row Object) error {
 	instance := nodeValue(row, "instanceId")
 	if table != "Instance" && !v.instances[instance] {
 		return errors.New("source record references an unknown instance")
+	}
+	if nodeIntegrationRecord(table) {
+		return v.validateNodeIntegrationRecord(table, row)
 	}
 	if spec, ok := nodeBotSpec(table); ok {
 		return v.validateNodeBot(spec, row)
@@ -763,7 +768,7 @@ func MigrateNode(ctx context.Context, o NodeMigrationOptions) (NodeMigrationRepo
 	b, _ = json.Marshal(r.Adjustments)
 	nodeHash(h, "adjustments", b)
 	r.PlanSHA256 = hex.EncodeToString(h.Sum(nil))
-	r.RequiresPartialApproval = len(r.Unmapped) > 0 || r.Adjustments["receiptPollDataNotMapped"] > 0 || r.Adjustments["receiptParticipantNotMapped"] > 0 || r.Adjustments["duplicateReceiptStatusCoalesced"] > 0 || r.Adjustments["missingSettingsUseSafeDefaults"] > 0 || r.Adjustments["pusherPrivateChannelDerived"] > 0 || r.Adjustments["pusherTLSRequired"] > 0 || r.Adjustments["chatwootRequiresSecretAndInboxValidation"] > 0 || r.Adjustments["chatwootBulkImportOrMergeNotSupported"] > 0 || r.Adjustments["metaCompatibilityRequiresActivation"] > 0 || r.Adjustments["botRequiresActivation"] > 0 || r.Adjustments["botCredentialNeedsReview"] > 0 || r.Adjustments["botSourceOptionsRequireReview"] > 0 || r.Adjustments["botFallbackNotMapped"] > 0 || r.Adjustments["metaBusinessLocalTokenRotated"] > 0 || r.Adjustments["metaBusinessRequiresVerification"] > 0 || r.Adjustments["managerSettingsRequireReview"] > 0 || r.Adjustments["cleanupExecutionInterrupted"] > 0
+	r.RequiresPartialApproval = len(r.Unmapped) > 0 || r.Adjustments["receiptPollDataNotMapped"] > 0 || r.Adjustments["receiptParticipantNotMapped"] > 0 || r.Adjustments["duplicateReceiptStatusCoalesced"] > 0 || r.Adjustments["missingSettingsUseSafeDefaults"] > 0 || r.Adjustments["pusherPrivateChannelDerived"] > 0 || r.Adjustments["pusherTLSRequired"] > 0 || r.Adjustments["chatwootRequiresSecretAndInboxValidation"] > 0 || r.Adjustments["chatwootBulkImportOrMergeNotSupported"] > 0 || r.Adjustments["metaCompatibilityRequiresActivation"] > 0 || r.Adjustments["botRequiresActivation"] > 0 || r.Adjustments["botCredentialNeedsReview"] > 0 || r.Adjustments["botSourceOptionsRequireReview"] > 0 || r.Adjustments["botFallbackNotMapped"] > 0 || r.Adjustments["metaBusinessLocalTokenRotated"] > 0 || r.Adjustments["metaBusinessRequiresVerification"] > 0 || r.Adjustments["managerSettingsRequireReview"] > 0 || r.Adjustments["cleanupExecutionInterrupted"] > 0 || r.Adjustments["integrationSnapshotRequiresVerification"] > 0
 	if r.Mapped["Instance"] == 0 {
 		return r, errors.New("source contains no supported WhatsApp instances")
 	}
@@ -834,6 +839,9 @@ func applyNodeSnapshot(ctx context.Context, source *sql.Tx, schema, dir string, 
 func writeNodeRow(s *Store, tx *portableTx, table string, row Object) error {
 	if nodeManagerModel(table) {
 		return writeNodeManager(tx, table, row)
+	}
+	if nodeIntegrationRecord(table) {
+		return writeNodeIntegrationRecord(s, tx, table, row)
 	}
 	if spec, ok := nodeBotSpec(table); ok {
 		return writeNodeBot(s, tx, spec, row)

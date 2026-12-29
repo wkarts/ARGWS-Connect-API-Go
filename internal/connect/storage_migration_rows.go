@@ -80,6 +80,7 @@ type storageMigrationRows struct {
 // must not be silently projected into an older release.
 func storageMigrationCheckSchema(ctx context.Context, tx *sql.Tx, provider, schema string, legacyGraphMedia ...bool) error {
 	skipGraphMedia := len(legacyGraphMedia) > 0 && legacyGraphMedia[0]
+	skipIntegration := len(legacyGraphMedia) > 1 && legacyGraphMedia[1]
 	var query string
 	var args []any
 	switch provider {
@@ -124,11 +125,20 @@ func storageMigrationCheckSchema(ctx context.Context, tx *sql.Tx, provider, sche
 		}
 		expected--
 	}
+	if skipIntegration {
+		if found["integration_records"] {
+			return errors.New("legacy integration layout changed")
+		}
+		expected--
+	}
+	if skipGraphMedia && !skipIntegration {
+		return errors.New("unrecognized legacy storage layout")
+	}
 	if len(found) != expected {
 		return errors.New("storage schema differs from this application release")
 	}
 	for _, t := range storageMigrationTables {
-		if skipGraphMedia && t.name == "graph_media" {
+		if (skipGraphMedia && t.name == "graph_media") || (skipIntegration && t.name == "integration_records") {
 			continue
 		}
 		if !found[t.name] {
@@ -167,13 +177,14 @@ func storageMigrationCheckSchema(ctx context.Context, tx *sql.Tx, provider, sche
 // values remain bytes, and explicit SQLite rowids map to remote seq.
 func storageMigrationVisit(ctx context.Context, tx *sql.Tx, provider string, visit func(storageMigrationTable, []any) error, legacyGraphMedia ...bool) (storageMigrationRows, error) {
 	skipGraphMedia := len(legacyGraphMedia) > 0 && legacyGraphMedia[0]
+	skipIntegration := len(legacyGraphMedia) > 1 && legacyGraphMedia[1]
 	r := storageMigrationRows{Counts: map[string]int64{}}
 	h := sha256.New()
 	nodeHash(h, "storage-format", []byte("connect-api-go/v1"))
 	for _, t := range storageMigrationTables {
 		query, kinds := t.selection(provider)
 		nodeHash(h, t.name, []byte(t.columns))
-		if skipGraphMedia && t.name == "graph_media" {
+		if (skipGraphMedia && t.name == "graph_media") || (skipIntegration && t.name == "integration_records") {
 			r.Counts[t.name] = 0
 			continue
 		}
@@ -277,24 +288,27 @@ func storageMigrationPending(ctx context.Context, tx *sql.Tx) (map[string]int64,
 	return blocked, nil
 }
 
-// The only supported legacy omission is the new additive Graph media
-// table. A source from the preceding 35-table schema remains read-only,
-// with that table represented as empty; target validation stays strict.
-func storageMigrationLegacyGraphMedia(ctx context.Context, tx *sql.Tx, provider, schema string) (bool, error) {
+// Only exact preceding additive schemas may omit new tables, and only
+// during a read-only source migration. Unknown partial schemas remain errors.
+func storageMigrationHasTable(ctx context.Context, tx *sql.Tx, provider, schema, table string) (bool, error) {
 	var n int64
 	var e error
 	switch provider {
 	case "sqlite":
-		e = tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='graph_media'").Scan(&n)
+		e = tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&n)
 	case "postgresql":
-		e = tx.QueryRowContext(ctx, "SELECT count(*) FROM information_schema.tables WHERE table_schema=$1 AND table_type='BASE TABLE' AND table_name='graph_media'", schema).Scan(&n)
+		e = tx.QueryRowContext(ctx, "SELECT count(*) FROM information_schema.tables WHERE table_schema=$1 AND table_type='BASE TABLE' AND table_name=$2", schema, table).Scan(&n)
 	case "mysql":
-		e = tx.QueryRowContext(ctx, "SELECT count(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name='graph_media'").Scan(&n)
+		e = tx.QueryRowContext(ctx, "SELECT count(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name=?", table).Scan(&n)
 	default:
 		return false, errors.New("unsupported storage migration database")
 	}
 	if e != nil {
-		return false, errors.New("cannot determine source Graph media layout")
+		return false, errors.New("cannot determine source additive layout")
 	}
-	return n == 0, nil
+	return n == 1, nil
+}
+func storageMigrationLegacyGraphMedia(ctx context.Context, tx *sql.Tx, provider, schema string) (bool, error) {
+	present, e := storageMigrationHasTable(ctx, tx, provider, schema, "graph_media")
+	return !present, e
 }

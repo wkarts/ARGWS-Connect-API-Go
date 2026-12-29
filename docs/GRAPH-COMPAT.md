@@ -61,3 +61,5 @@ A fachada encaminha ao mesmo serviço/fila persistente das transcrições REST, 
 - `DELETE /graph/{version}/{phoneNumberId}/transcriptions/{jobId}`: remove job inativo ou cancela e remove antes da execução quando ainda em fila. Para processamento em curso, solicita cancelamento e retorna 409 até o worker parar; repita DELETE depois, sem resposta falsa de exclusão. A resposta distingue `source_removed` (upload do job) de `source_retained` (mensagem original preservada).
 
 A configuração e os limites operacionais são os da fila cloud existente. Nenhuma transcrição real, cobrança de IA ou uso de conta real foi realizado nos fixtures Graph desta etapa.
+
+Os recibos de criação oficial REST (`/template/create/{instanceName}`) preservam ID local, ID e resposta Meta, nome, datas e URL de webhook opcional em armazenamento cifrado. A listagem Graph continua consultando a Meta; não infere aprovação a partir do recibo. A URL de webhook preservada não é enviada automaticamente pelo importador; a homologação da notificação específica de template continua pendente.

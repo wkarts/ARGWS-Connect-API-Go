@@ -11,6 +11,7 @@ var storageMigrationTables = []storageMigrationTable{
 	{"manager_settings", "key:s,version:i,body:s", "key"},
 	{"instances", "id:s,name:s,integration:s,number:s,token_hash:s,token_cipher:s,created_at:s,owner_jid:s,profile_name:s,settings:s,webhook:s", "id"},
 	{"findhub_bindings", "instance_id:s,remote_name:s,token_cipher:s", "instance_id"},
+	{"integration_records", "instance_id:s,record_kind:s,id:s,remote_id:s,record_name:s,cipher:s,created:s,updated:s", "instance_id,record_kind,id"},
 	{"bot_configs", "id:s,instance_id:s,provider:s,enabled:i,cipher:s,created:i", "id"},
 	{"bot_settings", "instance_id:s,provider:s,cipher:s", "instance_id,provider"},
 	{"bot_credentials", "id:s,instance_id:s,cipher:s", "id"},

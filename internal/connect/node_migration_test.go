@@ -44,6 +44,8 @@ CREATE TABLE "Message" ("id" text PRIMARY KEY,"instanceId" text,"key" jsonb,"pus
 CREATE TABLE "MessageUpdate" ("id" text PRIMARY KEY,"instanceId" text,"messageId" text,"keyId" text,"remoteJid" text,"fromMe" boolean,"participant" text,"pollUpdates" jsonb,"status" text);
 CREATE TABLE "Label" ("id" text PRIMARY KEY,"instanceId" text,"labelId" text,"name" text,"color" text,"predefinedId" text,"createdAt" timestamp,"updatedAt" timestamp);
 CREATE TABLE "LocalTemplate" ("id" text PRIMARY KEY,"instanceId" text,"name" text,"language" text,"components" jsonb,"enabled" boolean,"version" integer,"deletedAt" timestamp,"createdAt" timestamp,"updatedAt" timestamp);
+CREATE TABLE "Template" ("id" text PRIMARY KEY,"instanceId" text,"templateId" text UNIQUE,"name" text UNIQUE,"template" jsonb,"webhookUrl" text,"createdAt" timestamp,"updatedAt" timestamp);
+CREATE TABLE "IntegrationSession" ("id" text PRIMARY KEY,"instanceId" text,"sessionId" text,"remoteJid" text,"pushName" text,"status" text,"awaitUser" boolean,"context" jsonb,"type" text,"createdAt" timestamp,"updatedAt" timestamp,"parameters" jsonb,"botId" text);
 CREATE TABLE "ManagerOptionalServiceSetting" ("service" text PRIMARY KEY,"enabled" boolean,"pendingDisable" boolean,"version" integer,"createdAt" timestamp,"updatedAt" timestamp);
 CREATE TABLE "ManagerEmbeddingSetting" ("id" integer PRIMARY KEY,"configured" boolean,"enabled" boolean,"allowedOrigins" jsonb,"version" integer,"createdAt" timestamp,"updatedAt" timestamp);
 CREATE TABLE "StorageCleanupPolicy" ("id" integer PRIMARY KEY,"enabled" boolean,"statusRetentionHours" integer,"runEveryHours" integer,"orphanCleanupEnabled" boolean,"orphanRetentionHours" integer,"rules" jsonb,"version" integer,"lastRunAt" timestamp,"nextRunAt" timestamp,"leaseUntil" timestamp,"createdAt" timestamp,"updatedAt" timestamp);
@@ -75,6 +77,8 @@ INSERT INTO "Message" ("id","instanceId","key","pushName","participant","message
 INSERT INTO "MessageUpdate" VALUES('receipt-one','ci_node_one','node-db-msg-1','MSG-ONE','5571999999999@s.whatsapp.net',true,NULL,NULL,'DELIVERY_ACK'),('receipt-duplicate','ci_node_one','node-db-msg-1','MSG-ONE','5571999999999@s.whatsapp.net',true,NULL,NULL,'DELIVERY_ACK');
 INSERT INTO "Label" VALUES('node-label-1','ci_node_one','label-one','Cliente','3',NULL,'2026-01-01','2026-01-02');
 INSERT INTO "LocalTemplate" VALUES('lt-node-one','ci_node_one','ola','pt_BR','[{"type":"BODY","text":"Olá {{1}}"}]',true,2,NULL,'2026-01-01','2026-01-02');
+INSERT INTO "Template" VALUES('source-template','ci_cloud_valid','123456789123','fixture_template','{"id":"123456789123","status":"PENDING"}','https://fixture.invalid/template?secret=synthetic-template-hook','2026-01-01','2026-01-02');
+INSERT INTO "IntegrationSession" VALUES('source-session-one','ci_node_one','remote-session','5571999999999@s.whatsapp.net','Fixture','opened',true,'{"secret":"synthetic-session-context","big":9007199254740997}','n8n','2026-01-01','2026-01-02','{"field":"example"}','n8n-one'),('source-session-two','ci_node_one','remote-session','5571999999999@s.whatsapp.net',NULL,'paused',false,NULL,'n8n',NULL,'2026-01-02',NULL,'deleted-bot');
 INSERT INTO "ManagerOptionalServiceSetting" VALUES('pusher',true,true,5,'2026-01-01','2026-01-02');
 INSERT INTO "ManagerEmbeddingSetting" VALUES(1,true,true,'["https://embed.fixture.invalid"]',7,'2026-01-01','2026-01-02');
 INSERT INTO "StorageCleanupPolicy" VALUES(1,true,48,2,true,72,'[{"resource":"media","enabled":true}]',3,'2026-01-01','2026-01-02','2026-01-03','2026-01-01','2026-01-02');
@@ -140,11 +144,11 @@ func TestNodeMigrationReadOnlyPlanAndImport(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			if plan.Mapped["ManagerOptionalServiceSetting"] != 1 || plan.Mapped["ManagerEmbeddingSetting"] != 1 || plan.Mapped["StorageCleanupPolicy"] != 1 || plan.Mapped["StorageCleanupExecution"] != 2 || plan.Unmapped["StorageCleanupExecution.unsupportedProvider"] != 1 || plan.Adjustments["managerSettingsRequireReview"] != 3 || plan.Adjustments["cleanupExecutionInterrupted"] != 1 || plan.Mapped["Instance"] != 3 || plan.Mapped["Message"] != 3 || plan.Adjustments["metaBusinessLocalTokenRotated"] != 1 || plan.Adjustments["metaBusinessRequiresVerification"] != 1 || plan.PairingRequired != 2 || plan.Unmapped["Session"] != 1 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Mapped["Chat"] != 2 || plan.Mapped["Contact"] != 1 || plan.Mapped["Chatwoot"] != 1 || plan.Mapped["MetaCompatibility"] != 2 || plan.Mapped["OpenaiCreds"] != 1 || plan.Mapped["OpenaiBot"] != 1 || plan.Mapped["N8n"] != 1 || plan.Mapped["N8nSetting"] != 2 || plan.Adjustments["botRequiresActivation"] != 2 || plan.Adjustments["botFallbackNotMapped"] != 1 || plan.Adjustments["chatwootRequiresSecretAndInboxValidation"] != 1 || plan.Adjustments["chatwootBulkImportOrMergeNotSupported"] != 1 || plan.Adjustments["metaCompatibilityRequiresActivation"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 || !plan.RequiresPartialApproval || plan.Applied {
+			if plan.Mapped["Template"] != 1 || plan.Mapped["IntegrationSession"] != 2 || plan.Adjustments["integrationSnapshotRequiresVerification"] != 3 || plan.Mapped["ManagerOptionalServiceSetting"] != 1 || plan.Mapped["ManagerEmbeddingSetting"] != 1 || plan.Mapped["StorageCleanupPolicy"] != 1 || plan.Mapped["StorageCleanupExecution"] != 2 || plan.Unmapped["StorageCleanupExecution.unsupportedProvider"] != 1 || plan.Adjustments["managerSettingsRequireReview"] != 3 || plan.Adjustments["cleanupExecutionInterrupted"] != 1 || plan.Mapped["Instance"] != 3 || plan.Mapped["Message"] != 3 || plan.Adjustments["metaBusinessLocalTokenRotated"] != 1 || plan.Adjustments["metaBusinessRequiresVerification"] != 1 || plan.PairingRequired != 2 || plan.Unmapped["Session"] != 1 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Mapped["Chat"] != 2 || plan.Mapped["Contact"] != 1 || plan.Mapped["Chatwoot"] != 1 || plan.Mapped["MetaCompatibility"] != 2 || plan.Mapped["OpenaiCreds"] != 1 || plan.Mapped["OpenaiBot"] != 1 || plan.Mapped["N8n"] != 1 || plan.Mapped["N8nSetting"] != 2 || plan.Adjustments["botRequiresActivation"] != 2 || plan.Adjustments["botFallbackNotMapped"] != 1 || plan.Adjustments["chatwootRequiresSecretAndInboxValidation"] != 1 || plan.Adjustments["chatwootBulkImportOrMergeNotSupported"] != 1 || plan.Adjustments["metaCompatibilityRequiresActivation"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 || !plan.RequiresPartialApproval || plan.Applied {
 				t.Fatalf("incorrect plan: %+v", plan)
 			}
 			encoded, _ := json.Marshal(plan)
-			for _, secret := range []string{"synthetic-node-token", "synthetic-do-not-extract", "synthetic-proxy-password", "synthetic-pusher-secret", "synthetic-chatwoot-token", "synthetic-openai-api-key", "synthetic-n8n-password", "synthetic-meta-access-token", "unmapped-provider-secret", "fixture.invalid", "Olá", "5571999999999"} {
+			for _, secret := range []string{"synthetic-node-token", "synthetic-do-not-extract", "synthetic-proxy-password", "synthetic-pusher-secret", "synthetic-chatwoot-token", "synthetic-openai-api-key", "synthetic-n8n-password", "synthetic-meta-access-token", "unmapped-provider-secret", "synthetic-template-hook", "synthetic-session-context", "fixture.invalid", "Olá", "5571999999999"} {
 				if bytes.Contains(encoded, []byte(secret)) {
 					t.Fatal("plan disclosed source data")
 				}
@@ -176,6 +180,7 @@ func TestNodeMigrationReadOnlyPlanAndImport(t *testing.T) {
 				t.Fatal(e)
 			}
 			assertImportedManager(t, s)
+			assertImportedIntegration(t, s)
 			i, e := s.Get("node-one")
 			if e != nil || i.ID != "ci_node_one" || i.Integration != "WHATSAPP-WHATSMEOW" || i.Status != "close" || i.ProfileName != "Fixture Å" {
 				s.Close()
@@ -407,7 +412,7 @@ func TestNodeMigrationTargetRollback(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer s.Close()
-	for _, table := range []string{"instances", "messages", "node_migration_instances", "node_migration_runs", "manager_settings", "storage_executions"} {
+	for _, table := range []string{"instances", "messages", "node_migration_instances", "node_migration_runs", "manager_settings", "storage_executions", "integration_records"} {
 		var n int
 		if e = s.db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); e != nil || n != 0 {
 			t.Fatal("partial migration committed")
@@ -496,7 +501,7 @@ func TestNodeMigrationMySQLSource(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if plan.Mapped["ManagerOptionalServiceSetting"] != 1 || plan.Mapped["ManagerEmbeddingSetting"] != 1 || plan.Mapped["StorageCleanupPolicy"] != 1 || plan.Mapped["StorageCleanupExecution"] != 2 || plan.Unmapped["StorageCleanupExecution.unsupportedProvider"] != 1 || plan.Adjustments["managerSettingsRequireReview"] != 3 || plan.Adjustments["cleanupExecutionInterrupted"] != 1 || plan.SourceProvider != "mysql" || plan.Mapped["OpenaiCreds"] != 1 || plan.Mapped["N8n"] != 1 || plan.Adjustments["botFallbackNotMapped"] != 1 || plan.Mapped["Chatwoot"] != 1 || plan.Mapped["MetaCompatibility"] != 2 || plan.Adjustments["chatwootRequiresSecretAndInboxValidation"] != 1 || plan.Adjustments["metaCompatibilityRequiresActivation"] != 1 || plan.Mapped["Instance"] != 3 || plan.Mapped["Message"] != 3 || plan.Adjustments["metaBusinessLocalTokenRotated"] != 1 || plan.Adjustments["metaBusinessRequiresVerification"] != 1 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 {
+	if plan.Mapped["Template"] != 1 || plan.Mapped["IntegrationSession"] != 2 || plan.Adjustments["integrationSnapshotRequiresVerification"] != 3 || plan.Mapped["ManagerOptionalServiceSetting"] != 1 || plan.Mapped["ManagerEmbeddingSetting"] != 1 || plan.Mapped["StorageCleanupPolicy"] != 1 || plan.Mapped["StorageCleanupExecution"] != 2 || plan.Unmapped["StorageCleanupExecution.unsupportedProvider"] != 1 || plan.Adjustments["managerSettingsRequireReview"] != 3 || plan.Adjustments["cleanupExecutionInterrupted"] != 1 || plan.SourceProvider != "mysql" || plan.Mapped["OpenaiCreds"] != 1 || plan.Mapped["N8n"] != 1 || plan.Adjustments["botFallbackNotMapped"] != 1 || plan.Mapped["Chatwoot"] != 1 || plan.Mapped["MetaCompatibility"] != 2 || plan.Adjustments["chatwootRequiresSecretAndInboxValidation"] != 1 || plan.Adjustments["metaCompatibilityRequiresActivation"] != 1 || plan.Mapped["Instance"] != 3 || plan.Mapped["Message"] != 3 || plan.Adjustments["metaBusinessLocalTokenRotated"] != 1 || plan.Adjustments["metaBusinessRequiresVerification"] != 1 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 {
 		t.Fatal("MySQL source plan mismatch")
 	}
 	opts.ExpectedPlan = plan.PlanSHA256
@@ -511,6 +516,7 @@ func TestNodeMigrationMySQLSource(t *testing.T) {
 	}
 	defer s.Close()
 	assertImportedManager(t, s)
+	assertImportedIntegration(t, s)
 	m, e := s.Message("ci_node_one", "MSG-ONE", "5571999999999@s.whatsapp.net")
 	if e != nil || !bytes.Contains(m.Message, []byte("9007199254740997")) {
 		t.Fatal("MySQL source JSON precision lost")

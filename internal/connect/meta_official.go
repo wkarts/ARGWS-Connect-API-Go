@@ -686,12 +686,26 @@ func (s *Server) metaTemplateAction(w http.ResponseWriter, r *http.Request) {
 			writeError(w, e)
 			return
 		}
+		hook := ""
+		if in["webhookUrl"] != nil {
+			var ok bool
+			hook, ok = in["webhookUrl"].(string)
+			if !ok || len(hook) > 500 || (hook != "" && validURL(hook) != nil) {
+				writeError(w, bad("Invalid template webhook URL"))
+				return
+			}
+		}
 		v, e := s.metaJSON(ctx, "POST", path, b.Token, payload)
 		if e != nil {
 			writeError(w, e)
 			return
 		}
-		write(w, 201, Object{"templateId": str(v, "id"), "name": payload["name"], "template": v, "instanceId": i.ID})
+		receipt, e := s.store.saveMetaTemplateReceipt(i.ID, str(payload, "name"), hook, v)
+		if e != nil {
+			write(w, 202, Object{"templateId": str(v, "id"), "name": payload["name"], "template": v, "instanceId": i.ID, "warning": "Provider response received; local receipt not confirmed; verify official template before retrying"})
+			return
+		}
+		write(w, 201, receipt)
 	case "edit", "delete":
 		// Check target belongs to the configured WABA before any official mutation.
 		id, name := str(in, "templateId"), str(in, "name")
@@ -746,6 +760,13 @@ func (s *Server) metaTemplateAction(w http.ResponseWriter, r *http.Request) {
 			if e != nil {
 				writeError(w, e)
 				return
+			}
+			// Only an affirmative provider deletion permits local receipt removal.
+			if boolv(v, "success") {
+				if e = s.store.removeMetaTemplateReceipt(i.ID, name, id); e != nil {
+					write(w, 202, Object{"provider": v, "warning": "Provider removed template; local cleanup not confirmed"})
+					return
+				}
 			}
 			write(w, 200, v)
 			return

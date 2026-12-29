@@ -18,6 +18,11 @@ import (
 )
 
 func TestMySQLDialect(t *testing.T) {
+	recordDDL := mysqlTableDDL("CREATE TABLE IF NOT EXISTS integration_records(instance_id TEXT NOT NULL,record_kind TEXT NOT NULL,id TEXT NOT NULL,remote_id TEXT NOT NULL,record_name TEXT NOT NULL,cipher TEXT NOT NULL,PRIMARY KEY(instance_id,record_kind,id))")
+	if !strings.Contains(recordDDL, "record_kind VARCHAR(191)") || !strings.Contains(recordDDL, "remote_id LONGTEXT") || !strings.Contains(recordDDL, "record_name LONGTEXT") {
+		t.Fatal("integration record DDL incorrect")
+	}
+
 	// MySQL 8.4 JSON_UNQUOTE returns utf8mb4_bin while the application
 	// connection uses utf8mb4_0900_bin. Explicitly reconcile before equality.
 	filter := mysqlQuery("SELECT body FROM messages WHERE json_extract(body,'$.key.fromMe')=1")

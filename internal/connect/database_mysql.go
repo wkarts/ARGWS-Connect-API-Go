@@ -216,7 +216,7 @@ var mysqlIdentifier = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
 // LONGTEXT/LONGBLOB. Strict SQL mode rejects, never truncates, an incompatible
 // external identifier. No new application-level message limits.
 var mysqlIndexed = map[string]bool{
-	"id": true, "instance_id": true, "name": true, "provider": true, "jid": true, "message_id": true, "conversation_id": true, "remote_name": true, "mode": true, "status": true, "idem": true, "token_hash": true, "phone_id": true, "event_id": true, "request_hash": true, "key_id": true, "remote_jid": true, "status_id": true, "viewer": true, "language": true, "plan_sha256": true, "key": true, "bot_id": true,
+	"id": true, "record_kind": true, "instance_id": true, "name": true, "provider": true, "jid": true, "message_id": true, "conversation_id": true, "remote_name": true, "mode": true, "status": true, "idem": true, "token_hash": true, "phone_id": true, "event_id": true, "request_hash": true, "key_id": true, "remote_jid": true, "status_id": true, "viewer": true, "language": true, "plan_sha256": true, "key": true, "bot_id": true,
 }
 
 func mysqlTableDDL(q string) string {

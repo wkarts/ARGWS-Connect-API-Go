@@ -38,6 +38,18 @@ func storageMigrationFixture(t *testing.T, dir string, o databaseOptions) {
 	if e = s.graphMediaInsert(media); e != nil {
 		t.Fatal(e)
 	}
+	tx, e := s.db.Begin()
+	if e != nil {
+		t.Fatal(e)
+	}
+	row := Object{"id": "history-id", "instanceId": i.ID, "sessionId": "my-remote", "remoteJid": "50000@s.whatsapp.net", "status": "paused", "awaitUser": true, "context": Object{"secret": "fixture-history"}, "updatedAt": "2026-01-02T00:00:00Z"}
+	if e = writeNodeIntegrationRecord(s, tx, "IntegrationSession", row); e != nil {
+		tx.Rollback()
+		t.Fatal(e)
+	}
+	if e = tx.Commit(); e != nil {
+		t.Fatal(e)
+	}
 	// Synthetic WhatsMeow SQLite schema, created offline by the actual factory.
 	factory := WhatsMeowFactory(dir)
 	engine, e := factory(i, func(Event) {})
@@ -58,7 +70,7 @@ func TestStorageMigrationSQLiteRoundtrip(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if plan.PlanSHA256 == "" || plan.Rows["instances"] != 1 || plan.Rows["messages"] != 2 || plan.Rows["graph_media"] != 1 || plan.SessionFiles == 0 || len(plan.Pending) != 0 {
+	if plan.PlanSHA256 == "" || plan.Rows["instances"] != 1 || plan.Rows["messages"] != 2 || plan.Rows["graph_media"] != 1 || plan.Rows["integration_records"] != 1 || plan.SessionFiles == 0 || len(plan.Pending) != 0 {
 		t.Fatalf("plan: %+v", plan)
 	}
 	if entries, e := os.ReadDir(dst); e != nil || len(entries) != 0 {
@@ -109,6 +121,10 @@ func TestStorageMigrationSQLiteRoundtrip(t *testing.T) {
 	media, e := s.graphMediaGet("fixture-instance", "fixture-media")
 	if e != nil || len(media.Data) != 4 || media.Data[2] != 255 {
 		t.Fatal("Graph media binary lost")
+	}
+	history, e := s.integrationRecord("fixture-instance", historicalBotSessionRecord, "history-id")
+	if e != nil || str(asObject(history["context"]), "secret") != "fixture-history" || !boolv(history, "historical") {
+		t.Fatal("encrypted integration history lost")
 	}
 	// Source is still intact and dry-run produces the original digest.
 	after, e := MigrateStorage(ctx, StorageMigrationOptions{SourceDir: src, TargetDir: dst, SourceProvider: "sqlite", TargetProvider: "sqlite"})
@@ -227,6 +243,11 @@ func testStorageRemoteRoundtrip(t *testing.T, remote databaseOptions, remoteDir 
 	if e != nil {
 		t.Fatal(e)
 	}
+	history, e := s.integrationRecord("fixture-instance", historicalBotSessionRecord, "history-id")
+	if e != nil || str(asObject(history["context"]), "secret") != "fixture-history" {
+		s.Close()
+		t.Fatal("remote encrypted integration history mismatch")
+	}
 	if _, e = s.db.Exec("INSERT INTO messages(instance_id,id,remote_jid,ts,body) VALUES(?,?,?,?,?)", "fixture-instance", "new", "50000@s.whatsapp.net", int64(9007199254740993), "{}"); e != nil {
 		s.Close()
 		t.Fatal("remote sequence collision", e)
@@ -255,6 +276,10 @@ func testStorageRemoteRoundtrip(t *testing.T, remote databaseOptions, remoteDir 
 	defer s.Close()
 	if token, e := s.Token("fixture-instance"); e != nil || token != "synthetic-token-portability" {
 		t.Fatal("remote roundtrip token mismatch")
+	}
+	history, e = s.integrationRecord("fixture-instance", historicalBotSessionRecord, "history-id")
+	if e != nil || str(asObject(history["context"]), "secret") != "fixture-history" {
+		t.Fatal("reverse encrypted integration history mismatch")
 	}
 	var id string
 	if e = s.db.QueryRow("SELECT id FROM messages ORDER BY ts DESC,rowid DESC LIMIT 1").Scan(&id); e != nil || id != "new" {
@@ -314,10 +339,14 @@ func TestStorageMigrationLegacyWithoutGraphMedia(t *testing.T) {
 		s.Close()
 		t.Fatal(e)
 	}
+	if _, e = s.db.Exec("DROP TABLE integration_records"); e != nil {
+		s.Close()
+		t.Fatal(e)
+	}
 	s.Close()
 	o := StorageMigrationOptions{SourceDir: src, TargetDir: dst, SourceProvider: "sqlite", TargetProvider: "sqlite"}
 	plan, e := MigrateStorage(ctx, o)
-	if e != nil || !plan.SourceLegacyWithoutGraphMedia || plan.Rows["graph_media"] != 0 {
+	if e != nil || !plan.SourceLegacyWithoutIntegrationRecords || !plan.SourceLegacyWithoutGraphMedia || plan.Rows["graph_media"] != 0 {
 		t.Fatalf("legacy plan %+v %v", plan, e)
 	}
 	o.ExpectedPlan = plan.PlanSHA256
@@ -340,5 +369,32 @@ func TestStorageMigrationLegacyWithoutGraphMedia(t *testing.T) {
 	var count int
 	if e = db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name='graph_media'").Scan(&count); e != nil || count != 0 {
 		t.Fatal("legacy source modified")
+	}
+}
+
+func TestStorageMigrationLegacyWithoutIntegrationRecords(t *testing.T) {
+	ctx := context.Background()
+	src, dst := t.TempDir(), t.TempDir()
+	storageMigrationFixture(t, src, databaseOptions{provider: "sqlite"})
+	s, e := OpenStore(src)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.db.Exec("DROP TABLE integration_records"); e != nil {
+		s.Close()
+		t.Fatal(e)
+	}
+	s.Close()
+	o := StorageMigrationOptions{SourceDir: src, TargetDir: dst, SourceProvider: "sqlite", TargetProvider: "sqlite"}
+	p, e := MigrateStorage(ctx, o)
+	if e != nil || !p.SourceLegacyWithoutIntegrationRecords || p.SourceLegacyWithoutGraphMedia || p.Rows["integration_records"] != 0 || p.Rows["graph_media"] != 1 {
+		t.Fatalf("legacy layout %v", e)
+	}
+	o.ExpectedPlan = p.PlanSHA256
+	if _, e = MigrateStorage(ctx, o); e != nil {
+		t.Fatal(e)
+	}
+	if e = ActivateStorageMigration(ctx, dst, "sqlite", "", "", p.PlanSHA256); e != nil {
+		t.Fatal(e)
 	}
 }
