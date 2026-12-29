@@ -33,14 +33,15 @@ func openStoreConfigured(dir string) (*Store, error) {
 	return openStoreWithOptions(dir, o)
 }
 func openStoreWithOptions(dir string, o databaseOptions) (*Store, error) {
-	if o.provider != "sqlite" && o.provider != "postgresql" {
+	if o.provider != "sqlite" && o.provider != "postgresql" && o.provider != "mysql" {
 		return nil, errors.New("unsupported database backend")
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
 	pg := o.provider == "postgresql"
-	marker, err := markerFor(dir, pg)
+	remote := pg || o.provider == "mysql"
+	marker, err := markerFor(dir, remote)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +49,7 @@ func openStoreWithOptions(dir string, o databaseOptions) (*Store, error) {
 	if marker != "" {
 		key, err = os.ReadFile(filepath.Join(dir, "token.key"))
 		if err != nil || len(key) != 32 {
-			return nil, errors.New("PostgreSQL installation requires its original token encryption key")
+			return nil, errors.New("external database installation requires its original token encryption key")
 		}
 	} else {
 		key, err = loadKey(filepath.Join(dir, "token.key"))
@@ -69,6 +70,8 @@ func openStoreWithOptions(dir string, o databaseOptions) (*Store, error) {
 	path := filepath.Join(dir, "connect.db")
 	if pg {
 		db, _, err = openPostgres(dir, o, key, marker)
+	} else if o.provider == "mysql" {
+		db, _, err = openMySQL(dir, o, key, marker)
 	} else {
 		var native *sql.DB
 		native, err = sql.Open("sqlite3", "file:"+path+"?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000")
@@ -83,12 +86,15 @@ func openStoreWithOptions(dir string, o databaseOptions) (*Store, error) {
 	s := &Store{db: db, box: box}
 	if err = s.init(); err != nil {
 		db.Close()
-		if pg {
-			return nil, errors.New("PostgreSQL schema initialization failed")
+		if o.provider == "mysql" {
+			return nil, err
+		}
+		if remote {
+			return nil, errors.New("external database schema initialization failed")
 		}
 		return nil, err
 	}
-	if !pg {
+	if !remote {
 		if err = os.Chmod(path, 0600); err != nil {
 			db.Close()
 			return nil, err
@@ -96,8 +102,8 @@ func openStoreWithOptions(dir string, o databaseOptions) (*Store, error) {
 	}
 	return s, nil
 }
-func (s *Store) init() error {
-	_, e := s.db.Exec(`
+
+const applicationSchemaDDL = `
 CREATE TABLE IF NOT EXISTS storage_executions(id TEXT PRIMARY KEY,ts INTEGER NOT NULL,body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS diagnostic_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,ts INTEGER NOT NULL,level TEXT NOT NULL,category TEXT NOT NULL,code TEXT NOT NULL,trace TEXT NOT NULL,call TEXT NOT NULL,instance TEXT NOT NULL,body TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS diagnostic_ts ON diagnostic_events(ts);
@@ -146,8 +152,13 @@ CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(next_at,id);
 CREATE TABLE IF NOT EXISTS node_migration_runs(plan_sha256 TEXT PRIMARY KEY,applied_at TEXT NOT NULL,report TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS node_migration_instances(instance_id TEXT PRIMARY KEY,source_provider TEXT NOT NULL,source_state TEXT NOT NULL,FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS node_chat_metadata(instance_id TEXT NOT NULL,remote_jid TEXT NOT NULL,updated_ts INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(instance_id,remote_jid),FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
-CREATE TABLE IF NOT EXISTS node_contact_metadata(instance_id TEXT NOT NULL,remote_jid TEXT NOT NULL,source_id TEXT NOT NULL,push_name TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(instance_id,remote_jid),FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
-`)
+CREATE TABLE IF NOT EXISTS node_contact_metadata(instance_id TEXT NOT NULL,remote_jid TEXT NOT NULL,source_id TEXT NOT NULL,push_name TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(instance_id,remote_jid),FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);`
+
+func (s *Store) init() error {
+	if s.db.mysql {
+		return initializeMySQL(s.db.DB, applicationSchemaDDL)
+	}
+	_, e := s.db.Exec(applicationSchemaDDL)
 	return e
 }
 func (s *Store) Close() error { return s.db.Close() }

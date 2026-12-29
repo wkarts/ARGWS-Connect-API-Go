@@ -84,3 +84,17 @@ func TestServiceDatabaseConfiguration(t *testing.T) {
 		t.Fatal("credential rotation blocked")
 	}
 }
+
+func TestServiceMySQLConfiguration(t *testing.T) {
+	cfg, e := decodeServiceConfig(strings.NewReader(`{"AUTHENTICATION_API_KEY":"synthetic-fixture-key","DATABASE_PROVIDER":"mysql","DATABASE_CONNECTION_URI":"mysql://fixture:secret@db/connect_go?tls=true","DATABASE_SCHEMA":"connect_go"}`))
+	if e != nil {
+		t.Fatal(e)
+	}
+	fields := serviceConfigInfo(cfg)["fields"].(map[string]string)
+	if fields["DATABASE_PROVIDER"] != "mysql" || fields["DATABASE_SCHEMA"] != "connect_go" || fields["DATABASE_CONNECTION_URI"] != "" {
+		t.Fatal("MySQL metadata/configuration exposed")
+	}
+	if _, e = mergeServiceConfig(cfg, map[string]string{"DATABASE_PROVIDER": "sqlite", "DATABASE_SCHEMA": "", "DATABASE_CONNECTION_URI": ""}); e == nil {
+		t.Fatal("implicit database migration accepted")
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 )
@@ -50,8 +51,14 @@ func parseDatabaseOptions(provider, uri, schema string) (databaseOptions, error)
 		if _, e := postgresURI(o); e != nil {
 			return o, e
 		}
+	case "mysql":
+		_, name, e := mysqlConnection(o)
+		if e != nil {
+			return o, e
+		}
+		o.schema = name
 	default:
-		return o, errors.New("unsupported DATABASE_PROVIDER; use sqlite or postgresql")
+		return o, errors.New("unsupported DATABASE_PROVIDER; use sqlite, postgresql or mysql")
 	}
 	return o, nil
 }
@@ -152,10 +159,12 @@ func postgresQuery(q string) string {
 type portableDB struct {
 	*sql.DB
 	postgres bool
+	mysql    bool
 }
 type portableTx struct {
 	*sql.Tx
 	postgres bool
+	mysql    bool
 }
 
 func portableQuery(pg bool, q string, args []any) (string, []any) {
@@ -182,23 +191,58 @@ func portableQuery(pg bool, q string, args []any) (string, []any) {
 }
 
 func (d *portableDB) Exec(q string, a ...any) (sql.Result, error) {
+	if d.mysql {
+		if !mysqlUpsert(q) {
+			return mysqlExec(d.DB, q, a...)
+		}
+		tx, e := d.DB.Begin()
+		if e != nil {
+			return nil, e
+		}
+		defer tx.Rollback()
+		r, e := mysqlExec(tx, q, a...)
+		if e != nil {
+			return nil, e
+		}
+		if e = tx.Commit(); e != nil {
+			return nil, e
+		}
+		return r, nil
+	}
+
 	q, a = portableQuery(d.postgres, q, a)
 	return d.DB.Exec(q, a...)
 }
 func (d *portableDB) Query(q string, a ...any) (*sql.Rows, error) {
-	q, a = portableQuery(d.postgres, q, a)
+	if d.mysql {
+		q = mysqlQuery(q)
+	} else {
+		q, a = portableQuery(d.postgres, q, a)
+	}
 	return d.DB.Query(q, a...)
 }
 func (d *portableDB) QueryContext(ctx context.Context, q string, a ...any) (*sql.Rows, error) {
-	q, a = portableQuery(d.postgres, q, a)
+	if d.mysql {
+		q = mysqlQuery(q)
+	} else {
+		q, a = portableQuery(d.postgres, q, a)
+	}
 	return d.DB.QueryContext(ctx, q, a...)
 }
 func (d *portableDB) QueryRow(q string, a ...any) *sql.Row {
-	q, a = portableQuery(d.postgres, q, a)
+	if d.mysql {
+		q = mysqlQuery(q)
+	} else {
+		q, a = portableQuery(d.postgres, q, a)
+	}
 	return d.DB.QueryRow(q, a...)
 }
 func (d *portableDB) QueryRowContext(ctx context.Context, q string, a ...any) *sql.Row {
-	q, a = portableQuery(d.postgres, q, a)
+	if d.mysql {
+		q = mysqlQuery(q)
+	} else {
+		q, a = portableQuery(d.postgres, q, a)
+	}
 	return d.DB.QueryRowContext(ctx, q, a...)
 }
 func (d *portableDB) Begin() (*portableTx, error) {
@@ -206,18 +250,29 @@ func (d *portableDB) Begin() (*portableTx, error) {
 	if e != nil {
 		return nil, e
 	}
-	return &portableTx{t, d.postgres}, nil
+	return &portableTx{Tx: t, postgres: d.postgres, mysql: d.mysql}, nil
 }
 func (t *portableTx) Exec(q string, a ...any) (sql.Result, error) {
+	if t.mysql {
+		return mysqlExec(t.Tx, q, a...)
+	}
 	q, a = portableQuery(t.postgres, q, a)
 	return t.Tx.Exec(q, a...)
 }
 func (t *portableTx) Query(q string, a ...any) (*sql.Rows, error) {
-	q, a = portableQuery(t.postgres, q, a)
+	if t.mysql {
+		q = mysqlQuery(q)
+	} else {
+		q, a = portableQuery(t.postgres, q, a)
+	}
 	return t.Tx.Query(q, a...)
 }
 func (t *portableTx) QueryRow(q string, a ...any) *sql.Row {
-	q, a = portableQuery(t.postgres, q, a)
+	if t.mysql {
+		q = mysqlQuery(q)
+	} else {
+		q, a = portableQuery(t.postgres, q, a)
+	}
 	return t.Tx.QueryRow(q, a...)
 }
 
@@ -230,7 +285,7 @@ func markerFor(dir string, pg bool) (string, error) {
 	if e == nil {
 		id := strings.TrimSpace(string(p))
 		if !pg {
-			return "", errors.New("DATA_DIR belongs to a PostgreSQL installation; explicit migration required")
+			return "", errors.New("DATA_DIR belongs to an external database installation; explicit migration required")
 		}
 		if _, e := uuid.Parse(id); e != nil {
 			return "", errors.New("invalid database backend marker")
@@ -373,6 +428,9 @@ func ValidateDatabaseConfiguration(provider, uri, schema string) error {
 	return e
 }
 func (d *portableDB) provider() string {
+	if d.mysql {
+		return "mysql"
+	}
 	if d.postgres {
 		return "postgresql"
 	}
@@ -384,6 +442,24 @@ func probeDatabase(ctx context.Context) error {
 		return e
 	}
 	if o.provider == "sqlite" {
+		return nil
+	}
+	if o.provider == "mysql" {
+		cfg, _, e := mysqlConnection(o)
+		if e != nil {
+			return e
+		}
+		conn, e := mysql.NewConnector(cfg)
+		if e != nil {
+			return errors.New("invalid MySQL configuration")
+		}
+		db := sql.OpenDB(conn)
+		defer db.Close()
+		probe, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if e = db.PingContext(probe); e != nil {
+			return errors.New("MySQL authentication or connection failed")
+		}
 		return nil
 	}
 	uri, e := postgresURI(o)

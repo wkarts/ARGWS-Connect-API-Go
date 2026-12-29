@@ -14,24 +14,7 @@ import (
 	"github.com/lib/pq"
 )
 
-func nodeFixture(t *testing.T) (databaseOptions, *sql.DB) {
-	t.Helper()
-	o, _ := pgFixture(t)
-	db, e := sql.Open("postgres", o.uri)
-	if e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(func() { db.Close() })
-	tx, e := db.Begin()
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer tx.Rollback()
-	if _, e = tx.Exec("CREATE SCHEMA " + pq.QuoteIdentifier(o.schema) + "; SET LOCAL search_path=" + pq.QuoteIdentifier(o.schema)); e != nil {
-		t.Fatal(e)
-	}
-	// Exact audited Prisma column spellings/types, synthetic records only.
-	ddl := `
+const nodeFixtureDDL = `
 CREATE TABLE "Instance" ("id" text PRIMARY KEY,"name" text UNIQUE NOT NULL,"integration" text,"number" text,"token" text,"ownerJid" text,"profileName" text,"createdAt" timestamp,"connectionStatus" text,"businessId" text,"profilePicUrl" text,"clientName" text,"disconnectionReasonCode" integer,"disconnectionObject" jsonb,"disconnectionAt" timestamp,"updatedAt" timestamp);
 CREATE TABLE "Setting" ("id" text PRIMARY KEY,"instanceId" text UNIQUE,"rejectCall" boolean,"msgCall" text,"groupsIgnore" boolean,"alwaysOnline" boolean,"readMessages" boolean,"readStatus" boolean,"syncFullHistory" boolean,"voipMaxConcurrentCalls" integer);
 CREATE TABLE "Webhook" ("id" text PRIMARY KEY,"instanceId" text UNIQUE,"url" text,"headers" jsonb,"enabled" boolean,"events" jsonb,"webhookByEvents" boolean,"webhookBase64" boolean,"phoneNumbers" jsonb,"additionalTargets" jsonb);
@@ -66,7 +49,25 @@ INSERT INTO "Session" VALUES('session-fixture','ci_node_one','synthetic-do-not-e
 INSERT INTO "Chat" VALUES('chat-fixture','ci_node_two','5571999999999@s.whatsapp.net','Histórico','["label-one"]','2026-01-01','2026-01-02',3),('chat-empty','ci_node_one','5571111111111@s.whatsapp.net','Sem mensagens','[]','2026-01-01','2026-01-04',0);
 INSERT INTO "Contact" VALUES('contact-fixture','ci_node_one','5571111111111@s.whatsapp.net','Cliente histórico','https://fixture.invalid/avatar','2026-01-01','2026-01-04');
 `
-	if _, e = tx.Exec(ddl); e != nil {
+
+func nodeFixture(t *testing.T) (databaseOptions, *sql.DB) {
+	t.Helper()
+	o, _ := pgFixture(t)
+	db, e := sql.Open("postgres", o.uri)
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { db.Close() })
+	tx, e := db.Begin()
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer tx.Rollback()
+	if _, e = tx.Exec("CREATE SCHEMA " + pq.QuoteIdentifier(o.schema) + "; SET LOCAL search_path=" + pq.QuoteIdentifier(o.schema)); e != nil {
+		t.Fatal(e)
+	}
+	// Exact audited Prisma column spellings/types, synthetic records only.
+	if _, e = tx.Exec(nodeFixtureDDL); e != nil {
 		t.Fatal(e)
 	}
 	if e = tx.Commit(); e != nil {
@@ -78,12 +79,21 @@ INSERT INTO "Contact" VALUES('contact-fixture','ci_node_one','5571111111111@s.wh
 func TestNodeMigrationReadOnlyPlanAndImport(t *testing.T) {
 	source, db := nodeFixture(t)
 	ctx := context.Background()
-	for _, backend := range []string{"sqlite", "postgresql"} {
+	backends := []string{"sqlite", "postgresql"}
+	if os.Getenv("CONNECT_TEST_MYSQL_URI") != "" {
+		backends = append(backends, "mysql")
+	}
+	for _, backend := range backends {
 		t.Run(backend, func(t *testing.T) {
 			if backend == "sqlite" {
 				t.Setenv("DATABASE_PROVIDER", "sqlite")
 				t.Setenv("DATABASE_CONNECTION_URI", "")
 				t.Setenv("DATABASE_SCHEMA", "")
+			} else if backend == "mysql" {
+				dest, _ := mysqlFixture(t)
+				t.Setenv("DATABASE_PROVIDER", "mysql")
+				t.Setenv("DATABASE_CONNECTION_URI", dest.uri)
+				t.Setenv("DATABASE_SCHEMA", dest.schema)
 			} else {
 				dest, _ := pgFixture(t)
 				t.Setenv("DATABASE_PROVIDER", "postgresql")
@@ -312,5 +322,78 @@ func TestNodeMigrationChangedSnapshotAndCrossTenantReceipt(t *testing.T) {
 	opts.ExpectedPlan = ""
 	if _, e = MigrateNode(ctx, opts); e == nil {
 		t.Fatal("cross-tenant receipt accepted")
+	}
+}
+
+func mysqlNodeFixtureDDL(raw string) string {
+	var b strings.Builder
+	var literal bool
+	for i := 0; i < len(raw); i++ {
+		ch := raw[i]
+		if ch == '\'' {
+			literal = !literal
+			b.WriteByte(ch)
+			continue
+		}
+		if ch == '"' && !literal {
+			b.WriteByte('`')
+		} else {
+			b.WriteByte(ch)
+		}
+	}
+	v := b.String()
+	v = strings.ReplaceAll(v, "text PRIMARY KEY", "varchar(191) PRIMARY KEY")
+	v = strings.ReplaceAll(v, "text UNIQUE", "varchar(191) UNIQUE")
+	v = strings.ReplaceAll(v, "jsonb", "json")
+	return v
+}
+func TestNodeMigrationMySQLSource(t *testing.T) {
+	src, _ := mysqlFixture(t)
+	cfg, _, e := mysqlConnection(src)
+	if e != nil {
+		t.Fatal(e)
+	}
+	db, e := sql.Open("mysql", cfg.FormatDSN())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	for _, raw := range strings.Split(mysqlNodeFixtureDDL(nodeFixtureDDL), ";") {
+		if q := strings.TrimSpace(raw); q != "" {
+			if _, e = db.Exec(q); e != nil {
+				t.Fatalf("source fixture setup failed: %v", e)
+			}
+		}
+	}
+	t.Setenv("DATABASE_PROVIDER", "sqlite")
+	t.Setenv("DATABASE_CONNECTION_URI", "")
+	t.Setenv("DATABASE_SCHEMA", "")
+	dir := filepath.Join(t.TempDir(), "not-created")
+	opts := NodeMigrationOptions{SourceURI: src.uri, SourceSchema: src.schema, DataDir: dir}
+	plan, e := MigrateNode(context.Background(), opts)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if plan.SourceProvider != "mysql" || plan.Mapped["Instance"] != 2 || plan.Mapped["Message"] != 2 || plan.Unmapped["Instance.unsupportedProvider"] != 1 || plan.Adjustments["duplicateReceiptStatusCoalesced"] != 1 {
+		t.Fatal("MySQL source plan mismatch")
+	}
+	opts.ExpectedPlan = plan.PlanSHA256
+	opts.AllowPartial = true
+	r, e := MigrateNode(context.Background(), opts)
+	if e != nil || !r.Applied {
+		t.Fatalf("MySQL source apply failed: %v", e)
+	}
+	s, e := OpenStore(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	m, e := s.Message("ci_node_one", "MSG-ONE", "5571999999999@s.whatsapp.net")
+	if e != nil || !bytes.Contains(m.Message, []byte("9007199254740997")) {
+		t.Fatal("MySQL source JSON precision lost")
+	}
+	token, e := s.Token("ci_node_one")
+	if e != nil || token != "synthetic-node-token-one" {
+		t.Fatal("MySQL source token mismatch")
 	}
 }

@@ -71,7 +71,7 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{store: store, factory: factory, network: network, tokenHash: digest(key), dataDir: dir, serverURL: serverURL, mux: http.NewServeMux(), engines: map[string]Engine{}, ctx: ctx, cancel: cancel}
-	if store.db.postgres {
+	if store.db.postgres || store.db.mysql {
 		s.databaseLost = make(chan struct{})
 		s.wg.Add(1)
 		go s.watchDatabase()

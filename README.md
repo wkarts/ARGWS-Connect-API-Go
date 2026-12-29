@@ -1,6 +1,6 @@
 # Connect API Go
 
-Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local por padrão, admite PostgreSQL externo opcional para os metadados e mantém as sessões no armazenamento local do próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
+Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local por padrão, admite PostgreSQL e MySQL 8.4 externos opcionais para os metadados (MySQL em validação) e mantém as sessões no armazenamento local do próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
 
 ## Escopo desta versão candidata 0.6.0
 
@@ -29,7 +29,7 @@ Notas de voz exigem OGG/Opus já normalizado, stickers WebP e fotos do perfil/gr
 WhatsMeow usa protocolo do WhatsApp Web, não a API oficial Cloud, e pode sofrer alterações do serviço ou restrições de conta. Não publicitar como integração homologada pela Meta.
 
 ## Banco de dados
-SQLite é integrado e continua padrão. PostgreSQL é uma opção de metadados persistentes já exercitada com servidor PostgreSQL real isolado, sem alteração de contratos REST, sem Redis obrigatório e sem mudança de porta HTTP. A configuração Windows/Compose admite a opção; as sessões WhatsMeow e a chave local permanecem em DATA_DIR. A troca de banco existente é bloqueada até migração explícita; não é uma conversão automática de bases Prisma, nem uma implantação multi-réplica. O importador offline de metadados Node/PostgreSQL já está disponível para homologação (consulte [NODE-MIGRATION.md](docs/NODE-MIGRATION.md)); MySQL e conversão de sessões ainda estão pendentes. Consulte [configuração, segurança, backup e testes](docs/DATABASE.md).
+SQLite é integrado e continua padrão. PostgreSQL é uma opção de metadados persistentes já exercitada com servidor PostgreSQL real isolado, sem alteração de contratos REST, sem Redis obrigatório e sem mudança de porta HTTP. A configuração Windows/Compose admite a opção; as sessões WhatsMeow e a chave local permanecem em DATA_DIR. A troca de banco existente é bloqueada até migração explícita; não é uma conversão automática de bases Prisma, nem uma implantação multi-réplica. O importador offline de metadados Node/PostgreSQL já está disponível para homologação (consulte [NODE-MIGRATION.md](docs/NODE-MIGRATION.md)); MySQL 8.4 foi acrescentado à configuração e aos caminhos de metadados/importação, com suíte MySQL real descartável na CI; a homologação desse incremento depende do resultado da CI. A conversão de sessões ainda está pendente. Consulte [configuração, segurança, backup e testes](docs/DATABASE.md).
 
 ## Integrações opcionais v0.5.0
 
@@ -120,7 +120,7 @@ O motor não envia ou retransmite mensagens automaticamente no boot. `AUTO_CONNE
 ## Segurança e dados
 
 - Nunca copiar/exportar `data` de produção para homologação: contém sessões sensíveis, mensagens e configuração.
-- Preserve conjuntamente o banco de metadados, os arquivos SQLite das sessões e `token.key` no backup consistente com o serviço parado. Para PostgreSQL preserve também o dump do schema e `database.backend`; veja [bancos e recuperação](docs/DATABASE.md). O arquivo de chave é gerado localmente, não versionado; sua perda impede leitura dos tokens cifrados. Tokens estão cifrados, mas demais dados SQLite/credenciais de sessão não têm criptografia geral pelo aplicativo; use volume cifrado e permissões do SO.
+- Preserve conjuntamente o banco de metadados, os arquivos SQLite das sessões e `token.key` no backup consistente com o serviço parado. Para PostgreSQL/MySQL preserve também o dump do schema/banco e `database.backend`; veja [bancos e recuperação](docs/DATABASE.md). O arquivo de chave é gerado localmente, não versionado; sua perda impede leitura dos tokens cifrados. Tokens estão cifrados, mas demais dados SQLite/credenciais de sessão não têm criptografia geral pelo aplicativo; use volume cifrado e permissões do SO.
 - URLs de mídia e webhook bloqueiam por padrão destinos privados/especiais e redirecionamentos para outros hosts. `ALLOWED_PRIVATE_HOSTS` permite nomes exatos somente quando necessários. Nunca liberar redes inteiras ou endereços de metadata.
 - Não há logging de conteúdo de mensagem, tokens ou resposta bruta do provedor. O mecanismo de fila guarda eventos e cabeçalhos para retransmissão. Entregas esgotadas permanecem na base para diagnóstico; gestão de dead-letter/retenção automática ainda pendente.
 - Uma réplica por volume. Não compartilhar banco/sessões entre múltiplas instâncias Bun/Node/Go nem entre processos. Para HA/cluster, precisa de lease distribuído e store compartilhado validado. Não exponha rotas nas quais não deseja que titulares de token executem ações.

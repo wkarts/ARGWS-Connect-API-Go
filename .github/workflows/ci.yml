@@ -24,6 +24,17 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U fixture -d connect_fixture"
           --health-interval 5s --health-timeout 5s --health-retries 12
+      mysql-fixture:
+        image: mysql:8.4.9
+        env:
+          MYSQL_ROOT_PASSWORD: synthetic-fixture-password
+          MYSQL_ROOT_HOST: "%"
+          MYSQL_DATABASE: connect_fixture
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -uroot -psynthetic-fixture-password"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -43,6 +54,12 @@ jobs:
         env:
           CONNECT_TEST_POSTGRES_URI: postgresql://fixture:synthetic-fixture-password@127.0.0.1:${{ job.services['postgres-fixture'].ports[5432] }}/connect_fixture?sslmode=disable
           CONNECT_TEST_POSTGRES_ALL: postgresql://fixture:synthetic-fixture-password@127.0.0.1:${{ job.services['postgres-fixture'].ports[5432] }}/connect_fixture?sslmode=disable
+        run: go test -race -count=1 ./internal/connect
+      - name: MySQL 8.4 real contract and migration suite (disposable fixture)
+        env:
+          CONNECT_TEST_MYSQL_URI: mysql://root:synthetic-fixture-password@127.0.0.1:${{ job.services['mysql-fixture'].ports[3306] }}/connect_fixture?tls=false
+          CONNECT_TEST_MYSQL_ALL: mysql://root:synthetic-fixture-password@127.0.0.1:${{ job.services['mysql-fixture'].ports[3306] }}/connect_fixture?tls=false
+          CONNECT_TEST_POSTGRES_URI: postgresql://fixture:synthetic-fixture-password@127.0.0.1:${{ job.services['postgres-fixture'].ports[5432] }}/connect_fixture?sslmode=disable
         run: go test -race -count=1 ./internal/connect
       - name: Build pinned native MLow codec and test audio
         run: |

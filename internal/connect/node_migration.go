@@ -32,6 +32,7 @@ type NodeMigrationOptions struct {
 }
 type NodeMigrationReport struct {
 	Reference               string           `json:"reference"`
+	SourceProvider          string           `json:"sourceProvider"`
 	PlanSHA256              string           `json:"planSha256"`
 	Mapped                  map[string]int64 `json:"mapped"`
 	Unmapped                map[string]int64 `json:"unmapped"`
@@ -518,14 +519,32 @@ var nodeUnmappedFields = map[string][]string{
 	"Message":  {"chatwootMessageId", "chatwootInboxId", "chatwootConversationId", "chatwootContactInboxSourceId", "chatwootIsRead", "webhookUrl", "sessionId"},
 }
 
-func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string) (map[string]int64, error) {
-	rows, e := tx.QueryContext(ctx, "SELECT table_name FROM information_schema.tables WHERE table_schema=$1 AND table_type='BASE TABLE' ORDER BY table_name", schema)
+func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string, mysqlSource bool) (map[string]int64, error) {
+	quote := pq.QuoteIdentifier
+	allowed := nodeAllowedInstanceIDs(schema)
+	param := "$1"
+	foldNames := false
+	if mysqlSource {
+		quote = mysqlNodeQuote
+		allowed = mysqlNodeAllowed(schema)
+		param = "?"
+		var policy int
+		if e := tx.QueryRowContext(ctx, "SELECT @@lower_case_table_names").Scan(&policy); e != nil {
+			return nil, errors.New("cannot verify MySQL model name policy")
+		}
+		foldNames = policy != 0
+	}
+	rows, e := tx.QueryContext(ctx, "SELECT table_name FROM information_schema.tables WHERE table_schema="+param+" AND table_type='BASE TABLE' ORDER BY table_name", schema)
 	if e != nil {
 		return nil, errors.New("cannot inventory source schema")
 	}
 	supported := map[string]bool{"_prisma_migrations": true}
 	for _, t := range nodeTables {
-		supported[t.name] = true
+		name := t.name
+		if foldNames {
+			name = strings.ToLower(name)
+		}
+		supported[name] = true
 	}
 	var names []string
 	for rows.Next() {
@@ -534,7 +553,11 @@ func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string) (map[string]in
 			rows.Close()
 			return nil, errors.New("cannot inventory source models")
 		}
-		if !supported[name] {
+		key := name
+		if foldNames {
+			key = strings.ToLower(key)
+		}
+		if !supported[key] {
 			names = append(names, name)
 		}
 	}
@@ -547,7 +570,7 @@ func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string) (map[string]in
 	for _, name := range names {
 		var count int64
 		// Count only. In particular, never SELECT Session.creds.
-		if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+pq.QuoteIdentifier(schema)+"."+pq.QuoteIdentifier(name)).Scan(&count); e != nil {
+		if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(schema)+"."+quote(name)).Scan(&count); e != nil {
 			return nil, errors.New("cannot count unmapped source model")
 		}
 		if count > 0 {
@@ -556,11 +579,11 @@ func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string) (map[string]in
 	}
 	for _, model := range nodeTables {
 		var count int64
-		col := `"instanceId"`
+		col := quote("instanceId")
 		if model.name == "Instance" {
-			col = `"id"`
+			col = quote("id")
 		}
-		if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+pq.QuoteIdentifier(schema)+"."+pq.QuoteIdentifier(model.name)+" WHERE "+col+" NOT IN "+nodeAllowedInstanceIDs(schema)).Scan(&count); e != nil {
+		if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(schema)+"."+quote(model.name)+" WHERE "+col+" NOT IN "+allowed).Scan(&count); e != nil {
 			return nil, errors.New("cannot inventory unsupported provider rows")
 		}
 		if count > 0 {
@@ -570,7 +593,7 @@ func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string) (map[string]in
 	for model, fields := range nodeUnmappedFields {
 		for _, field := range fields {
 			var n int64
-			if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+pq.QuoteIdentifier(schema)+"."+pq.QuoteIdentifier(model)+" WHERE "+pq.QuoteIdentifier(field)+" IS NOT NULL").Scan(&n); e != nil {
+			if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(schema)+"."+quote(model)+" WHERE "+quote(field)+" IS NOT NULL").Scan(&n); e != nil {
 				return nil, errors.New("cannot inventory unmapped fields in " + model)
 			}
 			if n > 0 {
@@ -586,13 +609,26 @@ func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string) (map[string]in
 // fail closed. The public entry point returns counts and no source values.
 func MigrateNode(ctx context.Context, o NodeMigrationOptions) (NodeMigrationReport, error) {
 	r := NodeMigrationReport{Reference: NodeMigrationReference, Mapped: map[string]int64{}, Unmapped: map[string]int64{}, Adjustments: map[string]int64{}}
-	uri, schema, e := nodeSourceURI(o.SourceURI, o.SourceSchema)
-	if e != nil {
-		return r, e
+	u, e := url.Parse(o.SourceURI)
+	if e != nil || u == nil {
+		return r, errors.New("invalid source URI")
 	}
-	db, e := sql.Open("postgres", uri)
-	if e != nil {
-		return r, errors.New("source connection configuration invalid")
+	mysqlSource := u.Scheme == "mysql"
+	var db *sql.DB
+	var schema string
+	if mysqlSource {
+		db, schema, e = openMySQLNodeSource(ctx, o)
+		r.SourceProvider = "mysql"
+	} else {
+		var uri string
+		uri, schema, e = nodeSourceURI(o.SourceURI, o.SourceSchema)
+		if e == nil {
+			db, e = sql.Open("postgres", uri)
+		}
+		r.SourceProvider = "postgresql"
+	}
+	if e != nil || db == nil {
+		return r, errors.New("source connection configuration or read-only setup invalid")
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
@@ -601,22 +637,37 @@ func MigrateNode(ctx context.Context, o NodeMigrationOptions) (NodeMigrationRepo
 		return r, errors.New("cannot begin read-only Node snapshot")
 	}
 	defer tx.Rollback()
-	// Guard even if the server/driver changed the requested transaction mode.
-	var readonly string
-	if e = tx.QueryRowContext(ctx, "SHOW transaction_read_only").Scan(&readonly); e != nil || readonly != "on" {
-		return r, errors.New("source transaction is not read-only")
-	}
 	var duplicate bool
-	if e = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+pq.QuoteIdentifier(schema)+`."Message" WHERE "instanceId" IN `+nodeAllowedInstanceIDs(schema)+` GROUP BY "instanceId","key"->>'id',"key"->>'remoteJid' HAVING count(*)>1)`).Scan(&duplicate); e != nil {
+	if mysqlSource {
+		var readonly bool
+		if e = tx.QueryRowContext(ctx, "SELECT @@session.transaction_read_only").Scan(&readonly); e != nil || !readonly {
+			return r, errors.New("source session is not read-only")
+		}
+		q := "SELECT EXISTS(SELECT 1 FROM " + mysqlNodeQuote(schema) + ".`Message` WHERE `instanceId` IN " + mysqlNodeAllowed(schema) + " GROUP BY `instanceId`,JSON_UNQUOTE(JSON_EXTRACT(`key`,'$.id')),JSON_UNQUOTE(JSON_EXTRACT(`key`,'$.remoteJid')) HAVING count(*)>1)"
+		e = tx.QueryRowContext(ctx, q).Scan(&duplicate)
+	} else {
+		var readonly string
+		if e = tx.QueryRowContext(ctx, "SHOW transaction_read_only").Scan(&readonly); e != nil || readonly != "on" {
+			return r, errors.New("source transaction is not read-only")
+		}
+		e = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+pq.QuoteIdentifier(schema)+`."Message" WHERE "instanceId" IN `+nodeAllowedInstanceIDs(schema)+` GROUP BY "instanceId","key"->>'id',"key"->>'remoteJid' HAVING count(*)>1)`).Scan(&duplicate)
+	}
+	if e != nil {
 		return r, errors.New("cannot validate source message key uniqueness")
 	}
+
 	if duplicate {
 		return r, errors.New("duplicate WhatsApp message key in source")
 	}
 	h := sha256.New()
 	nodeHash(h, "reference", []byte(NodeMigrationReference))
+	nodeHash(h, "source-provider", []byte(r.SourceProvider))
 	v := newNodeValidator(&r)
-	e = nodeVisit(ctx, tx, schema, func(table string, row Object, raw []byte) error {
+	visit := nodeVisit
+	if mysqlSource {
+		visit = mysqlNodeVisit
+	}
+	e = visit(ctx, tx, schema, func(table string, row Object, raw []byte) error {
 		if e := v.validate(table, row); e != nil {
 			return e
 		}
@@ -631,7 +682,7 @@ func MigrateNode(ctx context.Context, o NodeMigrationOptions) (NodeMigrationRepo
 	if n := r.Mapped["Instance"] - r.Mapped["Setting"]; n > 0 {
 		r.Adjustments["missingSettingsUseSafeDefaults"] = n
 	}
-	r.Unmapped, e = nodeUnmapped(ctx, tx, schema)
+	r.Unmapped, e = nodeUnmapped(ctx, tx, schema, mysqlSource)
 	if e != nil {
 		return r, e
 	}
@@ -656,13 +707,13 @@ func MigrateNode(ctx context.Context, o NodeMigrationOptions) (NodeMigrationRepo
 	if o.DataDir == "" {
 		return r, errors.New("explicit target DATA_DIR required")
 	}
-	if e = applyNodeSnapshot(ctx, tx, schema, o.DataDir, &r); e != nil {
+	if e = applyNodeSnapshot(ctx, tx, schema, o.DataDir, &r, mysqlSource); e != nil {
 		return r, e
 	}
 	return r, nil
 }
 
-func applyNodeSnapshot(ctx context.Context, source *sql.Tx, schema, dir string, r *NodeMigrationReport) error {
+func applyNodeSnapshot(ctx context.Context, source *sql.Tx, schema, dir string, r *NodeMigrationReport, mysqlSource bool) error {
 	s, e := openStoreConfigured(dir)
 	if e != nil {
 		return errors.New("cannot open target application store")
@@ -688,7 +739,11 @@ func applyNodeSnapshot(ctx context.Context, source *sql.Tx, schema, dir string, 
 			return errors.New("target application store is not empty; import refused")
 		}
 	}
-	e = nodeVisit(ctx, source, schema, func(table string, row Object, _ []byte) error { return writeNodeRow(s, tx, table, row) })
+	visit := nodeVisit
+	if mysqlSource {
+		visit = mysqlNodeVisit
+	}
+	e = visit(ctx, source, schema, func(table string, row Object, _ []byte) error { return writeNodeRow(s, tx, table, row) })
 	if e != nil {
 		return e
 	}

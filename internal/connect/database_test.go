@@ -54,7 +54,7 @@ func TestDatabaseOptionsAndGuard(t *testing.T) {
 	if _, e = databaseOptionsFromEnvironment(); e == nil {
 		t.Fatal("schema override accepted")
 	}
-	t.Setenv("DATABASE_PROVIDER", "mysql")
+	t.Setenv("DATABASE_PROVIDER", "oracle")
 	if _, e = databaseOptionsFromEnvironment(); e == nil {
 		t.Fatal("unsupported backend silently accepted")
 	}
@@ -198,6 +198,15 @@ func TestPostgresMetadataIntegration(t *testing.T) {
 // Existing contract tests can be rerun against a disposable PostgreSQL DB.
 // Reopen of the same directory uses exactly the same isolated schema.
 func newContractTestServer(t *testing.T, dir, key, serverURL string, factory Factory, network *Network) (*Server, error) {
+	if root := os.Getenv("CONNECT_TEST_MYSQL_ALL"); root != "" {
+		h := sha256.Sum256([]byte(dir))
+		name := "contract_" + hex.EncodeToString(h[:16])
+		o := createMySQLFixture(t, root, name)
+		t.Setenv("DATABASE_PROVIDER", "mysql")
+		t.Setenv("DATABASE_CONNECTION_URI", o.uri)
+		t.Setenv("DATABASE_SCHEMA", o.schema)
+		return NewServer(dir, key, serverURL, factory, network)
+	}
 	uri := os.Getenv("CONNECT_TEST_POSTGRES_ALL")
 	if uri == "" {
 		return NewServer(dir, key, serverURL, factory, network)

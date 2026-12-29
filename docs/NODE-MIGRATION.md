@@ -2,9 +2,9 @@
 
 ## Escopo e pré-requisitos
 
-O objetivo é preservar contratos e dados de clientes ao mudar o servidor. **Não é ainda uma troca de URL transparente para sessões WhatsApp existentes.** O utilitário é local, fora da API HTTP, e nunca inicia um servidor, pareia dispositivo, recebe/envia mensagens ou chama webhooks. A versão inicial lê PostgreSQL da Connect API Node na estrutura Prisma auditada (referência `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`; `prisma/postgresql-schema.prisma` blob `f436be86bdb7d06cc586497e9657912fd0a93c6a`). O schema Prisma MySQL também foi identificado (blob `472c9842ef1c51357d909da8534d021e32ca1941`), mas o leitor MySQL não está implementado nesta etapa.
+O objetivo é preservar contratos e dados de clientes ao mudar o servidor. **Não é ainda uma troca de URL transparente para sessões WhatsApp existentes.** O utilitário é local, fora da API HTTP, e nunca inicia um servidor, pareia dispositivo, recebe/envia mensagens ou chama webhooks. A versão inicial lê PostgreSQL da Connect API Node na estrutura Prisma auditada (referência `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`; `prisma/postgresql-schema.prisma` blob `f436be86bdb7d06cc586497e9657912fd0a93c6a`). O schema Prisma MySQL também foi identificado (blob `472c9842ef1c51357d909da8534d021e32ca1941`), e o leitor MySQL 8.4 foi implementado com projeção e decodificação próprias, em validação de CI real nesta etapa.
 
-Use uma **cópia consistente de homologação** do banco antigo, uma conta restrita à leitura do schema e uma instalação de destino vazia, com SQLite ou PostgreSQL Go dedicado. Faça backup antes de qualquer migração real. Mantenha o servidor antigo inalterado e o novo parado; não aponte clientes nem inicie a nova conexão até validar a migração e parear os dispositivos de forma autorizada.
+Use uma **cópia consistente de homologação** do banco antigo, uma conta restrita à leitura do schema e uma instalação de destino vazia, com SQLite, PostgreSQL ou MySQL 8.4 Go dedicado (MySQL em validação). Faça backup antes de qualquer migração real. Mantenha o servidor antigo inalterado e o novo parado; não aponte clientes nem inicie a nova conexão até validar a migração e parear os dispositivos de forma autorizada.
 
 Configure `CONNECT_MIGRATION_SOURCE_URI` (segredo, somente no ambiente do processo), `CONNECT_MIGRATION_SOURCE_SCHEMA` (padrão public), `DATA_DIR` absoluto em modo de aplicação e o backend de destino conforme [DATABASE.md](DATABASE.md). Não passe URI/token em argumentos, logs, Git ou chat. Proteja variáveis e arquivos pelo mecanismo do operador. O plano não contém nomes, números, tokens, mensagens ou endereços de integração; o SHA é uma confirmação local da parte mapeada da cópia, não um backup.
 
@@ -22,7 +22,7 @@ No Windows: `ConnectApiGo.exe --migrate-node`. Em Docker (com o ambiente do oper
 docker compose run --rm --no-deps -e CONNECT_MIGRATION_SOURCE_URI -e CONNECT_MIGRATION_SOURCE_SCHEMA connect-api --migrate-node
 ```
 
-A transação PostgreSQL usa REPEATABLE READ e READ ONLY verificado sobre colunas explícitas. O planejador retorna contagem por modelo mapeado, contagens de modelos/atributos não mapeados, ajustes, quantidade de pareamentos requeridos e SHA-256. A leitura dos históricos é linha a linha; o banco de origem valida unicidade das chaves de mensagem e identidade do recibo, evitando mapas Go de todo o histórico. Não cria a base de destino. Valida falhas de formato sem exibir conteúdo sensível.
+A transação PostgreSQL/MySQL usa REPEATABLE READ e READ ONLY verificado sobre colunas explícitas. Para MySQL informe URI mysql:// com o banco/schema antigo e credencial de leitura, usando a opção tls conforme DATABASE.md. O leitor MySQL converte JSON e booleanos por coluna, sem confundir os dialetos. O planejador retorna contagem por modelo mapeado, contagens de modelos/atributos não mapeados, ajustes, quantidade de pareamentos requeridos e SHA-256. A leitura dos históricos é linha a linha; o banco de origem valida unicidade das chaves de mensagem e identidade do recibo, evitando mapas Go de todo o histórico. Não cria a base de destino. Valida falhas de formato sem exibir conteúdo sensível.
 
 ### 2. Aplicação explícita (destino vazio)
 
@@ -48,7 +48,7 @@ O importador adquire a mesma trava local que o servidor (Win32 share lock/Unix f
 | MessageUpdate | status por chave/empresa/mensagem validada, coalescência de status repetido sinalizada. Prisma não possui data do evento nessa tabela; retorno createdAt é nulo, não inventado. Poll/participante do recibo ainda não mapeados (contados). |
 | Label, LocalTemplate | identificação e conteúdo local suportado; template incompatível com contrato de execução Go é recusado, não truncado. |
 
-Os registros de providers não suportados em modelos conhecidos também são contados, sem selecionar suas credenciais. Outros modelos (sessões criptográficas, Media/S3, Meta oficial, FindHub, integrações/bots/Chatwoot, tarefas de transcrição, manutenção e demais metadados) são contabilizados sem ler seus valores. Atributos ainda não mapeados em modelos suportados, incluindo vínculos Chatwoot e metadados de desconexão, são contados no plano. A presença de uma rota REST implementada não comprova a cobertura de migração. Não altera nem remove nenhuma tabela Prisma.
+Os registros de providers não suportados em modelos conhecidos também são contados, sem selecionar suas credenciais. Outros modelos (sessões criptográficas, Media/S3, Meta oficial, FindHub, integrações/bots/Chatwoot, tarefas de transcrição, manutenção e demais metadados) são contabilizados sem ler seus valores. Atributos ainda não mapeados em modelos suportados, incluindo vínculos Chatwoot e metadados de desconexão, são contados no plano. A presença de uma rota REST implementada não comprova a cobertura de migração. Não altera nem remove nenhuma tabela Prisma. A migração de mídia externa exige backup/recuperação coordenada de objetos no bucket além dos metadados; ver [DATABASE.md](DATABASE.md), sem contar a listagem de histórico como recuperação de anexos.
 
 ## Sessões: por que não copiar o armazenamento antigo
 
@@ -59,3 +59,5 @@ Uma conversão de sessão sem novo pareamento precisa provar a representação e
 ## Evidências
 
 Fixture com schemas PostgreSQL descartáveis, dois tenants, tokens fictícios, configurações, mensagens com inteiro JSON maior que 2^53, recibos, templates, contatos/chats, integração e dados não mapeados. Planejamento não criou destino; SHA falso e migração parcial sem consentimento foram recusados. A parte suportada foi importada para SQLite e PostgreSQL real 17.6; consultada sem conta WhatsApp, com isolamento, preservação de credenciais cifradas e sem jobs. Repetição no-op, rollback ao forçar falha sintética e verificação de origem sem alterações. Testes em CI executam somente banco descartável; nunca usar CONNECT_TEST_POSTGRES_URI/ALL com dados reais.
+
+A suíte MySQL 8.4 real na CI inclui importação da estrutura Prisma MySQL sintética, MySQL como destino e a migração PostgreSQL→MySQL; o sandbox não iniciou o MySQL local por restrição de socket Unix. Não declare homologado até o CI correspondente concluir.

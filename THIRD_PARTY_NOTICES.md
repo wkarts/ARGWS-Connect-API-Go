@@ -15,6 +15,7 @@ Dependencies are pinned in go.mod/go.sum. Source code for all modules remains av
 | github.com/elliotchance/orderedmap/v3 | v3.1.0 | licenses/github.com__elliotchance__orderedmap__v3/LICENSE |
 | github.com/golang/protobuf | v1.5.0 | See upstream pinned module repository |
 | github.com/google/go-cmp | v0.7.0 | licenses/github.com__google__go-cmp/LICENSE |
+| github.com/go-sql-driver/mysql | v1.9.3 | licenses/github.com__go-sql-driver__mysql@v1.9.3/LICENSE |
 | github.com/google/uuid | v1.6.0 | licenses/github.com__google__uuid/LICENSE |
 | github.com/lib/pq | v1.10.9 | licenses/github.com__lib__pq@v1.10.9/LICENSE.md |
 | github.com/mattn/go-colorable | v0.1.14 | licenses/github.com__mattn__go-colorable/LICENSE |
