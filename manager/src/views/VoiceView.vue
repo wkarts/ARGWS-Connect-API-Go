@@ -623,7 +623,7 @@ onBeforeUnmount(() => {
 
     <template v-else-if="selectedInstance">
       <div v-if="!supportsCalls" class="provider-call-notice">
-        <AppIcon name="warning" :size="20"/><div><strong>Chamadas não habilitadas nesta instância</strong><p v-if="nativeWhatsMeow">{{ callCapabilities?.reason === 'codec-unavailable' ? 'Este binário não inclui o codec de mídia nativo. Instale o pacote completo Go compatível com áudio e vídeo.' : 'Habilite chamadas WhatsApp no Configurador Connect|API Go (ou CONNECT_NATIVE_VOIP_ENABLED=true no Docker), salve e reinicie o serviço. O recurso permanece experimental.' }}</p><p v-else>O provider selecionado não oferece chamadas de áudio neste ambiente.</p></div>
+        <AppIcon name="warning" :size="20"/><div><strong>Chamadas não habilitadas nesta instância</strong><p v-if="nativeWhatsMeow">{{ callCapabilities?.reason === 'codec-unavailable' ? 'Este binário não inclui o codec de mídia nativo. Instale o pacote completo Go compatível com áudio e vídeo.' : 'Chamadas foram desativadas na configuração. O padrão é habilitado; para reativar, salve a configuração e reinicie o serviço. O recurso permanece experimental.' }}</p><p v-else>O provider selecionado não oferece chamadas de áudio neste ambiente.</p></div>
       </div>
 
       <div v-else-if="rejectsIncoming" class="provider-call-notice">

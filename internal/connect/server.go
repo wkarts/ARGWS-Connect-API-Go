@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.1"
+const Version = "0.6.2"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
@@ -133,22 +133,12 @@ func (s *Server) Restore(ctx context.Context) error {
 		return e
 	}
 	for _, i := range items {
-		if i.Integration == findHubProvider {
+		if i.Integration == findHubProvider || i.Integration == metaProvider {
 			continue
 		}
 		engine, e := s.engine(i)
 		if e != nil {
 			return e
-		}
-		if m, ok := engine.(*MetaEngine); ok && m.b.Active {
-			s.wg.Add(1)
-			go func() {
-				defer s.wg.Done()
-				ctx, cancel := context.WithTimeout(s.ctx, 60*time.Second)
-				defer cancel()
-				_, _ = m.Connect(ctx, "")
-			}()
-			continue
 		}
 		if k, ok := engine.(*WA); ok && k.registered() {
 			s.wg.Add(1)
@@ -277,7 +267,7 @@ func (s *Server) authorized(r *http.Request) (Instance, error) {
 	return i, nil
 }
 func (s *Server) engine(i Instance) (Engine, error) {
-	if i.Integration != "WHATSAPP-WHATSMEOW" && i.Integration != metaProvider {
+	if i.Integration != "WHATSAPP-WHATSMEOW" {
 		return nil, ErrUnsupported
 	}
 	s.mu.Lock()
@@ -288,15 +278,6 @@ func (s *Server) engine(i Instance) (Engine, error) {
 	current, err := s.store.Get(i.Name)
 	if err != nil || current.ID != i.ID {
 		return nil, sql.ErrNoRows
-	}
-	if i.Integration == metaProvider {
-		b, e := s.store.metaGet(i.ID)
-		if e != nil {
-			return nil, e
-		}
-		m := &MetaEngine{s: s, i: i, b: b, open: false}
-		s.engines[i.ID] = m
-		return m, nil
 	}
 	e, x := s.factory(i, func(v Event) { s.event(i, v) })
 	if x != nil {
@@ -621,18 +602,18 @@ func (s *Server) routes() {
 	for _, route := range upstreamRoutes() {
 		path := strings.SplitN(route, " ", 2)[1]
 		if strings.HasPrefix(path, "/template/") {
-			s.mux.HandleFunc(route, s.metaTemplateAction)
+			s.mux.HandleFunc(route, s.externalMetaDisabled)
 		} else if strings.HasPrefix(path, "/business/") {
-			s.mux.HandleFunc(route, s.metaCatalogAction)
+			s.mux.HandleFunc(route, s.externalMetaDisabled)
 		}
 	}
-	s.mux.HandleFunc("GET /meta/flow-endpoint/{instanceName}", s.flowEndpointSettings)
-	s.mux.HandleFunc("PUT /meta/flow-endpoint/{instanceName}", s.flowEndpointSettings)
-	s.mux.HandleFunc("POST /meta/flow-endpoint/{instanceName}", s.flowEndpointSettings)
-	s.mux.HandleFunc("POST /meta/flows/session/{instanceName}", s.flowCreateSession)
-	s.mux.HandleFunc("POST /webhook/meta/flows/{instanceName}", s.flowDataEndpoint)
-	s.mux.HandleFunc("GET /webhook/meta", s.metaWebhook)
-	s.mux.HandleFunc("POST /webhook/meta", s.metaWebhook)
+	s.mux.HandleFunc("GET /meta/flow-endpoint/{instanceName}", s.externalMetaDisabled)
+	s.mux.HandleFunc("PUT /meta/flow-endpoint/{instanceName}", s.externalMetaDisabled)
+	s.mux.HandleFunc("POST /meta/flow-endpoint/{instanceName}", s.externalMetaDisabled)
+	s.mux.HandleFunc("POST /meta/flows/session/{instanceName}", s.externalMetaDisabled)
+	s.mux.HandleFunc("POST /webhook/meta/flows/{instanceName}", s.externalMetaDisabled)
+	s.mux.HandleFunc("GET /webhook/meta", s.externalMetaDisabled)
+	s.mux.HandleFunc("POST /webhook/meta", s.externalMetaDisabled)
 	s.mux.HandleFunc("GET /compat/meta/{instanceName}", s.graphConfig)
 	s.mux.HandleFunc("PUT /compat/meta/{instanceName}", s.graphConfig)
 	s.mux.HandleFunc("POST /graph/{version}/{phoneNumberId}/messages", s.graphSend)
@@ -648,14 +629,14 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /graph/{version}/{phoneNumberId}/statuses/{statusId}/views", s.graphStatusItem)
 	s.mux.HandleFunc("DELETE /graph/{version}/{phoneNumberId}/statuses/{statusId}", s.graphStatusItem)
 	s.mux.HandleFunc("GET /graph/{version}/{businessAccountId}/message_templates", s.graphTemplates)
-	s.mux.HandleFunc("GET /graph/{version}/{businessAccountId}/flows", s.metaFlowGraph)
-	s.mux.HandleFunc("POST /graph/{version}/{businessAccountId}/flows", s.metaFlowGraph)
-	s.mux.HandleFunc("GET /meta/flows/{flowAction}/{instanceName}", s.metaFlowREST)
-	s.mux.HandleFunc("POST /meta/flows/{flowAction}/{instanceName}", s.metaFlowREST)
-	s.mux.HandleFunc("GET /meta/flows/{flowAction}/{instanceName}/{flowId}", s.metaFlowREST)
-	s.mux.HandleFunc("POST /meta/flows/{flowAction}/{instanceName}/{flowId}", s.metaFlowREST)
-	s.mux.HandleFunc("PUT /meta/flows/{flowAction}/{instanceName}/{flowId}", s.metaFlowREST)
-	s.mux.HandleFunc("DELETE /meta/flows/{flowAction}/{instanceName}/{flowId}", s.metaFlowREST)
+	s.mux.HandleFunc("GET /graph/{version}/{businessAccountId}/flows", s.externalMetaDisabled)
+	s.mux.HandleFunc("POST /graph/{version}/{businessAccountId}/flows", s.externalMetaDisabled)
+	s.mux.HandleFunc("GET /meta/flows/{flowAction}/{instanceName}", s.externalMetaDisabled)
+	s.mux.HandleFunc("POST /meta/flows/{flowAction}/{instanceName}", s.externalMetaDisabled)
+	s.mux.HandleFunc("GET /meta/flows/{flowAction}/{instanceName}/{flowId}", s.externalMetaDisabled)
+	s.mux.HandleFunc("POST /meta/flows/{flowAction}/{instanceName}/{flowId}", s.externalMetaDisabled)
+	s.mux.HandleFunc("PUT /meta/flows/{flowAction}/{instanceName}/{flowId}", s.externalMetaDisabled)
+	s.mux.HandleFunc("DELETE /meta/flows/{flowAction}/{instanceName}/{flowId}", s.externalMetaDisabled)
 	// All known upstream paths not implemented here return explicit 501, never fake success.
 	for _, route := range upstreamRoutes() {
 		if supportedRoutes[route] {
@@ -712,7 +693,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		b.Integration = "WHATSAPP-WHATSMEOW"
 	}
 	if b.Integration == metaProvider {
-		s.metaBind(w, r, raw)
+		s.externalMetaDisabled(w, r)
 		return
 	}
 	if b.Integration == findHubProvider {

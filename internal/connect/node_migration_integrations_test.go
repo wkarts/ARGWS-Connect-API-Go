@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -117,49 +116,18 @@ func TestImportedOfficialMetaRequiresVerifiedBinding(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	engine, e := s.engine(i)
-	if e != nil {
-		t.Fatal(e)
+	if e := s.Restore(context.Background()); e != nil {
+		t.Fatal("legacy provider blocked server startup", e)
+	}
+	if _, e := s.engine(i); !errors.Is(e, ErrUnsupported) {
+		t.Fatal("retired provider must remain inactive", e)
 	}
 	b, e := s.store.metaGet(i.ID)
-	if e != nil || b.Active || engine.State() != "close" {
-		t.Fatal("import activated Meta binding")
+	if e != nil || b.Active || b.Token != source {
+		t.Fatal("historical binding not preserved inactive")
 	}
 	local, e := s.store.Token(i.ID)
 	if e != nil || local == source || local == "" {
-		t.Fatal("Meta credential reused as local token")
-	}
-	var calls int
-	// Inject a deterministic fake Graph transport. Never send a network
-	// request or connect a real account during migration or this fixture.
-	s.metaRequest = func(_ context.Context, method, path, token, content string, _ io.Reader) (Object, error) {
-		calls++
-		if method != "GET" || token != source {
-			t.Fatal("unexpected Graph operation")
-		}
-		if strings.HasPrefix(path, "/123456789012345?") {
-			return Object{"id": "123456789012345", "display_phone_number": "5511999991234", "verified_name": "Verified fixture"}, nil
-		}
-		if strings.HasPrefix(path, "/987654321012345/phone_numbers") {
-			return Object{"data": []any{Object{"id": "123456789012345"}}}, nil
-		}
-		return nil, errors.New("unexpected Graph path")
-	}
-	if calls != 0 {
-		t.Fatal("migration made provider request")
-	}
-	if _, e = engine.Connect(context.Background(), ""); e != nil {
-		t.Fatal(e)
-	}
-	if calls != 2 || engine.State() != "open" {
-		t.Fatal("binding verification did not complete")
-	}
-	b, e = s.store.metaGet(i.ID)
-	if e != nil || !b.Active || b.Display != "5511999991234" {
-		t.Fatal("verified binding not persisted")
-	}
-	owner, name := engine.Identity()
-	if owner != "5511999991234@s.whatsapp.net" || name != "Verified fixture" {
-		t.Fatal("verified identity not applied")
+		t.Fatal("historical credential reused as local token")
 	}
 }

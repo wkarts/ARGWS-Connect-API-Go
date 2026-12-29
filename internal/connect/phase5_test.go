@@ -1,10 +1,6 @@
 package connect
 
 import (
-	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -69,72 +65,6 @@ func TestSocketIOEngineV4ScopedPolling(t *testing.T) {
 		t.Fatal(msg)
 	}
 	exchange("POST", good, "1")
-}
-
-func TestMetaOfficialProviderAndSignedWebhook(t *testing.T) {
-	t.Setenv("META_BUSINESS_ENABLED", "true")
-	t.Setenv("WA_BUSINESS_TOKEN_WEBHOOK", "fixture-verify")
-	t.Setenv("META_WEBHOOK_APP_SECRET", "fixture-app-secret")
-	s, _ := setup(t)
-	var sent Object
-	s.metaRequest = func(_ context.Context, method, path, token, ct string, body io.Reader) (Object, error) {
-		if token != "fixture-meta-access" {
-			t.Fatalf("unexpected credential")
-		}
-		if strings.HasPrefix(path, "/12345678901?") {
-			return Object{"id": "12345678901", "display_phone_number": "+55 11 99999-0000", "verified_name": "Fixture"}, nil
-		}
-		if strings.HasPrefix(path, "/98765432101/phone_numbers") {
-			return Object{"data": []any{Object{"id": "12345678901"}}}, nil
-		}
-		if path == "/12345678901/messages" && method == "POST" {
-			if err := json.NewDecoder(body).Decode(&sent); err != nil {
-				t.Fatal(err)
-			}
-			return Object{"messages": []any{Object{"id": "wamid.fixture"}}}, nil
-		}
-		if strings.HasPrefix(path, "/98765432101/message_templates") {
-			return Object{"id": "44444444444", "data": []any{Object{"id": "44444444444", "name": "fixture"}}}, nil
-		}
-		t.Errorf("unexpected simulated Graph request: %s %s", method, path)
-		return nil, ErrUnsupported
-	}
-	b := want(t, s, "POST", "/instance/create", adminKey, `{"instanceName":"meta","integration":"WHATSAPP-BUSINESS","token":"local-meta-token","metaAccessToken":"fixture-meta-access","number":"12345678901","businessId":"98765432101"}`, 201)
-	if strings.Contains(string(b), "fixture-meta-access") {
-		t.Fatal("credential leaked")
-	}
-	want(t, s, "POST", "/message/sendText/meta", "local-meta-token", `{"number":"5511999991234","text":"fixture message"}`, 201)
-	if str(sent, "type") != "text" || str(asObject(sent["text"]), "body") != "fixture message" {
-		t.Fatal(sent)
-	}
-	want(t, s, "GET", "/template/find/meta", "local-meta-token", "", 200)
-	r := httptest.NewRequest("GET", "/webhook/meta?hub.mode=subscribe&hub.verify_token=fixture-verify&hub.challenge=3421", nil)
-	w := httptest.NewRecorder()
-	s.ServeHTTP(w, r)
-	if w.Code != 200 || w.Body.String() != "3421" {
-		t.Fatal(w.Code, w.Body.String())
-	}
-	raw := `{"object":"whatsapp_business_account","entry":[{"id":"98765432101","changes":[{"value":{"metadata":{"phone_number_id":"12345678901"},"messages":[{"id":"wamid.inbound.fixture","from":"5511999991234","timestamp":"1730000000","type":"text","text":{"body":"fixture incoming"}}]}}]}]}`
-	webhook := func(signature string, status int) {
-		r := httptest.NewRequest("POST", "/webhook/meta", strings.NewReader(raw))
-		r.Header.Set("X-Hub-Signature-256", signature)
-		w := httptest.NewRecorder()
-		s.ServeHTTP(w, r)
-		if w.Code != status {
-			t.Fatalf("%d: %s", w.Code, w.Body.String())
-		}
-	}
-	webhook("invalid", 403)
-	mac := hmac.New(sha256.New, []byte("fixture-app-secret"))
-	mac.Write([]byte(raw))
-	signature := "sha256=" + hex.EncodeToString(mac.Sum(nil))
-	webhook(signature, 200)
-	webhook(signature, 200)
-	i, _ := s.store.Get("meta")
-	var n int
-	if e := s.store.db.QueryRow("SELECT count(*) FROM meta_events WHERE instance_id=?", i.ID).Scan(&n); e != nil || n != 1 {
-		t.Fatal(n, e)
-	}
 }
 
 func TestGraphFacadeScopedSend(t *testing.T) {

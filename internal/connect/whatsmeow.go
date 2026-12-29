@@ -9,6 +9,7 @@ import (
 	"github.com/skip2/go-qrcode"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	waStore "go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -50,7 +51,15 @@ type WA struct {
 	settings         Object
 }
 
+var deviceRegistrationOnce sync.Once
+
+// DeviceProps are global to the SDK. Set the display identity once before
+// any client or reconnect can read it; per-instance mutations would race.
+// PairPhone's Browser (OS) handshake argument remains protocol-valid.
 func WhatsMeowFactory(dir string) Factory {
+	deviceRegistrationOnce.Do(func() {
+		waStore.DeviceProps.Os = proto.String(DeviceName(os.Getenv("WHATSAPP_DEVICE_NAME")))
+	})
 	return func(i Instance, emit func(Event)) (Engine, error) {
 		path := filepath.Join(dir, "sessions", i.ID)
 		if e := os.MkdirAll(path, 0700); e != nil {

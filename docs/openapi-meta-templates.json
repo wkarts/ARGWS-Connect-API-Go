@@ -1,1587 +1,882 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Connect API Go — suplemento Templates e Flows",
-    "version": "0.6.1",
-    "description": "Subconjunto implementado e testado com transporte oficial simulado. Não substitui as especificações REST/Cloud completas. Aprovação, custos, elegibilidade e validação real dependem da Meta. Consulte TEMPLATES-META.md para limitações."
+    "title": "Connect API Go — templates locais REST/Cloud",
+    "version": "0.6.2",
+    "description": "Fachada interna conforme Node.js, sem Graph API externa; renderer textual."
   },
   "paths": {
-    "/template/find/{instanceName}": {
-      "get": {
-        "summary": "Catálogo oficial Meta; paginated=true retorna envelope de paginação",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "paginated",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "before",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "fields",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "language",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "category",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          }
-        }
-      }
-    },
-    "/template/create/{instanceName}": {
+    "/localTemplate/create/{instanceName}": {
       "post": {
-        "summary": "Criar template oficial sujeito à análise Meta",
-        "security": [
-          {
-            "InstanceToken": []
-          }
+        "tags": [
+          "Local Templates"
         ],
+        "summary": "Cadastrar template",
+        "operationId": "post_localtemplate_create_instancename",
+        "description": "Nome e idioma únicos por instância. O template é tratado como APPROVED no contrato Connect|API.\n\nConnect API Go: Go nativo; homologação real pendente",
         "parameters": [
           {
             "name": "instanceName",
+            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
-            "in": "path"
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
           }
         ],
         "responses": {
           "201": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
+            "description": "Operação concluída.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/LocalTemplate"
                 }
               }
             }
           },
           "400": {
-            "description": "Dados inválidos"
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "description": "Escopo/token inválido"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
+            "$ref": "#/components/responses/NotFound"
           },
-          "501": {
-            "description": "Recurso indisponível no provedor"
+          "409": {
+            "description": "Conflito de versão, nome reservado ou modelo indisponível."
           }
         },
+        "x-source-file": "src/api/routes/local-template.router.ts",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": true
+                "$ref": "#/components/schemas/LocalTemplateCreate"
               }
             }
-          }
-        }
-      }
-    },
-    "/template/edit/{instanceName}": {
-      "post": {
-        "summary": "Editar template oficial da WABA",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
           }
         },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
+        "x-connect-go-status": "native-core"
       }
     },
-    "/template/delete/{instanceName}": {
+    "/localTemplate/delete/{instanceName}": {
       "delete": {
-        "summary": "Excluir template oficial da WABA",
-        "security": [
-          {
-            "InstanceToken": []
-          }
+        "tags": [
+          "Local Templates"
         ],
+        "summary": "Arquivar template",
+        "operationId": "delete_localtemplate_delete_instancename",
+        "description": "Arquivamento lógico; bloqueia envios e mantém o nome reservado. A sincronização não recria hello.\n\nConnect API Go: Go nativo; homologação real pendente",
         "parameters": [
           {
             "name": "instanceName",
+            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
-            "in": "path"
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
+            "description": "Template arquivado.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ]
                 }
               }
             }
           },
           "400": {
-            "description": "Dados inválidos"
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "description": "Escopo/token inválido"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
+            "$ref": "#/components/responses/NotFound"
           },
-          "501": {
-            "description": "Recurso indisponível no provedor"
+          "409": {
+            "description": "Conflito de versão, nome reservado ou modelo indisponível."
           }
         },
+        "x-source-file": "src/api/routes/local-template.router.ts",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": true
+                "$ref": "#/components/schemas/LocalTemplateDelete"
               }
             }
           }
-        }
+        },
+        "x-connect-go-status": "native-core"
+      }
+    },
+    "/localTemplate/edit/{instanceName}": {
+      "post": {
+        "tags": [
+          "Local Templates"
+        ],
+        "summary": "Editar ou habilitar template",
+        "operationId": "post_localtemplate_edit_instancename",
+        "description": "Nome/idioma imutáveis. version obrigatório evita sobrescrever uma edição concorrente. O status permanece APPROVED; enabled controla disponibilidade.\n\nConnect API Go: Go nativo; homologação real pendente",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Conflito de versão, nome reservado ou modelo indisponível."
+          }
+        },
+        "x-source-file": "src/api/routes/local-template.router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalTemplateEdit"
+              }
+            }
+          }
+        },
+        "x-connect-go-status": "native-core"
+      }
+    },
+    "/localTemplate/find/{instanceName}": {
+      "get": {
+        "tags": [
+          "Local Templates"
+        ],
+        "summary": "Listar templates da instância",
+        "operationId": "get_localtemplate_find_instancename",
+        "description": "Somente ZAPO/Baileys. Leitura paginada sem criar modelos e sem alterar habilitações. Os templates são expostos como APPROVED; token da instância no header apikey.\n\nConnect API Go: Go nativo; homologação real pendente",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^lt_[a-f0-9-]{32,36}$"
+            },
+            "description": "Cursor retornado na página anterior; somente catálogo da Connect|API."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            },
+            "description": "Até 100 templates por página."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalTemplateList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Conflito de versão, nome reservado ou modelo indisponível."
+          }
+        },
+        "x-source-file": "src/api/routes/local-template.router.ts",
+        "x-connect-go-status": "native-core"
       }
     },
     "/message/sendTemplate/{instanceName}": {
       "post": {
-        "summary": "Enviar template oficial ou executar template local persistido",
-        "security": [
-          {
-            "InstanceToken": []
-          }
+        "tags": [
+          "Messages"
         ],
+        "summary": "Enviar template",
+        "operationId": "post_message_sendtemplate_instancename",
+        "description": "Business preserva o encaminhamento oficial. ZAPO/Baileys usam o template persistido da instância, validam versão/parâmetros, renderizam o conteúdo cadastrado e usam o envio nativo. Sem fallback livre. IDs de mensagem são reais; a resposta inclui origem e versão.\n\nConnect API Go: Go nativo; homologação real pendente\n\nDetalhes:  Catálogo local com versão e variáveis posicionais BODY; não equivale a template Meta.",
         "parameters": [
           {
             "name": "instanceName",
+            "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
-            "in": "path"
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
           }
         ],
         "responses": {
           "201": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
+            "description": "Resposta real do provider; em templates Connect|API inclui connect_api.template."
           },
           "400": {
-            "description": "Dados inválidos"
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "description": "Escopo/token inválido"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
+            "$ref": "#/components/responses/NotFound"
           },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          },
-          "202": {
-            "description": "Aceito pelo provedor, persistência local falhou; não reenviar automaticamente"
+          "409": {
+            "description": "Conflito de versão, nome reservado ou modelo indisponível."
           }
         },
+        "x-source-file": "src/api/routes/sendMessage.router.ts",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": true
+                "$ref": "#/components/schemas/SendTemplateRequest"
               }
             }
           }
-        }
+        },
+        "x-connect-go-status": "native-core"
       }
     },
     "/graph/{version}/{businessAccountId}/message_templates": {
       "get": {
-        "summary": "Catálogo de templates por WABA/identidade local",
+        "summary": "Lista catálogo local da instância",
         "security": [
           {
-            "LocalBearer": []
+            "Bearer": []
           }
         ],
         "parameters": [
           {
+            "in": "path",
             "name": "version",
             "required": true,
             "schema": {
               "type": "string"
-            },
-            "in": "path"
+            }
           },
           {
+            "in": "path",
             "name": "businessAccountId",
             "required": true,
             "schema": {
               "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
             }
           },
           {
+            "in": "query",
             "name": "after",
-            "in": "query",
-            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
-            "name": "before",
             "in": "query",
-            "required": false,
+            "name": "limit",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "fields",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "language",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "category",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
+            "description": "Catálogo local com connect_api e paginação"
           },
           "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
+            "description": "Token ou identidade inválidos"
           }
         }
       }
     },
     "/graph/{version}/{phoneNumberId}/messages": {
       "post": {
-        "summary": "Envio template e Flow; demais tipos descritos no contrato de paridade",
+        "summary": "Envia modelo local pelo WhatsMeow",
         "security": [
           {
-            "LocalBearer": []
+            "Bearer": []
           }
         ],
         "parameters": [
           {
+            "in": "path",
             "name": "version",
             "required": true,
             "schema": {
               "type": "string"
-            },
-            "in": "path"
+            }
           },
           {
+            "in": "path",
             "name": "phoneNumberId",
             "required": true,
             "schema": {
               "type": "string"
-            },
-            "in": "path"
+            }
           }
         ],
-        "responses": {
-          "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          },
-          "202": {
-            "description": "Aceito pelo provedor, persistência local falhou; não reenviar automaticamente"
-          }
-        },
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
-      }
-    },
-    "/graph/{version}/{businessAccountId}/flows": {
-      "get": {
-        "summary": "Listar Flows na WABA",
-        "security": [
-          {
-            "LocalBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "version",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "businessAccountId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "before",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "fields",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          }
-        }
-      },
-      "post": {
-        "summary": "Criar rascunho Flow na WABA",
-        "security": [
-          {
-            "LocalBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "version",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "businessAccountId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
-      }
-    },
-    "/meta/flows/find/{instanceName}": {
-      "get": {
-        "summary": "Listar Flows da WABA",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "before",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "fields",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          }
-        }
-      }
-    },
-    "/meta/flows/create/{instanceName}": {
-      "post": {
-        "summary": "Criar Flow rascunho",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
-      }
-    },
-    "/meta/flows/get/{instanceName}/{flowId}": {
-      "get": {
-        "summary": "Consultar estado do Flow",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "flowId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          }
-        }
-      }
-    },
-    "/meta/flows/edit/{instanceName}/{flowId}": {
-      "put": {
-        "summary": "Editar metadados do Flow",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "flowId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
-      }
-    },
-    "/meta/flows/assets/{instanceName}/{flowId}": {
-      "post": {
-        "summary": "Enviar Flow JSON para validação",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "flowId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "flow_json"
-                ],
-                "properties": {
-                  "flow_json": {
-                    "oneOf": [
-                      {
-                        "type": "object"
-                      },
-                      {
-                        "type": "string"
-                      }
-                    ]
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        }
-      }
-    },
-    "/meta/flows/publish/{instanceName}/{flowId}": {
-      "post": {
-        "summary": "Publicar explicitamente (confirm=true)",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "flowId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "confirm"
-                ],
-                "properties": {
-                  "confirm": {
-                    "const": true
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        }
-      }
-    },
-    "/meta/flows/deprecate/{instanceName}/{flowId}": {
-      "post": {
-        "summary": "Descontinuar explicitamente (confirm=true)",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "flowId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "confirm"
-                ],
-                "properties": {
-                  "confirm": {
-                    "const": true
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        }
-      }
-    },
-    "/meta/flows/delete/{instanceName}/{flowId}": {
-      "delete": {
-        "summary": "Excluir explicitamente (confirm=true)",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          },
-          {
-            "name": "flowId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "confirm"
-                ],
-                "properties": {
-                  "confirm": {
-                    "const": true
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        }
-      }
-    },
-    "/meta/flows/send/{instanceName}": {
-      "post": {
-        "summary": "Enviar Flow interativo",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Resposta do provedor ou catálogo local conforme integração",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Escopo/token inválido"
-          },
-          "404": {
-            "description": "Recurso ausente ou sem vínculo comprovado"
-          },
-          "501": {
-            "description": "Recurso indisponível no provedor"
-          },
-          "202": {
-            "description": "Aceito pelo provedor, persistência local falhou; não reenviar automaticamente"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
-      }
-    },
-    "/meta/flow-endpoint/{instanceName}": {
-      "get": {
-        "summary": "Consultar configuração pública do endpoint de dados Flow",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resultado"
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Sem autorização"
-          },
-          "404": {
-            "description": "Recurso indisponível"
-          }
-        }
-      },
-      "put": {
-        "summary": "Salvar endpoint e segredo protegidos",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resultado"
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Sem autorização"
-          },
-          "404": {
-            "description": "Recurso indisponível"
-          }
-        },
-        "description": "Operação exige acesso administrativo.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "type": "boolean"
+                "type": "object"
+              },
+              "example": {
+                "messaging_product": "whatsapp",
+                "to": "5511999991234",
+                "type": "template",
+                "template": {
+                  "name": "pedido",
+                  "language": {
+                    "code": "pt_BR"
                   },
-                  "callbackURL": {
-                    "type": "string",
-                    "format": "uri"
-                  },
-                  "callbackSecret": {
-                    "type": "string",
-                    "writeOnly": true,
-                    "minLength": 32
-                  },
-                  "requireTokenSignature": {
-                    "type": "boolean"
-                  }
+                  "connect_api_version": 1,
+                  "components": [
+                    {
+                      "type": "body",
+                      "parameters": [
+                        {
+                          "type": "text",
+                          "text": "123"
+                        }
+                      ]
+                    }
+                  ]
                 }
               }
             }
           }
-        }
-      },
-      "post": {
-        "summary": "Registrar chave pública do telefone na Meta",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        },
         "responses": {
           "200": {
-            "description": "Resultado"
+            "description": "ID do transporte e metadados do modelo local"
           },
-          "400": {
-            "description": "Dados inválidos"
+          "409": {
+            "description": "Instância desconectada ou versão mudou"
           },
-          "401": {
-            "description": "Sem autorização"
-          },
-          "404": {
-            "description": "Recurso indisponível"
-          }
-        },
-        "description": "Operação exige acesso administrativo.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "confirm"
-                ],
-                "properties": {
-                  "confirm": {
-                    "const": true
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/meta/flows/session/{instanceName}": {
-      "post": {
-        "summary": "Criar sessão Flow vinculada ao destinatário",
-        "security": [
-          {
-            "InstanceToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Resultado"
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Sem autorização"
-          },
-          "404": {
-            "description": "Recurso indisponível"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "number"
-                ],
-                "properties": {
-                  "number": {
-                    "type": "string"
-                  },
-                  "flowId": {
-                    "type": "string"
-                  },
-                  "ttlSeconds": {
-                    "type": "integer",
-                    "minimum": 60,
-                    "maximum": 86400
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/webhook/meta/flows/{instanceName}": {
-      "post": {
-        "summary": "Data exchange Meta assinado e cifrado",
-        "security": [],
-        "parameters": [
-          {
-            "name": "instanceName",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-Hub-Signature-256",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resposta cifrada Base64",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados inválidos"
-          },
-          "401": {
-            "description": "Sem autorização"
-          },
-          "404": {
-            "description": "Recurso indisponível"
-          },
-          "421": {
-            "description": "Chave de criptografia incorreta"
-          },
-          "427": {
-            "description": "Sessão inválida/expirada"
-          },
-          "432": {
-            "description": "Assinatura inválida"
-          },
-          "503": {
-            "description": "Resultado do ERP indisponível ou incerto; não repetir automaticamente"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "encrypted_aes_key",
-                  "encrypted_flow_data",
-                  "initial_vector"
-                ],
-                "properties": {
-                  "encrypted_aes_key": {
-                    "type": "string"
-                  },
-                  "encrypted_flow_data": {
-                    "type": "string"
-                  },
-                  "initial_vector": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
+          "501": {
+            "description": "Componente ou operação não suportados"
           }
         }
       }
     }
   },
   "components": {
+    "responses": {
+      "BadRequest": {
+        "description": "Requisição inválida.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Recurso ou instância não encontrado.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Credencial inválida ou ausente.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "LocalTemplateEdit": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "example": "hello"
+          },
+          "language": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(?:_[A-Z]{2})?$",
+            "example": "pt_BR"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Versão do cadastro. Alterações concorrentes retornam 409."
+          },
+          "components": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/LocalTemplateComponent"
+            },
+            "description": "BODY obrigatório; HEADER/FOOTER opcionais e fixos. Somente BODY aceita variáveis consecutivas {{1}} a {{20}}. Total renderizado: até 4096 caracteres."
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "language",
+          "version"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "components"
+            ]
+          },
+          {
+            "required": [
+              "enabled"
+            ]
+          }
+        ],
+        "additionalProperties": false
+      },
+      "LocalTemplateList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocalTemplate"
+            }
+          },
+          "paging": {
+            "type": "object",
+            "properties": {
+              "cursors": {
+                "type": "object",
+                "properties": {
+                  "after": {
+                    "type": "string"
+                  }
+                }
+              },
+              "next": {
+                "type": "string",
+                "description": "Referência relativa para a próxima página no mesmo recurso."
+              }
+            }
+          },
+          "connect_api": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "const": "connectapi_local"
+              },
+              "execution": {
+                "const": "rendered_text"
+              },
+              "status": {
+                "const": "APPROVED"
+              },
+              "approved": {
+                "const": true
+              }
+            }
+          }
+        },
+        "required": [
+          "data",
+          "connect_api"
+        ]
+      },
+      "SendTemplateRequest": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string",
+            "description": "Telefone internacional do destinatário."
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "example": "hello"
+          },
+          "language": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(?:_[A-Z]{2})?$",
+            "example": "pt_BR"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Versão do cadastro. Alterações concorrentes retornam 409."
+          },
+          "components": {
+            "type": "array",
+            "description": "Parâmetros do envio, não a definição do modelo. Templates Connect|API aceitam somente parâmetros BODY de texto, não definições arbitrárias.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "parameters": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "parameters"
+              ]
+            }
+          }
+        },
+        "required": [
+          "number",
+          "name",
+          "language"
+        ],
+        "additionalProperties": true
+      },
+      "LocalTemplateCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "example": "hello"
+          },
+          "language": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(?:_[A-Z]{2})?$",
+            "example": "pt_BR"
+          },
+          "components": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/LocalTemplateComponent"
+            },
+            "description": "BODY obrigatório; HEADER/FOOTER opcionais e fixos. Somente BODY aceita variáveis consecutivas {{1}} a {{20}}. Total renderizado: até 4096 caracteres."
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "name",
+          "language",
+          "components"
+        ],
+        "additionalProperties": false
+      },
+      "LocalTemplate": {
+        "type": "object",
+        "description": "Template persistido da Connect|API. O status é APPROVED e enabled/available controlam separadamente a disponibilidade para envio.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "example": "hello"
+          },
+          "language": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(?:_[A-Z]{2})?$",
+            "example": "pt_BR"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Versão do cadastro. Alterações concorrentes retornam 409."
+          },
+          "components": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/LocalTemplateComponent"
+            },
+            "description": "BODY obrigatório; HEADER/FOOTER opcionais e fixos. Somente BODY aceita variáveis consecutivas {{1}} a {{20}}. Total renderizado: até 4096 caracteres."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "status": {
+            "const": "APPROVED"
+          },
+          "approved": {
+            "const": true
+          },
+          "source": {
+            "const": "connectapi_local"
+          },
+          "execution": {
+            "const": "rendered_text"
+          },
+          "category": {
+            "const": "OPENING"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "language",
+          "components",
+          "version",
+          "enabled",
+          "available",
+          "status",
+          "approved",
+          "source",
+          "execution"
+        ]
+      },
+      "LocalTemplateDelete": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "example": "hello"
+          },
+          "language": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(?:_[A-Z]{2})?$",
+            "example": "pt_BR"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Versão do cadastro. Alterações concorrentes retornam 409."
+          }
+        },
+        "required": [
+          "name",
+          "language",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "status": {
+            "type": [
+              "integer",
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "boolean",
+              "object",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "array",
+              "null"
+            ]
+          }
+        }
+      },
+      "LocalTemplateComponent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "BODY"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "HEADER"
+              },
+              "format": {
+                "const": "TEXT"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "FOOTER"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "securitySchemes": {
-      "InstanceToken": {
+      "apiKey": {
         "type": "apiKey",
         "in": "header",
-        "name": "apikey"
+        "name": "apikey",
+        "description": "Chave global da API ou token autorizado da instância."
       },
-      "LocalBearer": {
+      "Bearer": {
         "type": "http",
         "scheme": "bearer"
       }

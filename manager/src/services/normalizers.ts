@@ -217,7 +217,7 @@ export function providerLabel(value: any) {
   const provider = normalizeProvider(value)
   if (provider === 'GOOGLE-FIND-HUB') return 'Google Find Hub'
   if (provider === 'WHATSAPP-ZAPO') return 'ZAPO'
-  if (provider === 'WHATSAPP-BUSINESS') return 'WhatsApp Business / Cloud API'
+  if (provider === 'WHATSAPP-BUSINESS') return 'Registro Business legado (inativo)'
   if (provider === 'WHATSAPP-BAILEYS') return 'Baileys'
   if (provider === 'WHATSAPP-WHATSMEOW') return 'WhatsMeow'
   return String(provider)
@@ -292,14 +292,14 @@ export function providerCapabilities(value: any): ProviderCapabilitySet {
   if (provider === 'WHATSAPP-BUSINESS') {
     return {
       ...baseCapabilities,
-      contacts:false, chats:false, groups:false, privacy:false, statusRead:false, statusPublish:false, presence:false, chatState:false, interactiveMessages:false, profile:false, businessProfile:false,
+      messaging:false, media:false, receipts:false, contacts:false, chats:false, groups:false, privacy:false, statusRead:false, statusPublish:false, presence:false, chatState:false, interactiveMessages:false, profile:false, businessProfile:false,
       qrCode: false,
       pairingCode: false,
       labels: false,
       pnLid: false,
       calls: false,
       voice: false,
-      businessCatalog: true,
+      businessCatalog: false,
     }
   }
   return { ...baseCapabilities }

@@ -5,7 +5,6 @@ import AppShell from '@/layouts/AppShell.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PanelCard from '@/components/PanelCard.vue'
 import AppModal from '@/components/AppModal.vue'
-import MetaTemplatesPanel from '@/components/MetaTemplatesPanel.vue'
 import { connect } from '@/services/connect'
 import { friendlyError } from '@/services/errors'
 import { instanceTokenSupported } from '@/services/instance-token'
@@ -31,7 +30,6 @@ const body = ref('')
 const footer = ref('')
 const enabled = ref(true)
 const available = computed(() => instanceTokenSupported() && ['WHATSAPP-WHATSMEOW'].includes(instance.value?.integration || instance.value?.provider))
-const metaAvailable = computed(() => instanceTokenSupported() && (instance.value?.integration || instance.value?.provider) === 'WHATSAPP-BUSINESS')
 const instanceName = computed(() => String(instance.value?.name || instance.value?.instanceName || ''))
 const instanceId = computed(() => String(instance.value?.id || instance.value?.instanceId || id.value))
 const filtered = computed(() => records.value.filter(item => `${item.name} ${item.language}`.toLowerCase().includes(search.value.toLowerCase())))
@@ -144,7 +142,6 @@ watch(id, () => {
         </table>
       </div>
     </PanelCard>
-    <MetaTemplatesPanel v-else-if="metaAvailable" :key="instanceId" :instance-id="instanceId" :instance-name="instanceName" />
     <div v-else-if="instance" class="alert">Modelos indisponíveis para esta integração.</div>
 
     <AppModal :open="editor" :title="selected ? 'Editar modelo' : 'Novo modelo'" :dismissible="!busy" wide @close="editor = false">

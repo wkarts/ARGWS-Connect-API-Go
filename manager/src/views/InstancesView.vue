@@ -28,7 +28,7 @@ const router = useRouter()
 const session = useSessionStore()
 const testInstance = ref<ConnectionItem | null>(null)
 
-const form = ref({ name: '', mode: 'WHATSAPP-WHATSMEOW', number: '', businessId: '' })
+const form = ref({ name: '', mode: 'WHATSAPP-WHATSMEOW', number: '' })
 
 const filtered = computed(() => items.value.filter((i) =>
   `${i.name} ${i.profileName || ''} ${i.number || ''} ${i.providerLabel}`.toLowerCase().includes(query.value.toLowerCase()),
@@ -51,7 +51,7 @@ function secureToken() {
 
 function openCreate() {
   feedback.value = ''
-  form.value = { name: '', mode: 'WHATSAPP-WHATSMEOW', number: '', businessId: '' }
+  form.value = { name: '', mode: 'WHATSAPP-WHATSMEOW', number: '' }
   createOpen.value = true
 }
 
@@ -65,7 +65,6 @@ async function create() {
       integration: form.value.mode,
       token: secureToken(),
       number: form.value.number.replace(/\D/g, ''),
-      businessId: form.value.businessId.trim(),
     })
     createOpen.value = false
     feedback.value = 'Instância criada com sucesso.'
@@ -133,14 +132,12 @@ onMounted(load)
         <label class="field"><span>Nome</span><input v-model="form.name" required autofocus placeholder="Ex.: Atendimento Comercial"/></label>
         <label class="field"><span>Provider</span>
           <select v-model="form.mode" class="select">
-            <option v-if="featureEnabled('metaBusiness',false)" value="WHATSAPP-BUSINESS">WhatsApp Business (Meta oficial)</option>
             <option value="WHATSAPP-WHATSMEOW">WhatsApp — WhatsMeow</option>
             <option v-if="featureEnabled('findhub',false)" value="GOOGLE-FIND-HUB">Google Find Hub (serviço externo)</option>
           </select>
           <small>Conexão WhatsApp para mensagens, grupos, perfis e integrações disponíveis.</small>
         </label>
-        <label v-if="form.mode!=='GOOGLE-FIND-HUB'" class="field"><span>{{ form.mode==='WHATSAPP-BUSINESS' ? 'ID do telefone Meta' : 'Número' }}</span><input v-model="form.number" inputmode="numeric" placeholder="5575999999999"/><small>{{ form.mode==='WHATSAPP-BUSINESS' ? 'Credencial Graph deve estar configurada no servidor, por nome da instância.' : 'Opcional. Informe DDI, DDD e número.' }}</small></label>
-        <label v-if="form.mode==='WHATSAPP-BUSINESS'" class="field"><span>Identificador da conta empresarial</span><input v-model="form.businessId"/></label>
+        <label v-if="form.mode!=='GOOGLE-FIND-HUB'" class="field"><span>Número</span><input v-model="form.number" inputmode="numeric" placeholder="5575999999999"/><small>Opcional. Informe DDI, DDD e número.</small></label>
       </form>
       <template #footer>
         <button class="btn ghost" :disabled="creating" @click="createOpen=false">Cancelar</button>

@@ -4,7 +4,7 @@ Referência funcional: [Connect API Node develop](https://github.com/wkarts/ARGW
 
 ## Critério de conclusão
 
-A mudança de linguagem e biblioteca não deve alterar o contrato do consumidor. Após homologação e migração dos dados, os clientes existentes devem poder trocar somente o apontamento da API. Preservar REST e Cloud API, autenticação, status HTTP/erros, schemas, valores default, regras de negócio, eventos, mídia, integrações, Manager e documentação de uso. A publicação como substituto integral depende de teste diferencial de comportamento e ensaio de dados e sessões com rollback.
+A Cloud API é uma fachada interna, não integração oficial Meta. REST e Cloud usam WhatsMeow e o mesmo token local. As rotas de provider externo estão desativadas; dados históricos permanecem inativos. A mudança de linguagem e biblioteca não deve alterar o contrato do consumidor. Após homologação e migração dos dados, os clientes existentes devem poder trocar somente o apontamento da API. Preservar REST e Cloud API, autenticação, status HTTP/erros, schemas, valores default, regras de negócio, eventos, mídia, integrações, Manager e documentação de uso. A publicação como substituto integral depende de teste diferencial de comportamento e ensaio de dados e sessões com rollback.
 
 ## Inventário medido
 

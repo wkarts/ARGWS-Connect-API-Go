@@ -2,12 +2,12 @@
 
 Referência develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249 head `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`.
 
-286 caminhos; 302 operações. **298 operações implementadas em Go ou adapter condicionado; 4 HTTP 501.** As seis ações de mídia VoIP estão condicionadas ao modo experimental e ao codec nativo; homologação externa ainda pendente.
+286 caminhos; 302 operações. **290 operações implementadas em Go ou adapter condicionado; 4 não implementadas e 8 rotas externas Meta intencionalmente desativadas (HTTP 501).** As seis ações de mídia VoIP estão condicionadas ao modo experimental e ao codec nativo; homologação externa ainda pendente.
 
 - 108 core Go/WhatsMeow/SQLite.
-- 141 executores Go condicionados a configuração/provedor opcional (speech, chatbots, brokers, S3 e VoIP experimental).
+- 133 executores Go condicionados a configuração/provedor opcional (speech, chatbots, brokers, S3 e VoIP experimental).
 - 49 adapters de compatibilidade externos (44 Find Hub, 5 Operations), sem afirmar implementação nativa.
-- 4 não implementadas.
+- 4 não implementadas e 8 externas Meta fora do escopo.
 
 Nenhuma homologação real inferida. Opções não implementadas são explicitamente recusadas.
 
@@ -28,7 +28,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `DELETE /n8n/delete/{n8nId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `DELETE /openai/creds/{openaiCredsId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `DELETE /openai/delete/{openaiBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
-| `DELETE /template/delete/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
+| `DELETE /template/delete/{instanceName}` | out-of-scope | Integração externa Meta desativada (501); Cloud interna e catálogo local permanecem. |
 | `DELETE /typebot/delete/{typebotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `DELETE /v1/speech/instances/{instanceName}/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
 | `DELETE /v1/speech/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
@@ -113,7 +113,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `GET /rabbitmq/find/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
 | `GET /settings/find/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `GET /sqs/find/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
-| `GET /template/find/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
+| `GET /template/find/{instanceName}` | out-of-scope | Integração externa Meta desativada (501); Cloud interna e catálogo local permanecem. |
 | `GET /typebot/fetch/{typebotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `GET /typebot/fetchSessions/{typebotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `GET /typebot/fetchSettings/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
@@ -136,7 +136,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `GET /v1/transcriptions/health` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
 | `GET /v1/transcriptions/{jobId}` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
 | `GET /webhook/find/{instanceName}` | native-core | Go nativo; homologação real pendente |
-| `GET /webhook/meta` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
+| `GET /webhook/meta` | out-of-scope | Integração externa Meta desativada (501); Cloud interna e catálogo local permanecem. |
 | `GET /websocket/find/{instanceName}` | native-core | Socket.IO v4 real, opcional; rooms e autenticação escopada; sem mídia VoIP |
 | `POST /baileys/assertSessions/{instanceName}` | native-core | Confirma sessões existentes ou busca e aplica prekeys de dispositivos individuais com o Signal do WhatsMeow; retorna se criou alguma. Rejeita força de substituição para preservar sessão/trust. Homologação real pendente. |
 | `POST /baileys/createParticipantNodes/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
@@ -147,15 +147,15 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /baileys/profilePictureUrl/{instanceName}` | native-core | Go nativo: alias de descoberta via WhatsMeow; API interna não exposta |
 | `POST /baileys/sendNode/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
 | `POST /baileys/signalRepositoryDecryptMessage/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
-| `POST /business/getCatalog/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
-| `POST /business/getCollections/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
-| `POST /call/accept/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
-| `POST /call/end/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
-| `POST /call/mediaTicket/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
-| `POST /call/mute/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
-| `POST /call/offer/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
+| `POST /business/getCatalog/{instanceName}` | out-of-scope | Integração externa Meta desativada (501); Cloud interna e catálogo local permanecem. |
+| `POST /business/getCollections/{instanceName}` | out-of-scope | Integração externa Meta desativada (501); Cloud interna e catálogo local permanecem. |
+| `POST /call/accept/{instanceName}` | native-optional-provider | VoIP nativo experimental: habilitado por padrão com build MLow; pode ser desativado; teste real pendente |
+| `POST /call/end/{instanceName}` | native-optional-provider | VoIP nativo experimental: habilitado por padrão com build MLow; pode ser desativado; teste real pendente |
+| `POST /call/mediaTicket/{instanceName}` | native-optional-provider | VoIP nativo experimental: habilitado por padrão com build MLow; pode ser desativado; teste real pendente |
+| `POST /call/mute/{instanceName}` | native-optional-provider | VoIP nativo experimental: habilitado por padrão com build MLow; pode ser desativado; teste real pendente |
+| `POST /call/offer/{instanceName}` | native-optional-provider | VoIP nativo experimental: habilitado por padrão com build MLow; pode ser desativado; teste real pendente |
 | `POST /call/reject/{instanceName}` | native-core | Go nativo; homologação real pendente |
-| `POST /call/videoMediaTicket/{instanceName}` | native-optional-provider | VoIP nativo experimental: requer CONNECT_NATIVE_VOIP_ENABLED e build MLow; teste real pendente |
+| `POST /call/videoMediaTicket/{instanceName}` | native-optional-provider | VoIP nativo experimental: habilitado por padrão com build MLow; pode ser desativado; teste real pendente |
 | `POST /chat/archiveChat/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/fetchBusinessProfile/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/fetchProfile/{instanceName}` | native-core | Go nativo; homologação real pendente |
@@ -268,8 +268,8 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /s3/getMediaUrl/{instanceName}` | native-optional-provider | Go nativo: consulta de mídia enviada a bucket privado externo e URL assinada; depende configuração |
 | `POST /settings/set/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /sqs/set/{instanceName}` | native-optional-provider | Go nativo: outbox e publicação externa real opt-in; não embarca broker |
-| `POST /template/create/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
-| `POST /template/edit/{instanceName}` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
+| `POST /template/create/{instanceName}` | out-of-scope | Integração externa Meta desativada (501); Cloud interna e catálogo local permanecem. |
+| `POST /template/edit/{instanceName}` | out-of-scope | Integração externa Meta desativada (501); Cloud interna e catálogo local permanecem. |
 | `POST /typebot/changeStatus/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `POST /typebot/create/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `POST /typebot/ignoreJid/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
@@ -297,7 +297,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /v1/transcriptions/{jobId}/cancel` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
 | `POST /v1/transcriptions/{jobId}/retry` | native-optional-provider | Go nativo: queue/control SQLite + reconhecimento cloud opcional OpenAI/Google; sem modelo local |
 | `POST /verify-creds` | native-core | Go nativo; homologação real pendente |
-| `POST /webhook/meta` | native-optional-provider | Canal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente |
+| `POST /webhook/meta` | out-of-scope | Integração externa Meta desativada (501); Cloud interna e catálogo local permanecem. |
 | `POST /webhook/set/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /websocket/set/{instanceName}` | native-core | Socket.IO v4 real, opcional; rooms e autenticação escopada; sem mídia VoIP |
 | `PUT /compat/meta/{instanceName}` | native-core | Facade Graph parcial opcional: identidade, webhook texto, envio básico e habilitação por instância (migração exige ativação explícita); não equivale à extensão Graph completa |

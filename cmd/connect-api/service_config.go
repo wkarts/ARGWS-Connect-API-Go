@@ -17,7 +17,7 @@ const maxServiceConfig = 1 << 20
 // Explicit allowlist: never accept PATH, DLL search settings, arbitrary
 // environment names. Database options use the same validation as runtime.
 var serviceKeys = map[string]bool{
-	"AUTHENTICATION_API_KEY": true, "LISTEN_ADDR": true, "DATA_DIR": true, "SERVER_URL": true, "AUTO_CONNECT": true, "DATABASE_PROVIDER": true, "DATABASE_CONNECTION_URI": true, "DATABASE_SCHEMA": true,
+	"AUTHENTICATION_API_KEY": true, "WHATSAPP_DEVICE_NAME": true, "LISTEN_ADDR": true, "DATA_DIR": true, "SERVER_URL": true, "AUTO_CONNECT": true, "DATABASE_PROVIDER": true, "DATABASE_CONNECTION_URI": true, "DATABASE_SCHEMA": true,
 	"ALLOW_LEGACY_BAILEYS_ALIAS": true, "CONNECT_NATIVE_VOIP_ENABLED": true, "ZAPO_VOIP_ENABLED": true, "ZAPO_VOIP_MAX_CONCURRENT_CALLS": true, "ALLOWED_PRIVATE_HOSTS": true, "ALLOWED_PROXY_HOSTS": true,
 	"SPEECH_ENABLED": true, "DICTATION_ENABLED": true, "SPEECH_PROVIDER": true, "SPEECH_MODEL": true, "SPEECH_OPENAI_API_KEY": true, "SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON": true, "SPEECH_LANGUAGE": true,
 	"OPERATIONS_AGENT_URL": true, "OPERATIONS_AGENT_TOKEN": true, "MANAGER_IFRAME_ENABLED": true, "MANAGER_FRAME_ANCESTORS": true,
@@ -80,10 +80,13 @@ func decodeServiceFields(r io.Reader) (map[string]string, error) {
 }
 
 func validateServiceConfig(values map[string]string) error {
-	for _, key := range []string{"CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "META_BUSINESS_ENABLED"} {
+	for _, key := range []string{"CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "META_COMPAT_ENABLED"} {
 		if v := values[key]; v != "" && v != "true" && v != "false" {
 			return errors.New("invalid feature enablement")
 		}
+	}
+	if !connect.ValidDeviceName(values["WHATSAPP_DEVICE_NAME"]) {
+		return errors.New("invalid WhatsApp device name")
 	}
 	if len(values["AUTHENTICATION_API_KEY"]) < 16 {
 		return errors.New("administrative API key must contain at least 16 characters")
@@ -110,6 +113,10 @@ func mergeServiceConfig(old, patch map[string]string) (map[string]string, error)
 		values[key] = value
 	}
 	for key, value := range patch {
+		switch key {
+		case "META_BUSINESS_ENABLED", "META_INSTANCES_JSON", "WA_BUSINESS_VERSION", "WA_BUSINESS_TOKEN_WEBHOOK", "META_WEBHOOK_APP_SECRET":
+			return nil, errors.New("external Meta provider is not supported; use internal Cloud API compatibility")
+		}
 		if !serviceKeys[key] {
 			return nil, errors.New("unsupported service configuration field")
 		}
@@ -150,7 +157,7 @@ func mergeServiceConfig(old, patch map[string]string) (map[string]string, error)
 // Explicit non-secret allowlist rather than a denylist. URI fields can contain credentials.
 func serviceConfigInfo(cfg map[string]string) map[string]any {
 	fields := map[string]string{}
-	for _, key := range []string{"LISTEN_ADDR", "DATA_DIR", "SERVER_URL", "AUTO_CONNECT", "CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "DATABASE_PROVIDER", "DATABASE_SCHEMA", "ALLOWED_PRIVATE_HOSTS", "S3_ENABLED", "S3_BUCKET", "S3_ENDPOINT", "S3_REGION", "S3_USE_SSL", "S3_PORT", "RABBITMQ_ENABLED", "RABBITMQ_AUTO_DECLARE", "SPEECH_ENABLED", "DICTATION_ENABLED", "SPEECH_PROVIDER", "SPEECH_MODEL", "SPEECH_LANGUAGE", "WEBSOCKET_ENABLED", "META_BUSINESS_ENABLED", "WA_BUSINESS_VERSION"} {
+	for _, key := range []string{"LISTEN_ADDR", "DATA_DIR", "SERVER_URL", "AUTO_CONNECT", "WHATSAPP_DEVICE_NAME", "CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "DATABASE_PROVIDER", "DATABASE_SCHEMA", "ALLOWED_PRIVATE_HOSTS", "S3_ENABLED", "S3_BUCKET", "S3_ENDPOINT", "S3_REGION", "S3_USE_SSL", "S3_PORT", "RABBITMQ_ENABLED", "RABBITMQ_AUTO_DECLARE", "SPEECH_ENABLED", "DICTATION_ENABLED", "SPEECH_PROVIDER", "SPEECH_MODEL", "SPEECH_LANGUAGE", "WEBSOCKET_ENABLED", "META_COMPAT_ENABLED"} {
 		if value, ok := cfg[key]; ok {
 			// URLs may include userinfo, signed paths or query; do not echo those.
 			switch key {

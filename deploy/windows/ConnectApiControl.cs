@@ -126,6 +126,7 @@ namespace ConnectApiGo.Windows {
             database.SelectedIndexChanged+=(o,e)=>DatabaseFields();DatabaseFields();
             AddEdit("LISTEN_ADDR","IP e porta","127.0.0.1:8080");
             AddEdit("SERVER_URL","URL pública (opcional)","");
+            AddEdit("WHATSAPP_DEVICE_NAME","Nome do dispositivo WhatsApp","Connect|API");
             var path=AddEdit("DATA_DIR","Diretório de dados",Path.Combine(Native.Root,"data"));
             auto.Text="Restaurar sessões ao iniciar";auto.AutoSize=true;AddText("Inicialização",auto);
             voip.Text="Habilitar chamadas WhatsApp (áudio e vídeo, experimental)";voip.AutoSize=true;AddText("Chamadas",voip);
@@ -137,11 +138,7 @@ namespace ConnectApiGo.Windows {
             AddEdit("SPEECH_OPENAI_API_KEY","Chave OpenAI (secreta)","").UseSystemPasswordChar=true;
             AddEdit("SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON","Conta Google JSON (secreta)","").UseSystemPasswordChar=true;
             websocket.Text="Habilitar eventos Socket.IO";websocket.AutoSize=true;AddText("Eventos",websocket);
-            cloudMeta.Text="Habilitar canal Meta Cloud API";cloudMeta.AutoSize=true;AddText("WhatsApp Cloud",cloudMeta);
-            AddEdit("META_INSTANCES_JSON","Instâncias Meta JSON (secreto)","").UseSystemPasswordChar=true;
-            AddEdit("WA_BUSINESS_VERSION","Versão Graph API (opcional)","");
-            AddEdit("WA_BUSINESS_TOKEN_WEBHOOK","Token de webhook Meta (secreto)","").UseSystemPasswordChar=true;
-            AddEdit("META_WEBHOOK_APP_SECRET","App secret Meta (secreto)","").UseSystemPasswordChar=true;
+            cloudMeta.Text="Habilitar Cloud API interna (compatibilidade Graph)";cloudMeta.AutoSize=true;AddText("WhatsApp Cloud",cloudMeta);
             var key=AddEdit("AUTHENTICATION_API_KEY","Chave administrativa","");
             key.UseSystemPasswordChar=true;
             var keyActions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill};
@@ -209,12 +206,12 @@ namespace ConnectApiGo.Windows {
             DatabaseFields();
             s3.Checked=Value("S3_ENABLED")=="true";rabbit.Checked=Value("RABBITMQ_ENABLED")=="true";
             auto.Checked=Value("AUTO_CONNECT")!="false";
-            voip.Checked=Value("CONNECT_NATIVE_VOIP_ENABLED")=="true" && Value("ZAPO_VOIP_ENABLED")!="false";
+            voip.Checked=Value("CONNECT_NATIVE_VOIP_ENABLED")!="false" && Value("ZAPO_VOIP_ENABLED")!="false";
             speech.Checked=Value("SPEECH_ENABLED")=="true";
             dictation.Checked=Value("DICTATION_ENABLED")!="false";
             speechProvider.SelectedIndex=Value("SPEECH_PROVIDER")=="google"?1:0;
             websocket.Checked=Value("WEBSOCKET_ENABLED")=="true";
-            cloudMeta.Checked=Value("META_BUSINESS_ENABLED")=="true";
+            cloudMeta.Checked=Value("META_COMPAT_ENABLED")=="true";
             RefreshStatus();
         }
         void DatabaseFields(){
@@ -244,7 +241,7 @@ namespace ConnectApiGo.Windows {
             result["DICTATION_ENABLED"]=dictation.Checked?"true":"false";
             result["SPEECH_PROVIDER"]=speechProvider.SelectedIndex==1?"google":"openai";
             result["WEBSOCKET_ENABLED"]=websocket.Checked?"true":"false";
-            result["META_BUSINESS_ENABLED"]=cloudMeta.Checked?"true":"false";
+            result["META_COMPAT_ENABLED"]=cloudMeta.Checked?"true":"false";
             result["S3_ENABLED"]=s3.Checked?"true":"false";
             result["RABBITMQ_ENABLED"]=rabbit.Checked?"true":"false";
             return result;

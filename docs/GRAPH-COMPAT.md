@@ -1,6 +1,6 @@
 # Fachada Meta Cloud compatível
 
-A fachada usa a mesma porta HTTP da Connect|API Go. Habilite `META_COMPAT_ENABLED=true` e use o token **local da instância** no cabeçalho `Authorization: Bearer ...`. A configuração `GET/PUT /compat/meta/{instanceName}` continua autenticada por `apikey`. Ela fornece os identificadores de telefone e WABA usados nas rotas Graph. Uma configuração importada exige habilitação explícita via `PUT {"enabled":true}`; modificar só a URL de webhook não a ativa. A credencial oficial do Graph não é devolvida como token local.
+A fachada interna segue o Node.js e usa a mesma porta HTTP da Connect|API Go e o mesmo transporte WhatsMeow. Não consulta a Graph API externa da Meta. Habilite `META_COMPAT_ENABLED=true` e use o token **local da instância** no cabeçalho `Authorization: Bearer ...`. A configuração `GET/PUT /compat/meta/{instanceName}` continua autenticada por `apikey`. Ela fornece os identificadores locais de telefone e conta compatíveis com as rotas Graph. Uma configuração importada exige habilitação explícita via `PUT {"enabled":true}`; modificar só a URL de webhook não a ativa. Não é necessário token Meta.
 
 Contrato de referência: `src/api/compat/meta-cloud/meta-cloud-graph.router.ts`, blob 415d3f8b315c3ea4f0bbeba3fde88d4c5296f6d3; adaptador de mensagens blob 8977c4b42af7f0e58dfe3b095686805726293619; serializer de webhook blob 5737348e9c62943639c80aa6b0e74d1452bf3752; mapper de status blob 656f16f2f6b3bd35b86ad7d14c4157912a5a5bcd; controlador Graph blob fe64d9d0a3d6dd15800db66da749e9e68a02bcec. Todos da revisão Node 4610f24. A implementação diferencia os recursos reais de cada provider.
 
@@ -12,7 +12,7 @@ Contrato de referência: `src/api/compat/meta-cloud/meta-cloud-graph.router.ts`,
 - Mídia por link ou ID autorizado (imagem, vídeo, documento, áudio e sticker), MIME/caption/filename; áudio pode indicar `voice:true`. O ID devolvido por upload pode ser reutilizado sem baixar novamente o arquivo.
 - `{"messaging_product":"whatsapp","status":"read","message_id":"..." }` usa somente mensagem recebida daquela instância, recusa ID ambíguo ou desconhecido e retorna `{"success":true}` apenas após o provider confirmar a operação.
 - Templates e Flow: consulte [TEMPLATES-META.md](TEMPLATES-META.md) e o [OpenAPI suplementar](openapi-meta-templates.json).
-- No Meta oficial, contatos e interativos button/list também usam o payload Graph validado. O caminho REST correspondente transforma os campos na estrutura Graph; CTA incompatível é recusada.
+- Interativos são encaminhados ao motor local. Combinações não suportadas são recusadas, nunca simuladas.
 
 O resultado de envio contém o ID confirmado pelo transporte, não a confirmação de leitura/entrega. Se o provider aceitou e o armazenamento local falhou, a resposta é 202 com aviso de não reenviar automaticamente.
 
@@ -25,7 +25,7 @@ O resultado de envio contém o ID confirmado pelo transporte, não a confirmaç�
 | GET | /graph/{version}/{phoneNumberId}/statuses/{statusId}/views | Visualizações realmente registradas. |
 | DELETE | /graph/{version}/{phoneNumberId}/statuses/{statusId} | Revogação de status próprio; sem sucesso inventado. |
 
-O provider local WhatsMeow admite publicação com `all_contacts=true`, respeitando as configurações de privacidade do aparelho. Não converte `status_jid_list` em publicação geral. A seleção explícita de destinatários retorna indisponível até implementação segura. O provider Meta Business oficial não suporta status de aparelho por essas rotas.
+O provider local WhatsMeow admite publicação com `all_contacts=true`, respeitando as configurações de privacidade do aparelho. Não converte `status_jid_list` em publicação geral. A seleção explícita de destinatários retorna indisponível até implementação segura.
 
 Exemplo (dados fictícios, sem envio automático):
 
@@ -47,7 +47,7 @@ Não houve conta real, envio, consulta externa, publicação de status ou chamad
 - `POST /graph/{version}/{phoneNumberId}/media`: multipart `file`, `messaging_product=whatsapp` (opcional), `type` MIME (opcional). Retorna `{"id":"..."}` após persistir bytes reais no banco de metadados configurado, sem disparar mensagem ou fazer chamada ao provider. SQLite, PostgreSQL ou MySQL podem ser usados; não exige MinIO ou Redis.
 - `GET /graph/{version}/{mediaId}`: autenticação Bearer local da instância dona do ID. Retorna `id`, `mime_type`, `file_size`, `sha256` (hex) e `url`. Quando a origem é uma mensagem ainda não materializada, obtém o conteúdo pelo provider daquela instância e verifica tamanho/hash; não inventa mídia com base apenas no histórico. ID ambíguo não é resolvido por aproximação. Para a consulta que gera link, configure `SERVER_URL` com a URL canônica alcançável pelo cliente (loopback explícito apenas em instalações estritamente locais; para ERP remoto, a URL pública/privada roteável). O upload e o envio por ID não dependem desse parâmetro, mas a consulta retorna 503 com instrução se ele não estiver configurado, antes de baixar do provider. O Host da requisição não é usado para gerar o link.
 - `GET /graph/{version}/{mediaId}/content?token=...`: URL temporária retornada pela consulta. Token opaco aleatório vinculado à instância, versão e ID, validade de cinco minutos; reinício do processo ou desativação da fachada invalida o ticket. O token local da API não aparece na URL. O download entrega os bytes verificados, como anexo, com `Cache-Control: private, no-store`. Não compartilhe esta URL além de quem deve acessar o arquivo.
-- Nos envios de mídia, informe `image.id`, `video.id`, `audio.id`, `document.id` ou `sticker.id`; em status, o tipo de mídia também aceita `id`. ID de outra instância não é acessível. Se indicar `link` e `id`, o link explícito mantém precedência conforme o contrato original. Template headers oficiais mantêm as semânticas próprias do Graph, sem confundir automaticamente ID local e ID remoto.
+- Nos envios de mídia, informe `image.id`, `video.id`, `audio.id`, `document.id` ou `sticker.id`; em status, o tipo de mídia também aceita `id`. ID de outra instância não é acessível. Se indicar `link` e `id`, o link explícito mantém precedência conforme o contrato original. Cabeçalhos de templates com mídia ainda não são suportados pelo renderizador local.
 
 Os arquivos persistidos ficam na tabela `graph_media`, com relação à instância; não são eliminados por expiração do ticket nem pela limpeza de status. A exclusão autorizada da instância remove seus próprios registros. O inventário administrativo e `/metrics` mostram quantidade e bytes lógicos da mídia Graph. Inclua o banco no backup e na migração offline; o ticket não é migrado. O limite de arquivo segue o limite de mídia já existente do servidor (20 MiB), sem dependência de cache ou bucket externo. Não é uma nova política de restrição do CLI.
 
@@ -62,4 +62,3 @@ A fachada encaminha ao mesmo serviço/fila persistente das transcrições REST, 
 
 A configuração e os limites operacionais são os da fila cloud existente. Nenhuma transcrição real, cobrança de IA ou uso de conta real foi realizado nos fixtures Graph desta etapa.
 
-Os recibos de criação oficial REST (`/template/create/{instanceName}`) preservam ID local, ID e resposta Meta, nome, datas e URL de webhook opcional em armazenamento cifrado. A listagem Graph continua consultando a Meta; não infere aprovação a partir do recibo. A URL de webhook preservada não é enviada automaticamente pelo importador; a homologação da notificação específica de template continua pendente.

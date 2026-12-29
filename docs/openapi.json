@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go",
-    "version": "0.6.1",
-    "description": "298 de 302 operações implementadas ou adaptadas; 108 core, 141 opcionais (incluindo seis ações VoIP experimentais opt-in), 49 adapters externos, 4 ainda não implementadas. Mídia VoIP em homologação isolada, NÃO validada externamente."
+    "version": "0.6.2",
+    "description": "Contrato de referência: 290 de 302 operações implementadas ou adaptadas, 4 pendentes, 8 operações externas Meta desativadas (501). Cloud API interna usa WhatsMeow e token local; VoIP experimental habilitado com codec MLow, sem homologação real."
   },
   "servers": [
     {
@@ -581,7 +581,7 @@
         ],
         "summary": "Get Catalog",
         "operationId": "post_business_getcatalog_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/business.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "description": "Integração externa Meta fora do escopo desta edição. Retorna 501; use catálogo local e fachada Cloud interna.",
         "parameters": [
           {
             "name": "instanceName",
@@ -600,34 +600,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "501": {
+            "description": "Provider externo desativado"
           }
         },
         "x-source-file": "src/api/routes/business.router.ts",
@@ -642,7 +616,8 @@
             }
           }
         },
-        "x-connect-go-category": "native-optional-provider"
+        "x-connect-go-category": "native-optional-provider",
+        "deprecated": true
       }
     },
     "/business/getCollections/{instanceName}": {
@@ -652,7 +627,7 @@
         ],
         "summary": "Get Collections",
         "operationId": "post_business_getcollections_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/business.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "description": "Integração externa Meta fora do escopo desta edição. Retorna 501; use catálogo local e fachada Cloud interna.",
         "parameters": [
           {
             "name": "instanceName",
@@ -671,34 +646,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "501": {
+            "description": "Provider externo desativado"
           }
         },
         "x-source-file": "src/api/routes/business.router.ts",
@@ -713,7 +662,8 @@
             }
           }
         },
-        "x-connect-go-category": "native-optional-provider"
+        "x-connect-go-category": "native-optional-provider",
+        "deprecated": true
       }
     },
     "/call/capabilities/{instanceName}": {
@@ -16703,7 +16653,7 @@
         ],
         "summary": "Create",
         "operationId": "post_template_create_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "description": "Integração externa Meta fora do escopo desta edição. Retorna 501; use catálogo local e fachada Cloud interna.",
         "parameters": [
           {
             "name": "instanceName",
@@ -16722,34 +16672,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "501": {
+            "description": "Provider externo desativado"
           }
         },
         "x-source-file": "src/api/routes/template.router.ts",
@@ -16764,7 +16688,8 @@
             }
           }
         },
-        "x-connect-go-category": "native-optional-provider"
+        "x-connect-go-category": "native-optional-provider",
+        "deprecated": true
       }
     },
     "/template/delete/{instanceName}": {
@@ -16774,7 +16699,7 @@
         ],
         "summary": "Delete",
         "operationId": "delete_template_delete_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "description": "Integração externa Meta fora do escopo desta edição. Retorna 501; use catálogo local e fachada Cloud interna.",
         "parameters": [
           {
             "name": "instanceName",
@@ -16793,34 +16718,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Operação concluída com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação concluída com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "501": {
+            "description": "Provider externo desativado"
           }
         },
         "x-source-file": "src/api/routes/template.router.ts",
@@ -16835,7 +16734,8 @@
             }
           }
         },
-        "x-connect-go-category": "native-optional-provider"
+        "x-connect-go-category": "native-optional-provider",
+        "deprecated": true
       }
     },
     "/template/edit/{instanceName}": {
@@ -16845,7 +16745,7 @@
         ],
         "summary": "Edit",
         "operationId": "post_template_edit_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "description": "Integração externa Meta fora do escopo desta edição. Retorna 501; use catálogo local e fachada Cloud interna.",
         "parameters": [
           {
             "name": "instanceName",
@@ -16864,34 +16764,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "501": {
+            "description": "Provider externo desativado"
           }
         },
         "x-source-file": "src/api/routes/template.router.ts",
@@ -16906,7 +16780,8 @@
             }
           }
         },
-        "x-connect-go-category": "native-optional-provider"
+        "x-connect-go-category": "native-optional-provider",
+        "deprecated": true
       }
     },
     "/template/find/{instanceName}": {
@@ -16916,7 +16791,7 @@
         ],
         "summary": "Find",
         "operationId": "get_template_find_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/template.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "description": "Integração externa Meta fora do escopo desta edição. Retorna 501; use catálogo local e fachada Cloud interna.",
         "parameters": [
           {
             "name": "instanceName",
@@ -16935,38 +16810,13 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Operação concluída com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação concluída com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "501": {
+            "description": "Provider externo desativado"
           }
         },
         "x-source-file": "src/api/routes/template.router.ts",
-        "x-connect-go-category": "native-optional-provider"
+        "x-connect-go-category": "native-optional-provider",
+        "deprecated": true
       }
     },
     "/typebot/changeStatus/{instanceName}": {
@@ -21600,45 +21450,20 @@
         ],
         "summary": "Webhook/Meta",
         "operationId": "get_webhook_meta",
-        "description": "Endpoint descoberto do código em `src/api/integrations/channel/meta/meta.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "description": "Integração externa Meta fora do escopo desta edição. Retorna 501; use catálogo local e fachada Cloud interna.",
         "security": [
           {
             "apiKey": []
           }
         ],
         "responses": {
-          "200": {
-            "description": "Operação concluída com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação concluída com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "501": {
+            "description": "Provider externo desativado"
           }
         },
         "x-source-file": "src/api/integrations/channel/meta/meta.router.ts",
-        "x-connect-go-category": "native-optional-provider"
+        "x-connect-go-category": "native-optional-provider",
+        "deprecated": true
       },
       "post": {
         "tags": [
@@ -21646,41 +21471,15 @@
         ],
         "summary": "Webhook/Meta",
         "operationId": "post_webhook_meta",
-        "description": "Endpoint descoberto do código em `src/api/integrations/channel/meta/meta.router.ts`.\nCanal Meta Graph oficial opcional com credencial própria; catálogo da conta configurada, não contatos WhatsMeow; homologação pendente",
+        "description": "Integração externa Meta fora do escopo desta edição. Retorna 501; use catálogo local e fachada Cloud interna.",
         "security": [
           {
             "apiKey": []
           }
         ],
         "responses": {
-          "200": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "501": {
+            "description": "Provider externo desativado"
           }
         },
         "x-source-file": "src/api/integrations/channel/meta/meta.router.ts",
@@ -21695,7 +21494,8 @@
             }
           }
         },
-        "x-connect-go-category": "native-optional-provider"
+        "x-connect-go-category": "native-optional-provider",
+        "deprecated": true
       }
     },
     "/webhook/set/{instanceName}": {
@@ -21887,7 +21687,7 @@
         ],
         "summary": "Atender chamada",
         "operationId": "post_call_accept_instancename",
-        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
+        "description": "Habilitado por padrão com build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
         "parameters": [
           {
             "name": "instanceName",
@@ -21962,7 +21762,7 @@
         ],
         "summary": "Encerrar chamada",
         "operationId": "post_call_end_instancename",
-        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
+        "description": "Habilitado por padrão com build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
         "parameters": [
           {
             "name": "instanceName",
@@ -22037,7 +21837,7 @@
         ],
         "summary": "Emitir ticket de áudio",
         "operationId": "post_call_mediaticket_instancename",
-        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real. Ticket efêmero de uso único, 30 segundos, vinculado à instância, chamada e geração. Primeiro frame JSON {ticket} em /voice/media; não use URL ou logs. Emitido apenas quando a sessão de mídia correspondente existe.",
+        "description": "Habilitado por padrão com build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real. Ticket efêmero de uso único, 30 segundos, vinculado à instância, chamada e geração. Primeiro frame JSON {ticket} em /voice/media; não use URL ou logs. Emitido apenas quando a sessão de mídia correspondente existe.",
         "parameters": [
           {
             "name": "instanceName",
@@ -22135,7 +21935,7 @@
         ],
         "summary": "Alterar mute",
         "operationId": "post_call_mute_instancename",
-        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
+        "description": "Habilitado por padrão com build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
         "parameters": [
           {
             "name": "instanceName",
@@ -22214,7 +22014,7 @@
         ],
         "summary": "Iniciar chamada de voz ou vídeo",
         "operationId": "post_call_offer_instancename",
-        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
+        "description": "Habilitado por padrão com build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real.",
         "parameters": [
           {
             "name": "instanceName",
@@ -22297,7 +22097,7 @@
         ],
         "summary": "Emitir ticket de vídeo",
         "operationId": "post_call_videomediaticket_instancename",
-        "description": "Requer CONNECT_NATIVE_VOIP_ENABLED=true, build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real. Ticket efêmero de uso único, 30 segundos, vinculado à instância, chamada e geração. Primeiro frame JSON {ticket} em /video/media; não use URL ou logs. Emitido apenas quando a sessão de mídia correspondente existe.",
+        "description": "Habilitado por padrão com build MLow e instância WhatsMeow autorizada. Funcionalidade experimental em teste isolado; não homologada via WhatsApp real. Ticket efêmero de uso único, 30 segundos, vinculado à instância, chamada e geração. Primeiro frame JSON {ticket} em /video/media; não use URL ou logs. Emitido apenas quando a sessão de mídia correspondente existe.",
         "parameters": [
           {
             "name": "instanceName",

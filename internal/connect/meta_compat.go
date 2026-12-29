@@ -15,10 +15,6 @@ import (
 type graphIdentity struct{ Phone, Business, Display string }
 
 func (s *Server) graphIdentity(i Instance) (graphIdentity, error) {
-	if i.Integration == metaProvider {
-		b, e := s.store.metaGet(i.ID)
-		return graphIdentity{b.PhoneID, b.BusinessID, b.Display}, e
-	}
 	if i.Integration != "WHATSAPP-WHATSMEOW" {
 		return graphIdentity{}, ErrUnsupported
 	}

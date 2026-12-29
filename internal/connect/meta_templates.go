@@ -145,82 +145,51 @@ func (s *Server) graphTemplateOrFlow(w http.ResponseWriter, r *http.Request, i I
 	var m Message
 	var receipt Object
 	var e error
-	if i.Integration == metaProvider {
-		if typ == "template" {
-			m, receipt, e = s.sendOfficialTemplate(ctx, i, number, asObject(body["template"]), body)
-		} else {
-			// Official Flow component can be a separate interactive message,
-			// including flow_id/name and flow_action_payload. Meta validates it.
-			engine, err := s.engine(i)
-			if err != nil {
-				writeError(w, err)
-				return
-			}
-			official, ok := engine.(*MetaEngine)
-			if !ok {
-				writeError(w, ErrUnsupported)
-				return
-			}
-			interactive := asObject(body["interactive"])
-			if str(interactive, "type") != "flow" || len(asObject(interactive["action"])) == 0 {
-				writeError(w, bad("Flow interactive action required"))
-				return
-			}
-			if e = s.verifyInteractiveFlow(i, number, interactive); e != nil {
-				writeError(w, e)
-				return
-			}
-			payload := Object{"messaging_product": "whatsapp", "to": number, "type": "interactive", "interactive": interactive}
-			for _, key := range []string{"recipient_type", "context", "biz_opaque_callback_data"} {
-				if v, ok := body[key]; ok {
-					payload[key] = v
-				}
-			}
-			m, receipt, e = official.sendPayloadResult(ctx, payload, number, "interactiveMessage", Object{"interactiveMessage": interactive})
-		}
-	} else {
-		// Linked WhatsApp devices only execute a previously saved local
-		// template. Official approved templates/Flows need Business binding.
-		if i.Integration != "WHATSAPP-WHATSMEOW" || typ != "template" {
-			writeError(w, ErrUnsupported)
-			return
-		}
-		v := asObject(body["template"])
-		name, lang := str(v, "name"), str(asObject(v["language"]), "code")
-		if e = templateIdentity(name, lang); e != nil {
-			writeError(w, e)
-			return
-		}
-		t, err := s.store.Template(i.ID, name, lang)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		if ver := intv(v, "version"); ver > 0 && ver != t.Version {
-			writeError(w, conflict("template version changed"))
-			return
-		}
-		var args []TemplateArguments
-		raw, _ := json.Marshal(v["components"])
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.DisallowUnknownFields()
-		if e = dec.Decode(&args); e != nil {
-			writeError(w, bad("invalid template arguments"))
-			return
-		}
-		rendered, err := renderTemplate(t, args)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		engine, err := s.engine(i)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		m, e = engine.Send(ctx, "sendText", Request{Number: number, Text: rendered})
-		receipt = Object{"messaging_product": "whatsapp", "contacts": []Object{{"input": number, "wa_id": number}}, "messages": []Object{{"id": str(m.Key, "id")}}}
+
+	// Execute the local template through the paired WhatsMeow transport.
+	if i.Integration != "WHATSAPP-WHATSMEOW" || typ != "template" {
+		writeError(w, ErrUnsupported)
+		return
 	}
+	v := asObject(body["template"])
+	name, lang := str(v, "name"), str(asObject(v["language"]), "code")
+	if e = templateIdentity(name, lang); e != nil {
+		writeError(w, e)
+		return
+	}
+	t, err := s.store.Template(i.ID, name, lang)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	version := intv(v, "connect_api_version")
+	if version == 0 {
+		version = intv(v, "version")
+	}
+	if version > 0 && version != t.Version {
+		writeError(w, conflict("template version changed"))
+		return
+	}
+	var args []TemplateArguments
+	raw, _ := json.Marshal(v["components"])
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if e = dec.Decode(&args); e != nil {
+		writeError(w, bad("invalid template arguments"))
+		return
+	}
+	rendered, err := renderTemplate(t, args)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	engine, err := s.engine(i)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	m, e = engine.Send(ctx, "sendText", Request{Number: number, Text: rendered})
+	receipt = Object{"messaging_product": "whatsapp", "contacts": []Object{{"input": number, "wa_id": number}}, "messages": []Object{{"id": str(m.Key, "id")}}, "connect_api": localTemplateMetadata(t)}
 	if e != nil {
 		writeError(w, e)
 		return
@@ -238,61 +207,7 @@ func (s *Server) graphTemplates(w http.ResponseWriter, r *http.Request) {
 		writeError(w, e)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
-	defer cancel()
-	if i.Integration == metaProvider {
-		b, err := s.store.metaGet(i.ID)
-		if err != nil || !b.Active {
-			writeError(w, ErrDisconnected)
-			return
-		}
-		q, err := templateListQuery(r.URL.Query())
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		resp, err := s.metaJSON(ctx, "GET", "/"+b.BusinessID+"/message_templates"+q, b.Token, nil)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		resp = safeTemplatePage(resp, r)
-		write(w, 200, resp)
-		return
-	}
-	if i.Integration != "WHATSAPP-WHATSMEOW" {
-		writeError(w, ErrUnsupported)
-		return
-	}
-	limit := 50
-	if n := r.URL.Query().Get("limit"); n != "" {
-		v, e := strconv.Atoi(n)
-		if e != nil || v < 1 || v > 100 {
-			writeError(w, bad("Invalid template page size"))
-			return
-		}
-		limit = v
-	}
-	after := r.URL.Query().Get("after")
-	rows, e := s.store.TemplateList(i.ID, after, limit+1)
-	if e != nil {
-		writeError(w, e)
-		return
-	}
-	data := []Object{}
-	for j, t := range rows {
-		if j >= limit {
-			break
-		}
-		data = append(data, t.public())
-	}
-	res := Object{"data": data}
-	if len(rows) > limit {
-		cursor := rows[limit-1].ID
-		q := url.Values{"after": {cursor}, "limit": {strconv.Itoa(limit)}}
-		res["paging"] = Object{"cursors": Object{"after": cursor}, "next": r.URL.Path + "?" + q.Encode()}
-	}
-	write(w, 200, res)
+	s.localTemplatePage(w, r, i)
 }
 
 func safeTemplatePage(resp Object, r *http.Request) Object {

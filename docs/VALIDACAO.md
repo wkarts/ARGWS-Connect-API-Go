@@ -34,10 +34,14 @@ Mesma PR inicial do projeto independente; branch feat/connect-api-go-whatsmeow d
 
 - O código WhatsMeow vincula a vida do socket, fila de nós e reconexão ao contexto passado para ConnectContext. Antes, as requisições HTTP de criação/conexão/restauração cancelavam o contexto depois de retornar o QR ou iniciar a sessão, podendo interromper o pareamento e o keepalive. Agora o handshake é limitado pelo contexto da requisição, e o socket confirmado permanece com contexto da vida da instância; reinício/encerramento cancelam o contexto anterior.
 - O Manager lê a sessão/QR por consulta autenticada sem criar outro vínculo, atualiza QR rotacionado e sinaliza falha/timeout com motivo sanitizado. Sem QR, token ou erro bruto em logs/estado da listagem. A resposta dedicada de pareamento é no-store.
-- O menu Chamadas não é mais ocultado por configuração fixa. A capacidade real continua dependente de MLow e ativação explícita no Configurador ou `CONNECT_NATIVE_VOIP_ENABLED=true`; sem codec, aparece indisponível sem simular áudio/vídeo. Instância desconectada não oferece ação de discagem.
+- O menu Chamadas não é mais ocultado por configuração fixa. A capacidade real continua dependente de MLow e do padrão habilitado (desativável por configuração); sem codec, aparece indisponível sem simular áudio/vídeo. Instância desconectada não oferece ação de discagem.
 - Configurador Windows: flags de chamadas, transcrição, ditado, Socket.IO e Meta Cloud com campos de provedor/credenciais. Segredos vazios preservam a configuração. Não há ativação silenciosa de chamadas em instalação existente. Ainda requer validação com dispositivo real, duas chamadas bidirecionais e consentimento para uso de microfone/câmera.
 - Testes offline de ciclo de vida do contexto (requisição encerrada, serviço encerrado, handshake cancelado), validade/expiração da imagem QR, capacidade e flags. Não representam confirmação de pareamento ou chamadas reais.
 
 ### Raiz HTTP compatível descritiva
 
 `GET /` entrega os seis campos do produto Node (`status`, `message`, `version`, `clientName`, `manager`, `whatsappWebVersion`) e o identificador adicional do provider Go. `manager` usa `SERVER_URL` quando configurado, ou o host HTTP da própria consulta somente para informação; a versão Web é a efetivamente selecionada por WhatsMeow (`store.GetWAVersion()`), sem copiar o número da biblioteca Node. A versão do produto Go continua independente. Teste local com URL configurada, loopback e origem inválida sem exposição de credenciais.
+
+## Candidato 0.6.2 — escopo Cloud e identidade
+
+Cloud API interna usa WhatsMeow e o catálogo local original; integração oficial externa desativada inclusive com configuração legada, migração histórica preservada sem conexão. Chamadas habilitadas por padrão com codec disponível, opt-out explícito mantido. Nome padrão de registro Connect|API, configurável. Testes de contrato locais não substituem homologação real.

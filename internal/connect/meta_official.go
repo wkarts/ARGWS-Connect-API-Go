@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/google/uuid"
 	"io"
 	"mime/multipart"
@@ -40,50 +39,13 @@ type metaBinding struct {
 }
 type metaRequester func(context.Context, string, string, string, string, io.Reader) (Object, error)
 
-func (s *Server) metaHTTPRequest(ctx context.Context, method, path, token, content string, body io.Reader) (Object, error) {
-	version := os.Getenv("WA_BUSINESS_VERSION")
-	if !graphVersion.MatchString(version) {
-		return nil, &ResponseError{503, "Configure supported Meta Graph API version"}
-	}
-	if !strings.HasPrefix(path, "/") || strings.Contains(path, "..") || strings.ContainsAny(path, "\r\n") {
-		return nil, bad("Invalid Graph path")
-	}
-	req, e := http.NewRequestWithContext(ctx, method, "https://graph.facebook.com/"+version+path, body)
-	if e != nil {
-		return nil, e
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	if content != "" {
-		req.Header.Set("Content-Type", content)
-	}
-	client := *s.network.Client
-	client.Timeout = 60 * time.Second
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("Meta redirect blocked") }
-	resp, e := client.Do(req)
-	if e != nil {
-		return nil, &ResponseError{502, "Meta Graph request failed"}
-	}
-	defer resp.Body.Close()
-	raw, e := io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))
-	if e != nil || len(raw) > 2<<20 {
-		return nil, &ResponseError{502, "Invalid Meta Graph response"}
-	}
-	var v Object
-	if json.Unmarshal(raw, &v) != nil {
-		return nil, &ResponseError{502, "Invalid Meta Graph response"}
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 || v["error"] != nil {
-		status := resp.StatusCode
-		if status < 400 || status > 599 {
-			status = 502
-		}
-		msg := "Meta Graph rejected operation"
-		if code := intv(asObject(v["error"]), "code"); code > 0 {
-			msg += fmt.Sprintf(" (code %d)", code)
-		}
-		return nil, &ResponseError{status, msg}
-	}
-	return v, nil
+// Historical imports may preserve encrypted official-provider bindings, but
+// this edition has no external Meta transport. Never use old credentials.
+func (s *Server) metaHTTPRequest(_ context.Context, _, _, _, _ string, _ io.Reader) (Object, error) {
+	return nil, ErrUnsupported
+}
+func (s *Server) externalMetaDisabled(w http.ResponseWriter, _ *http.Request) {
+	writeError(w, &ResponseError{501, "External Meta provider is not part of Connect API Go; use the internal Cloud compatibility API with WhatsMeow"})
 }
 func (s *Server) metaJSON(ctx context.Context, method, path, token string, v Object) (Object, error) {
 	var reader io.Reader

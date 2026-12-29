@@ -35,6 +35,9 @@ type LocalTemplate struct {
 func (t LocalTemplate) public() Object {
 	return Object{"id": t.ID, "name": t.Name, "language": t.Language, "category": "OPENING", "components": t.Components, "status": "APPROVED", "approved": true, "source": "connectapi_local", "execution": "rendered_text", "enabled": t.Enabled && !t.Deleted, "available": t.Enabled && !t.Deleted, "version": t.Version, "created_at": t.Created, "updated_at": t.Updated}
 }
+func localTemplateMetadata(t LocalTemplate) Object {
+	return Object{"template": Object{"id": t.ID, "name": t.Name, "language": t.Language, "version": t.Version, "source": "connectapi_local", "execution": "rendered_text", "status": "APPROVED", "approved": true}}
+}
 func templateIdentity(name, language string) error {
 	if !templateName.MatchString(name) || !templateLanguage.MatchString(language) {
 		return bad("invalid template name or language")
@@ -246,47 +249,55 @@ func (s *Store) TemplateUpdate(i, name, lang string, version int, components *[]
 	t.Updated = now
 	return t, nil
 }
+func (s *Server) localTemplatePage(w http.ResponseWriter, r *http.Request, i Instance) {
+	var e error
+	limit := 100
+	if v := r.URL.Query().Get("limit"); v != "" {
+		limit, e = strconv.Atoi(v)
+		if e != nil || limit < 1 || limit > 100 {
+			writeError(w, bad("invalid limit"))
+			return
+		}
+	}
+	after := r.URL.Query().Get("after")
+	if after != "" {
+		if !strings.HasPrefix(after, "lt_") {
+			writeError(w, bad("invalid cursor"))
+			return
+		}
+		if _, e = uuid.Parse(strings.TrimPrefix(after, "lt_")); e != nil {
+			writeError(w, bad("invalid cursor"))
+			return
+		}
+	}
+	rows, e := s.store.TemplateList(i.ID, after, limit+1)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	data := []Object{}
+	for _, t := range rows[:min(len(rows), limit)] {
+		data = append(data, t.public())
+	}
+	res := Object{"data": data, "connect_api": Object{"source": "connectapi_local", "execution": "rendered_text", "status": "APPROVED", "approved": true}}
+	if len(rows) > limit {
+		cursor := rows[limit-1].ID
+		res["paging"] = Object{"cursors": Object{"after": cursor}, "next": "?after=" + cursor + "&limit=" + strconv.Itoa(limit)}
+	}
+	write(w, 200, res)
+}
 func (s *Server) localTemplate(w http.ResponseWriter, r *http.Request, op string) {
 	i, e := s.authorized(r)
 	if e != nil {
 		writeError(w, e)
 		return
 	}
+	if i.Integration != "WHATSAPP-WHATSMEOW" {
+		writeError(w, ErrUnsupported)
+		return
+	}
 	if op == "find" {
-		limit := 100
-		if v := r.URL.Query().Get("limit"); v != "" {
-			limit, e = strconv.Atoi(v)
-			if e != nil || limit < 1 || limit > 100 {
-				writeError(w, bad("invalid limit"))
-				return
-			}
-		}
-		after := r.URL.Query().Get("after")
-		if after != "" {
-			if !strings.HasPrefix(after, "lt_") {
-				writeError(w, bad("invalid cursor"))
-				return
-			}
-			if _, e = uuid.Parse(strings.TrimPrefix(after, "lt_")); e != nil {
-				writeError(w, bad("invalid cursor"))
-				return
-			}
-		}
-		rows, e := s.store.TemplateList(i.ID, after, limit+1)
-		if e != nil {
-			writeError(w, e)
-			return
-		}
-		data := []Object{}
-		for _, t := range rows[:min(len(rows), limit)] {
-			data = append(data, t.public())
-		}
-		res := Object{"data": data, "connect_api": Object{"source": "connectapi_local", "execution": "rendered_text", "status": "APPROVED", "approved": true}}
-		if len(rows) > limit {
-			cursor := rows[limit-1].ID
-			res["paging"] = Object{"cursors": Object{"after": cursor}, "next": "?after=" + cursor + "&limit=" + strconv.Itoa(limit)}
-		}
-		write(w, 200, res)
+		s.localTemplatePage(w, r, i)
 		return
 	}
 	var b struct {
@@ -354,8 +365,8 @@ func (s *Server) sendTemplate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, e)
 		return
 	}
-	if i.Integration == metaProvider {
-		s.metaTemplateSend(w, r, i)
+	if i.Integration != "WHATSAPP-WHATSMEOW" {
+		writeError(w, ErrUnsupported)
 		return
 	}
 
@@ -429,6 +440,6 @@ func (s *Server) sendTemplate(w http.ResponseWriter, r *http.Request) {
 	b, _ := json.Marshal(m)
 	res := Object{}
 	_ = json.Unmarshal(b, &res)
-	res["connect_api"] = Object{"template": Object{"id": t.ID, "name": name, "language": lang, "version": t.Version, "source": "connectapi_local", "execution": "rendered_text"}}
+	res["connect_api"] = localTemplateMetadata(t)
 	write(w, 201, res)
 }

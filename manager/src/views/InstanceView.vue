@@ -291,7 +291,7 @@ onBeforeUnmount(stopWatch)
       <button class="btn ghost" :disabled="busy" @click="load"><AppIcon name="refresh" :size="16"/>Atualizar</button>
       <button class="btn ghost" :disabled="busy" @click="router.push(`/instancias/${encodeURIComponent(id)}/integracoes`)">Integrações</button>
       <button class="btn ghost" :disabled="busy" @click="router.push(`/instancias/${encodeURIComponent(id)}/configuracao`)">Configurações</button>
-      <button v-if="['WHATSAPP-WHATSMEOW', 'WHATSAPP-BUSINESS', 'WHATSAPP-BAILEYS', 'WHATSAPP-ZAPO'].includes(String(provider)) && instanceTokenSupported()" class="btn ghost" :disabled="busy" @click="router.push(`/instancias/${encodeURIComponent(id)}/modelos`)">Modelos de mensagem</button>
+      <button v-if="['WHATSAPP-WHATSMEOW', 'WHATSAPP-BAILEYS', 'WHATSAPP-ZAPO'].includes(String(provider)) && instanceTokenSupported()" class="btn ghost" :disabled="busy" @click="router.push(`/instancias/${encodeURIComponent(id)}/modelos`)">Modelos de mensagem</button>
       <button class="btn ghost" :disabled="busy" @click="restart">Reiniciar</button>
       <button class="btn danger" :disabled="busy || !connected" @click="disconnect">Desconectar</button>
     </PageHeader>
@@ -331,7 +331,7 @@ onBeforeUnmount(stopWatch)
         </div>
       </PanelCard>
 
-      <PanelCard v-else-if="!connected && provider==='WHATSAPP-BUSINESS'" title="WhatsApp Business / Cloud API" description="Esta conexão usa os dados da conta empresarial e não utiliza QR Code."/>
+      <PanelCard v-else-if="!connected && provider==='WHATSAPP-BUSINESS'" title="Registro legado preservado" description="Este provider externo não está disponível. Vincule uma instância WhatsMeow para utilizar a Cloud API interna."/>
 
       <div class="detail-grid top-gap">
         <PanelCard title="Situação atual">
