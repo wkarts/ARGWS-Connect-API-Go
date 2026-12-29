@@ -196,7 +196,11 @@ func messageFromMe(db *portableDB, v bool) string {
 		return "(body::jsonb->'key'->'fromMe')='" + literal + "'::jsonb"
 	}
 	if db.mysql {
-		return "JSON_TYPE(JSON_EXTRACT(body,'$.key.fromMe'))='BOOLEAN' AND JSON_UNQUOTE(JSON_EXTRACT(body,'$.key.fromMe'))='" + literal + "'"
+		// Compare native JSON booleans, not collated JSON_UNQUOTE text.
+		// MySQL 8.4 reports 1267 when utf8mb4_bin and the connection's
+		// utf8mb4_0900_bin are both COERCIBLE. JSON boolean comparison
+		// also excludes the string "false" and absent/null fields.
+		return "JSON_EXTRACT(body,'$.key.fromMe')=CAST('" + literal + "' AS JSON)"
 	}
 	return "json_type(body,'$.key.fromMe')='" + literal + "'"
 }

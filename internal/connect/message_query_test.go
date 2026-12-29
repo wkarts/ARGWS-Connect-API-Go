@@ -68,6 +68,14 @@ func assertMessageQueryContract(t *testing.T, s *Server) {
 	put(one.ID, "db3", "last-key", j1, "android", "conversation", "DELIVERY_ACK", "group-a", false, 1735689602)
 	put(one.ID, "", "go-key", j1, "web", "conversation", "SERVER_ACK", "group-c", true, 1735689603)
 	put(two.ID, "db1", "same-key", j1, "android", "conversation", "READ", "group-a", false, 1735689600)
+	// A legacy malformed/imported key with string "false" is not a
+	// boolean false; verify type-safe matching on all three backends.
+	for _, value := range []any{"false", nil} {
+		m := Message{Key: Object{"id": fmt.Sprintf("malformed-%v", value), "remoteJid": j1, "fromMe": value, "participants": "group-a"}, Message: json.RawMessage(`{"conversation":"malformed fixture"}`), Timestamp: 1735689600, MessageType: "conversation", Source: "android", Status: "READ"}
+		if e := s.store.SaveMessage(one.ID, m); e != nil {
+			t.Fatal(e)
+		}
+	}
 	for _, r := range []struct{ instance, key, jid, status string }{{one.ID, "same-key", j1, "READ"}, {one.ID, "same-key", j2, "SERVER_ACK"}, {two.ID, "same-key", j1, "PLAYED"}} {
 		if e := s.store.SaveUpdate(r.instance, r.key, r.jid, r.status); e != nil {
 			t.Fatal(e)
