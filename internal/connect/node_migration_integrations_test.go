@@ -130,4 +130,12 @@ func TestImportedOfficialMetaRequiresVerifiedBinding(t *testing.T) {
 	if e != nil || local == source || local == "" {
 		t.Fatal("historical credential reused as local token")
 	}
+	want(t, s, "GET", "/instance/connectionState/cloud-fixture", source, "", 401)
+	body := want(t, s, "GET", "/instance/connectionState/cloud-fixture", local, "", 200)
+	var status Object
+	if json.Unmarshal(body, &status) != nil || str(asObject(status["instance"]), "state") != "close" || str(status, "reason") != "external-provider-retired" {
+		t.Fatal("retired provider status invalid")
+	}
+	want(t, s, "GET", "/instance/connect/cloud-fixture", local, "", 501)
+
 }

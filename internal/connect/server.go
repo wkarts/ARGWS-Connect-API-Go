@@ -835,6 +835,12 @@ func (s *Server) instanceAction(w http.ResponseWriter, r *http.Request, op strin
 		s.findHubLifecycle(w, r, i, op)
 		return
 	}
+	// Historical Business records remain readable and explicitly inactive.
+	// Status is a local, tenant-scoped lookup; never instantiate that provider.
+	if i.Integration == metaProvider && op == "connectionState" {
+		write(w, 200, Object{"instance": Object{"instanceName": i.Name, "state": "close"}, "reason": "external-provider-retired"})
+		return
+	}
 	engine, e := s.engine(i)
 	if e != nil {
 		writeError(w, e)
