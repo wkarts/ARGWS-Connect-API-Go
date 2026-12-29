@@ -37,3 +37,7 @@ Mesma PR inicial do projeto independente; branch feat/connect-api-go-whatsmeow d
 - O menu Chamadas não é mais ocultado por configuração fixa. A capacidade real continua dependente de MLow e ativação explícita no Configurador ou `CONNECT_NATIVE_VOIP_ENABLED=true`; sem codec, aparece indisponível sem simular áudio/vídeo. Instância desconectada não oferece ação de discagem.
 - Configurador Windows: flags de chamadas, transcrição, ditado, Socket.IO e Meta Cloud com campos de provedor/credenciais. Segredos vazios preservam a configuração. Não há ativação silenciosa de chamadas em instalação existente. Ainda requer validação com dispositivo real, duas chamadas bidirecionais e consentimento para uso de microfone/câmera.
 - Testes offline de ciclo de vida do contexto (requisição encerrada, serviço encerrado, handshake cancelado), validade/expiração da imagem QR, capacidade e flags. Não representam confirmação de pareamento ou chamadas reais.
+
+### Raiz HTTP compatível descritiva
+
+`GET /` entrega os seis campos do produto Node (`status`, `message`, `version`, `clientName`, `manager`, `whatsappWebVersion`) e o identificador adicional do provider Go. `manager` usa `SERVER_URL` quando configurado, ou o host HTTP da própria consulta somente para informação; a versão Web é a efetivamente selecionada por WhatsMeow (`store.GetWAVersion()`), sem copiar o número da biblioteca Node. A versão do produto Go continua independente. Teste local com URL configurada, loopback e origem inválida sem exposição de credenciais.

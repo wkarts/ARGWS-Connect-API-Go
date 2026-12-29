@@ -116,7 +116,7 @@
         ],
         "summary": "Informações da API",
         "operationId": "get",
-        "description": "Endpoint descoberto do código em `src/api/routes/index.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente",
+        "description": "Endpoint descoberto do código em `src/api/routes/index.router.ts`.\n\nConnect API Go: compatível com os campos status, message, version, clientName, manager e whatsappWebVersion da raiz Node; provider identifica WhatsMeow. O endereço publicamente configurado SERVER_URL prevalece; a versão WhatsApp é obtida da biblioteca em execução.",
         "security": [],
         "responses": {
           "200": {

@@ -467,7 +467,7 @@ function viewHarness({
   let intervalId = 0
   const state = value => ({ value })
   const media = { stops: 0, muted: false, stop() { this.stops++ }, setMicMuted(muted) { this.muted = muted } }
-  const capabilities = videoSupported ? { audio: true, video: true, videoCodec: 'h264' } : null
+  const capabilities = videoSupported ? { audio: true, video: true, videoCodec: 'h264', connected: true } : null
   const source = read('src/views/VoiceView.vue').split('<script setup lang="ts">')[1].split('</script>')[0]
   const dependencies = {
     vue: {
@@ -514,7 +514,7 @@ function viewHarness({
     window: { setInterval(callback) { const id = ++intervalId; intervals.set(id, callback); return id }, clearInterval(id) { intervals.delete(id) } },
     Date: { now },
   }, dependencies)
-  api.instances.value = ['i1', 'i2'].map(id => ({ id, capabilities: { calls: true, voice: true } }))
+  api.instances.value = ['i1', 'i2'].map(id => ({ id, status: 'connected', capabilities: { calls: true, voice: true } }))
   api.number.value = '5511999999999'
   api.remoteCanvas.value = {}
   api.callCapabilities.value = capabilities
@@ -856,4 +856,19 @@ test('a failed camera reconnect remains retryable on the same call without repla
   assert.equal(h.media.stops, 0)
   assert.equal(h.media.muted, true)
   h.unmount()
+})
+
+test('a disconnected instance cannot start an audio or video request', async () => {
+  const h = viewHarness()
+  h.api.instances.value[0].status = 'disconnected'
+  await h.api.makeTestCall(false)
+  await h.api.makeTestCall(true)
+  assert.deepEqual(h.requests, [])
+
+  const native = viewHarness()
+  native.api.instances.value[0].provider = 'WHATSAPP-WHATSMEOW'
+  native.api.callCapabilities.value = { audio: true, video: true, videoCodec: 'h264', connected: false }
+  await native.api.makeTestCall(false)
+  await native.api.makeTestCall(true)
+  assert.deepEqual(native.requests, [])
 })

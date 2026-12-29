@@ -507,7 +507,7 @@ func state(i Instance, e Engine) Object {
 }
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		write(w, 200, Object{"status": 200, "message": "Welcome to the Connect API, it is working!", "version": Version, "clientName": "Connect API Go", "provider": "WHATSAPP-WHATSMEOW"})
+		write(w, 200, s.rootInfo(r))
 	})
 	s.mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		if e := s.store.db.PingContext(r.Context()); e != nil {
