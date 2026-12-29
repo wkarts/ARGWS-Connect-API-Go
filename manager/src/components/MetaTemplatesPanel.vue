@@ -6,7 +6,8 @@ import { metaResources, type MetaRecord } from '@/services/meta-resources'
 import { friendlyError } from '@/services/errors'
 const props=defineProps<{instanceId:string;instanceName:string}>()
 const scope=()=>({id:props.instanceId,name:props.instanceName})
-const mode=ref<'templates'|'flows'>('templates')
+const mode=ref<'templates'|'flows'|'exchange'>('templates')
+const endpoint=ref<MetaRecord>({});const cbURL=ref('');const cbSecret=ref('');const endpointEnabled=ref(false);const requireSignature=ref(true)
 const records=ref<MetaRecord[]>([]);const busy=ref(false);const error=ref('');const feedback=ref('')
 const search=ref('');const editor=ref('');const selected=ref<MetaRecord|null>(null);const json=ref('');const confirmation=ref<{action:string;item:MetaRecord}|null>(null)
 let seq=0
@@ -22,9 +23,9 @@ const examples:Record<string,unknown>={
 }
 const preset=ref('Texto e variáveis')
 async function refresh(){const sequence=++seq; const target=scope();busy.value=true;error.value=''
-  try{const data=mode.value==='templates'?await metaResources.templates(target):await metaResources.flows(target);if(sequence===seq)records.value=data}
+  try{if(mode.value==='exchange'){const v=await metaResources.flowEndpoint(target);if(sequence===seq){endpoint.value=v;cbURL.value=v.callbackURL||'';cbSecret.value='';endpointEnabled.value=!!v.enabled;requireSignature.value=v.configured?!!v.requireTokenSignature:true}}else{const data=mode.value==='templates'?await metaResources.templates(target):await metaResources.flows(target);if(sequence===seq)records.value=data}}
   catch(e){if(sequence===seq)error.value=friendlyError(e)}finally{if(sequence===seq)busy.value=false}}
-watch([()=>props.instanceId,()=>props.instanceName,mode],()=>{records.value=[];editor.value='';confirmation.value=null;feedback.value='';void refresh()},{immediate:true})
+watch([()=>props.instanceId,()=>props.instanceName,mode],()=>{records.value=[];editor.value='';confirmation.value=null;feedback.value='';endpoint.value={};cbSecret.value='';void refresh()},{immediate:true})
 function choosePreset(){json.value=format(examples[preset.value])}
 function openCreate(){selected.value=null;editor.value='create';error.value='';if(mode.value==='templates')choosePreset();else json.value=format({name:'Cadastro',categories:['SIGN_UP']})}
 function openEdit(item:MetaRecord){selected.value=item;editor.value='edit';error.value='';
@@ -47,8 +48,19 @@ async function save(){busy.value=true;error.value='';feedback.value='';const act
   `Operação concluída. Estado Meta: ${result?.status||result?.template?.status||'consulte o catálogo'}.`
   editor.value='';await refresh()
  }catch(e){error.value=friendlyError(e)}finally{busy.value=false}}
+async function saveEndpoint(){busy.value=true;error.value='';feedback.value=''
+  try{await metaResources.saveFlowEndpoint(scope(),{enabled:endpointEnabled.value,callbackURL:cbURL.value,requireTokenSignature:requireSignature.value,...(cbSecret.value?{callbackSecret:cbSecret.value}:{})});cbSecret.value='';feedback.value='Configuração protegida salva. Registre a chave pública na Meta separadamente.';await refresh()}
+  catch(e){error.value=friendlyError(e)}finally{busy.value=false}}
+async function generateSession(){busy.value=true;error.value=''
+  try{const value=parse();const n=String(value.number||'').trim();if(!n)throw new Error('Informe o número no JSON antes de gerar a sessão.')
+    const options=mode.value==='flows'?{number:n,flowId:selected.value?.id}:{number:n}
+    const session=await metaResources.createFlowSession(scope(),options)
+    if(mode.value==='flows'){const params=value.interactive?.action?.parameters;if(!params)throw new Error('Parâmetros do formulário não encontrados.');params.flow_token=session.flow_token}
+    else{const button=(value.components||[]).find((c:any)=>c.type==='button'&&c.sub_type==='flow');const action=button?.parameters?.find((p:any)=>p.type==='action')?.action;if(!action)throw new Error('Inclua um botão Flow com parâmetros action no JSON.');action.flow_token=session.flow_token}
+    json.value=format(value);feedback.value='Sessão temporária criada para o destinatário. Revise e confirme o envio.'}
+  catch(e){error.value=friendlyError(e)}finally{busy.value=false}}
 async function confirm(){const c=confirmation.value;if(!c)return;busy.value=true;error.value='';
- try{if(mode.value==='templates')await metaResources.deleteTemplate(scope(),c.item);else await metaResources.transitionFlow(scope(),String(c.item.id),c.action as 'publish'|'deprecate'|'delete')
+ try{if(c.action==='registerKey')await metaResources.registerFlowKey(scope());else if(mode.value==='templates')await metaResources.deleteTemplate(scope(),c.item);else await metaResources.transitionFlow(scope(),String(c.item.id),c.action as 'publish'|'deprecate'|'delete')
  confirmation.value=null;feedback.value='Operação solicitada à Meta. Confira o estado no catálogo.';await refresh()}catch(e){error.value=friendlyError(e)}finally{busy.value=false}}
 </script>
 
@@ -57,13 +69,25 @@ async function confirm(){const c=confirmation.value;if(!c)return;busy.value=true
     <div class="meta-tools">
       <button class="btn" :class="mode==='templates'?'primary':'ghost'" @click="mode='templates'">Modelos</button>
       <button class="btn" :class="mode==='flows'?'primary':'ghost'" @click="mode='flows'">Formulários (Flows)</button>
+      <button class="btn" :class="mode==='exchange'?'primary':'ghost'" @click="mode='exchange'">Troca de dados</button>
       <button class="btn ghost" :disabled="busy" @click="refresh">Atualizar</button>
-      <button class="btn primary" :disabled="busy" @click="openCreate">{{ mode==='templates'?'Novo modelo':'Novo formulário' }}</button>
-      <input v-model="search" type="search" placeholder="Buscar nome, idioma ou estado" aria-label="Buscar catálogo oficial" />
+      <button v-if="mode!=='exchange'" class="btn primary" :disabled="busy" @click="openCreate">{{ mode==='templates'?'Novo modelo':'Novo formulário' }}</button>
+      <input v-if="mode!=='exchange'" v-model="search" type="search" placeholder="Buscar nome, idioma ou estado" aria-label="Buscar catálogo oficial" />
     </div>
     <div v-if="feedback" class="alert success" role="status">{{feedback}}</div>
     <div v-if="error&&!editor&&!confirmation" class="alert error" role="alert">{{error}}</div>
-    <div class="meta-table"><table>
+    <form v-if="mode==='exchange'" class="meta-form exchange-form" @submit.prevent="saveEndpoint">
+      <p>Endpoint de dados para formulários interativos. Requer endereço HTTPS público, aplicação Meta configurada e um ERP que valide a assinatura e a chave de idempotência.</p>
+      <label class="meta-check"><input v-model="endpointEnabled" type="checkbox" /> Habilitar endpoint de dados</label>
+      <label>Endereço HTTPS do ERP para troca de dados<input v-model="cbURL" type="url" placeholder="https://erp.exemplo.com/flow" /></label>
+      <label>Segredo de assinatura (mínimo 32 caracteres; vazio mantém o atual)<input v-model="cbSecret" type="password" autocomplete="new-password" /></label>
+      <label class="meta-check"><input v-model="requireSignature" type="checkbox" /> Exigir assinatura de sessão (Data API 4.0)</label>
+      <label>Endpoint no Connect|API<input :value="endpoint.endpointURL||''" readonly /></label>
+      <label>Chave pública (somente parte pública)<textarea :value="endpoint.publicKey||''" rows="5" readonly /></label>
+      <div class="meta-actions"><button type="submit" class="btn primary" :disabled="busy">Salvar configuração</button>
+        <button type="button" class="btn ghost" :disabled="busy||!endpoint.configured" @click="confirmation={action:'registerKey',item:{name:'chave pública da instância'}}">Registrar chave na Meta</button></div>
+    </form>
+    <div v-else class="meta-table"><table>
       <thead><tr><th>Nome</th><th>Categoria</th><th>Idioma / versão</th><th>Estado Meta</th><th>Ações</th></tr></thead>
       <tbody><tr v-for="item in filtered" :key="item.id"><td><strong>{{item.name}}</strong><small>{{item.id}}</small></td>
         <td>{{item.category||(item.categories||[]).join(', ')}}</td><td>{{item.language||item.json_version||'—'}}</td><td>{{item.status||'Não informado'}}</td>
@@ -83,6 +107,7 @@ async function confirm(){const c=confirmation.value;if(!c)return;busy.value=true
         <p v-if="editor==='send'">Preencha o destinatário autorizado e os parâmetros reais. Este comando envia uma mensagem; não repita automaticamente após um resultado incerto.</p>
         <p v-else>Edite o JSON conforme a documentação oficial. Substitua os valores de exemplo pelos dados reais e consulte as validações retornadas pela Meta.</p>
         <label>Objeto JSON<textarea v-model="json" rows="18" required spellcheck="false" :disabled="busy" /></label>
+        <button v-if="editor==='send'" type="button" class="btn ghost" :disabled="busy" @click="generateSession">Gerar sessão de troca de dados</button>
         <button type="submit" class="btn primary" :disabled="busy">{{busy?'Aguarde…':editor==='send'?'Confirmar envio':'Salvar na Meta'}}</button>
       </form>
     </AppModal>
@@ -97,5 +122,5 @@ async function confirm(){const c=confirmation.value;if(!c)return;busy.value=true
 .meta-tools,.meta-actions{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.5rem}
 .meta-table{overflow-x:auto}.meta-table table{width:100%;border-collapse:collapse;text-align:left}
 .meta-table th,.meta-table td{padding:.75rem;border-bottom:1px solid var(--border);vertical-align:top}.meta-table small{display:block;overflow-wrap:anywhere}
-.meta-form{display:grid;gap:1rem}.meta-form label{display:grid;gap:.4rem}.meta-form textarea{width:100%;font-family:monospace;resize:vertical}
+.meta-form{display:grid;gap:1rem}.exchange-form{padding:1rem}.meta-form .meta-check{display:flex;gap:.5rem;align-items:center}.meta-check input{width:auto}.meta-form label{display:grid;gap:.4rem}.meta-form textarea{width:100%;font-family:monospace;resize:vertical}
 </style>

@@ -35,6 +35,7 @@ type Server struct {
 	externalEvents *EventRuntime
 	bots           *BotRuntime
 	proxyMu        sync.Mutex
+	flowCfgMu      sync.Mutex
 	storage        *ManagerStorage
 	diagnostics    *Diagnostics
 	speech         *SpeechService
@@ -553,6 +554,11 @@ func (s *Server) routes() {
 			s.mux.HandleFunc(route, s.metaCatalogAction)
 		}
 	}
+	s.mux.HandleFunc("GET /meta/flow-endpoint/{instanceName}", s.flowEndpointSettings)
+	s.mux.HandleFunc("PUT /meta/flow-endpoint/{instanceName}", s.flowEndpointSettings)
+	s.mux.HandleFunc("POST /meta/flow-endpoint/{instanceName}", s.flowEndpointSettings)
+	s.mux.HandleFunc("POST /meta/flows/session/{instanceName}", s.flowCreateSession)
+	s.mux.HandleFunc("POST /webhook/meta/flows/{instanceName}", s.flowDataEndpoint)
 	s.mux.HandleFunc("GET /webhook/meta", s.metaWebhook)
 	s.mux.HandleFunc("POST /webhook/meta", s.metaWebhook)
 	s.mux.HandleFunc("GET /compat/meta/{instanceName}", s.graphConfig)

@@ -60,3 +60,23 @@ A instância deve ser WHATSAPP-BUSINESS, com WABA/telefone já verificados e tok
 Além disso, a fachada Cloud tem GET/POST /graph/{version}/{businessAccountId}/flows (lista/cria rascunho) e POST /graph/{version}/{phoneNumberId}/messages para envio. Os IDs e resultados são retornados pelo provedor; nenhum estado simulado. Publicação não ocorre automaticamente na criação. Consultar as [requisições oficiais Meta Flows](https://www.postman.com/meta/whatsapp-business-platform/request/30jvxag/create-flow) para os campos e a documentação de [versões](https://developers.facebook.com/documentation/business-messaging/whatsapp/flows/changelog).
 
 Pendências de entrega integral: endpoints Graph adicionais por ID, preview/download seguro de assets, migração entre WABAs autorizadas, data exchange criptografado, retorno assinado de respostas/Webhooks, interface gráfica no Manager com editor de Flow e templates oficiais, interoperabilidade com o contrato Node, testes de tipos e permissões reais em conta autorizada. Não publicitar esses recursos como concluídos antes da verificação.
+
+## Troca de dados criptografada com ERP (Meta Data API)
+
+Ative o canal oficial Meta, configure `META_WEBHOOK_APP_SECRET`, TLS público e o endpoint da instância em **Modelos de mensagem → Troca de dados** no Manager. O administrador configura URL HTTPS do ERP, segredo de assinatura de pelo menos 32 caracteres e opção de exigir JWT de sessão (Data API 4.0). A aplicação gera uma chave RSA de 2048 bits uma única vez, cifra a configuração no armazenamento da instância e disponibiliza somente a chave **pública**. Registro na Meta requer ação explícita separada; não há rotação automática. O serviço não transmite sua chave privada.
+
+| Método | Caminho | Funcionamento |
+|---|---|---|
+| GET | /meta/flow-endpoint/{instanceName} | Estado, URL e chave pública (dados administrativos restritos) |
+| PUT | /meta/flow-endpoint/{instanceName} | Admin: habilitar, callbackURL, callbackSecret, requireTokenSignature; chave criada se ausente |
+| POST | /meta/flow-endpoint/{instanceName} | Admin: registrar public key no telefone da WABA, `{"confirm":true}` |
+| POST | /meta/flows/session/{instanceName} | Gerar token imprevisível vinculado ao número e à instância; flowId opcional verificado na WABA, ttlSeconds de 60 a 86400 |
+| POST | /webhook/meta/flows/{instanceName} | Endpoint público assinado por Meta: `encrypted_aes_key`, `encrypted_flow_data`, `initial_vector` |
+
+Use o token retornado em `interactive.action.parameters.flow_token` ou no parâmetro de ação do botão Flow do template. O Manager permite gerar a sessão diretamente no editor de envio. Com o endpoint interno habilitado, token fornecido deve pertencer ao destinatário/instância e ao callback configurado; uma alteração de URL invalida sessões anteriores. Sem endpoint local habilitado, continuamos preservando o envio dos tokens de integradores externos.
+
+O endpoint verifica o HMAC Meta `X-Hub-Signature-256` **antes** da descriptografia. Usa RSA-OAEP SHA-256, AES-128-GCM com IV de 16 bytes e cifra a resposta com IV invertido, conforme [exemplo oficial Go](https://github.com/WhatsApp/WhatsApp-Flows-Tools/blob/main/examples/endpoint/go/flows-endpoint/main.go). JWT HS256 de token é verificado quando fornecido ou configurado como obrigatório; não substitui o HMAC externo. `ping` responde cifrado sem chamar o ERP. `INIT`, `BACK` e `data_exchange` exigem sessão ativa. Respostas de formulário `nfm_reply` são processadas pelo webhook oficial assinado; sessões conhecidas devem corresponder ao destinatário.
+
+O endpoint ERP recebe JSON por POST com instanceName, flowId, recipient, version, action, screen, data e flow_token. Verifique `X-Connect-Signature-256` (HMAC SHA-256 do corpo com o segredo configurado) e `Idempotency-Key`. Não use esses dados sem validar a assinatura. Retorne objeto `{"screen":"NEXT","data":{...}}` compatível com a definição Flow; para `SUCCESS`, preserve o token dentro de `data.extension_message_response.params.flow_token`. A Connect API **não inventa** regras ou respostas do ERP.
+
+A reserva da requisição e o resultado cifrado são duráveis. Repetições do mesmo conteúdo reutilizam o resultado bem-sucedido e não repetem a chamada ERP; após falha/resultado incerto, o endpoint interrompe o reenvio automático (HTTP 503). A sessão expira por padrão após uma hora. No perfil SQLite, limpezas por expiração e limites de capacidade protegem o armazenamento. Não registrar payload, chave ou segredo em logs. Escopo/assinatura/decriptografia/idempotência foram testados com fixture TLS local; homologação em conta Meta real e interoperabilidade Data API v4 ainda necessárias.

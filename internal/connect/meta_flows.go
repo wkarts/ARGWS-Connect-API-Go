@@ -303,6 +303,10 @@ func (s *Server) metaFlowAction(w http.ResponseWriter, r *http.Request, i Instan
 			writeError(w, ErrUnsupported)
 			return
 		}
+		if e = s.verifyInteractiveFlow(i, number, interactive); e != nil {
+			writeError(w, e)
+			return
+		}
 		payload := Object{"messaging_product": "whatsapp", "to": number, "type": "interactive", "interactive": interactive}
 		m, _, e := official.sendPayloadResult(ctx, payload, number, "interactiveMessage", Object{"interactiveMessage": interactive})
 		if e != nil {

@@ -766,6 +766,37 @@ func (s *Server) metaWebhook(w http.ResponseWriter, r *http.Request) {
 				case "reaction":
 					kind = "reactionMessage"
 					body[kind] = m["reaction"]
+				case "interactive":
+					d := asObject(m["interactive"])
+					if str(d, "type") == "nfm_reply" {
+						reply := asObject(d["nfm_reply"])
+						raw := str(reply, "response_json")
+						// Preserve signed inbound Flow replies; do not mark a
+						// static/unregistered external Flow as a bound session.
+						if raw == "" || len(raw) > maxFlowBody {
+							continue
+						}
+						var parsed Object
+						if json.Unmarshal([]byte(raw), &parsed) != nil || parsed == nil {
+							continue
+						}
+						if token := str(parsed, "flow_token"); token != "" {
+							if session, _, err := s.store.verifyFlowSession(i.ID, token); err == nil {
+								if session.Recipient != from {
+									continue
+								}
+								body["flow_session_verified"] = true
+							}
+						}
+						kind = "interactiveMessage"
+						body[kind] = d
+					} else if str(d, "type") == "button_reply" || str(d, "type") == "list_reply" {
+						kind = "interactiveMessage"
+						body[kind] = d
+					} else {
+						continue
+					}
+
 				default:
 					continue
 				}

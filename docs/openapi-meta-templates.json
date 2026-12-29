@@ -1284,6 +1284,294 @@
           }
         }
       }
+    },
+    "/meta/flow-endpoint/{instanceName}": {
+      "get": {
+        "summary": "Consultar configuração pública do endpoint de dados Flow",
+        "security": [
+          {
+            "InstanceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sem autorização"
+          },
+          "404": {
+            "description": "Recurso indisponível"
+          }
+        }
+      },
+      "put": {
+        "summary": "Salvar endpoint e segredo protegidos",
+        "security": [
+          {
+            "InstanceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sem autorização"
+          },
+          "404": {
+            "description": "Recurso indisponível"
+          }
+        },
+        "description": "Operação exige acesso administrativo.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "callbackURL": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "callbackSecret": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "minLength": 32
+                  },
+                  "requireTokenSignature": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Registrar chave pública do telefone na Meta",
+        "security": [
+          {
+            "InstanceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sem autorização"
+          },
+          "404": {
+            "description": "Recurso indisponível"
+          }
+        },
+        "description": "Operação exige acesso administrativo.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "confirm"
+                ],
+                "properties": {
+                  "confirm": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meta/flows/session/{instanceName}": {
+      "post": {
+        "summary": "Criar sessão Flow vinculada ao destinatário",
+        "security": [
+          {
+            "InstanceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Resultado"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sem autorização"
+          },
+          "404": {
+            "description": "Recurso indisponível"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "number"
+                ],
+                "properties": {
+                  "number": {
+                    "type": "string"
+                  },
+                  "flowId": {
+                    "type": "string"
+                  },
+                  "ttlSeconds": {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 86400
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhook/meta/flows/{instanceName}": {
+      "post": {
+        "summary": "Data exchange Meta assinado e cifrado",
+        "security": [],
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Hub-Signature-256",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resposta cifrada Base64",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sem autorização"
+          },
+          "404": {
+            "description": "Recurso indisponível"
+          },
+          "421": {
+            "description": "Chave de criptografia incorreta"
+          },
+          "427": {
+            "description": "Sessão inválida/expirada"
+          },
+          "432": {
+            "description": "Assinatura inválida"
+          },
+          "503": {
+            "description": "Resultado do ERP indisponível ou incerto; não repetir automaticamente"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "encrypted_aes_key",
+                  "encrypted_flow_data",
+                  "initial_vector"
+                ],
+                "properties": {
+                  "encrypted_aes_key": {
+                    "type": "string"
+                  },
+                  "encrypted_flow_data": {
+                    "type": "string"
+                  },
+                  "initial_vector": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

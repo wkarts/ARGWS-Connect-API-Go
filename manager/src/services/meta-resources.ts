@@ -5,12 +5,13 @@ import { readInstanceToken } from './instance-token'
 export type MetaRecord = Record<string, any>
 type Scope = { id: string; name: string }
 type MetaPage = { data: MetaRecord[]; paging?: { next?: string; cursors?: { after?: string } } }
-async function request(scope: Scope, path: string, method = 'GET', data?: unknown, query?: Record<string,string>): Promise<any> {
+async function request(scope: Scope, path: string, method = 'GET', data?: unknown, query?: Record<string,string>, admin=false): Promise<any> {
   const session = getCurrentAccessCode()
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), runtime.requestTimeoutMs || 30000)
   try {
-    const token = await readInstanceToken(scope.id, controller.signal)
+    const token = admin ? session : await readInstanceToken(scope.id, controller.signal)
+    if (!token) throw new Error("Sessão expirada. Entre novamente.")
     if (session !== getCurrentAccessCode()) throw new Error('Sessão alterada. Entre novamente.')
     const url = new URL(runtime.apiBaseUrl + path)
     for (const [key,value] of Object.entries(query || {})) url.searchParams.set(key,value)
@@ -50,4 +51,8 @@ export const metaResources = {
   uploadFlow:(s:Scope,id:string,flow_json:unknown)=>request(s,`/meta/flows/assets/${name(s)}/${safeId(id)}`,'POST',{flow_json}),
   transitionFlow:(s:Scope,id:string,action:'publish'|'deprecate'|'delete')=>request(s,`/meta/flows/${action}/${name(s)}/${safeId(id)}`,action==='delete'?'DELETE':'POST',{confirm:true}),
   sendFlow:(s:Scope,payload:unknown)=>request(s,`/meta/flows/send/${name(s)}`,'POST',payload),
+  flowEndpoint:(s:Scope)=>request(s,`/meta/flow-endpoint/${name(s)}`,'GET',undefined,undefined,true),
+  saveFlowEndpoint:(s:Scope,payload:unknown)=>request(s,`/meta/flow-endpoint/${name(s)}`,'PUT',payload,undefined,true),
+  registerFlowKey:(s:Scope)=>request(s,`/meta/flow-endpoint/${name(s)}`,'POST',{confirm:true},undefined,true),
+  createFlowSession:(s:Scope,payload:unknown)=>request(s,`/meta/flows/session/${name(s)}`,'POST',payload),
 }

@@ -107,6 +107,9 @@ func (s *Server) sendOfficialTemplate(ctx context.Context, i Instance, recipient
 			return Message{}, nil, bad("Template components must be an array")
 		}
 	}
+	if e := s.verifyTemplateFlow(i, recipient, template); e != nil {
+		return Message{}, nil, e
+	}
 	engine, e := s.engine(i)
 	if e != nil {
 		return Message{}, nil, e
@@ -161,6 +164,10 @@ func (s *Server) graphTemplateOrFlow(w http.ResponseWriter, r *http.Request, i I
 			interactive := asObject(body["interactive"])
 			if str(interactive, "type") != "flow" || len(asObject(interactive["action"])) == 0 {
 				writeError(w, bad("Flow interactive action required"))
+				return
+			}
+			if e = s.verifyInteractiveFlow(i, number, interactive); e != nil {
+				writeError(w, e)
 				return
 			}
 			payload := Object{"messaging_product": "whatsapp", "to": number, "type": "interactive", "interactive": interactive}

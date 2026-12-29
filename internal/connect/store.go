@@ -88,6 +88,11 @@ CREATE TABLE IF NOT EXISTS media_objects(id TEXT PRIMARY KEY,instance_id TEXT NO
 CREATE INDEX IF NOT EXISTS media_object_instance ON media_objects(instance_id,created);
 CREATE TABLE IF NOT EXISTS meta_bindings(instance_id TEXT PRIMARY KEY,phone_id TEXT UNIQUE NOT NULL,business_id TEXT NOT NULL,cipher TEXT NOT NULL,active INTEGER NOT NULL,FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS meta_events(instance_id TEXT NOT NULL,event_id TEXT NOT NULL,PRIMARY KEY(instance_id,event_id),FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS meta_flow_endpoints(instance_id TEXT PRIMARY KEY,cipher TEXT NOT NULL,FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS meta_flow_sessions(instance_id TEXT NOT NULL,token_hash TEXT NOT NULL,cipher TEXT NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(instance_id,token_hash),FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS meta_flow_sessions_expiration ON meta_flow_sessions(expires);
+CREATE TABLE IF NOT EXISTS meta_flow_requests(instance_id TEXT NOT NULL,request_hash TEXT NOT NULL,state TEXT NOT NULL,response TEXT NOT NULL DEFAULT '',expires INTEGER NOT NULL,PRIMARY KEY(instance_id,request_hash),FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS meta_flow_requests_expiration ON meta_flow_requests(expires);
 CREATE TABLE IF NOT EXISTS meta_compat(instance_id TEXT PRIMARY KEY,url TEXT NOT NULL,FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS messages(instance_id TEXT NOT NULL,id TEXT NOT NULL,remote_jid TEXT NOT NULL,ts INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(instance_id,id,remote_jid),FOREIGN KEY(instance_id) REFERENCES instances(id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS message_instance_ts ON messages(instance_id,ts DESC);
