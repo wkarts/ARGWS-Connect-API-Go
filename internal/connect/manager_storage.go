@@ -35,27 +35,31 @@ func (m *ManagerStorage) policy() (Object, error) {
 	return m.s.store.config("storage", Object{"version": 1, "enabled": false, "statusRetentionHours": 24, "runEveryHours": 24, "orphanCleanupEnabled": false, "orphanRetentionHours": 168, "rules": []Object{}, "lastRunAt": nil, "nextRunAt": nil, "updatedAt": nil})
 }
 func (m *ManagerStorage) overview(id string) (Object, error) {
-	rows, e := m.s.store.db.Query("SELECT i.id,i.name,count(m.id),coalesce(sum(length(m.body)),0) FROM instances i LEFT JOIN messages m ON m.instance_id=i.id AND m.remote_jid='status@broadcast' WHERE (?='' OR i.id=?) GROUP BY i.id,i.name", id, id)
+	rows, e := m.s.store.db.Query("SELECT i.id,i.name,count(m.id),coalesce(sum(length(m.body)),0),coalesce(g.n,0),coalesce(g.b,0) FROM instances i LEFT JOIN messages m ON m.instance_id=i.id AND m.remote_jid='status@broadcast' LEFT JOIN (SELECT instance_id,count(*) n,sum(size) b FROM graph_media GROUP BY instance_id) g ON g.instance_id=i.id WHERE (?='' OR i.id=?) GROUP BY i.id,i.name,g.n,g.b", id, id)
 	if e != nil {
 		return nil, e
 	}
 	defer rows.Close()
 	instances := []Object{}
 	total, count := 0, 0
+	var graphCount, graphBytes int64
 	for rows.Next() {
 		var iid, name string
 		var n, b int
-		if e = rows.Scan(&iid, &name, &n, &b); e != nil {
+		var gn, gb int64
+		if e = rows.Scan(&iid, &name, &n, &b, &gn, &gb); e != nil {
 			return nil, e
 		}
 		count += n
 		total += b
-		instances = append(instances, Object{"id": iid, "name": name, "databaseMediaCount": 0, "objectCount": 0, "bytes": 0, "missingObjectCount": 0, "statusRecords": n, "statusLogicalBytes": b})
+		graphCount += gn
+		graphBytes += gb
+		instances = append(instances, Object{"id": iid, "name": name, "databaseMediaCount": gn, "objectCount": 0, "bytes": gb, "graphMediaCount": gn, "graphMediaBytes": gb, "missingObjectCount": 0, "statusRecords": n, "statusLogicalBytes": b})
 	}
 	if id != "" && len(instances) == 0 {
 		return nil, sql.ErrNoRows
 	}
-	return Object{"enabled": true, "backend": m.s.store.db.provider() + "-status-metadata", "bucket": nil, "managedPrefix": m.s.store.db.provider() + ":status", "generatedAt": nowISO(), "truncated": false, "objectCount": 0, "totalBytes": 0, "managedObjectCount": 0, "managedBytes": 0, "untrackedObjectCount": 0, "untrackedBytes": 0, "databaseMediaCount": 0, "missingObjectCount": 0, "statusRecords": count, "statusLogicalBytes": total, "resources": []Object{{"key": "status-broadcast", "label": "Status/broadcast", "objectCount": 0, "mediaCount": count, "bytes": total, "cleanable": true, "note": "Registros locais; nenhum arquivo externo é armazenado, bytes lógicos do banco"}}, "instances": instances, "cleanup": Object{"supportedResources": []Object{{"key": "status-broadcast", "label": "Status/broadcast (local)", "safe": true}}, "policy": "Only local status metadata; external files, media, sessions and remote WhatsApp are untouched."}}, rows.Err()
+	return Object{"enabled": true, "backend": m.s.store.db.provider() + "-status-metadata", "bucket": nil, "managedPrefix": m.s.store.db.provider() + ":status", "generatedAt": nowISO(), "truncated": false, "objectCount": 0, "totalBytes": graphBytes, "managedObjectCount": 0, "managedBytes": graphBytes, "untrackedObjectCount": 0, "untrackedBytes": 0, "databaseMediaCount": graphCount, "graphMediaCount": graphCount, "graphMediaBytes": graphBytes, "missingObjectCount": 0, "statusRecords": count, "statusLogicalBytes": total, "resources": []Object{{"key": "status-broadcast", "label": "Status/broadcast", "objectCount": 0, "mediaCount": count, "bytes": total, "cleanable": true, "note": "Registros locais; bytes lógicos do banco"}, {"key": "graph-media", "label": "Mídia Graph (banco)", "objectCount": 0, "mediaCount": graphCount, "bytes": graphBytes, "cleanable": false, "note": "Arquivos persistentes por instância; não são removidos pela limpeza de status."}}, "instances": instances, "cleanup": Object{"supportedResources": []Object{{"key": "status-broadcast", "label": "Status/broadcast (local)", "safe": true}}, "policy": "Only local status metadata; external files, media, sessions and remote WhatsApp are untouched."}}, rows.Err()
 }
 func (m *ManagerStorage) candidates(id string, cutoff int64, limit int) ([]cleanupItem, error) {
 	rows, e := m.s.store.db.Query("SELECT m.id,m.instance_id,i.name,m.ts,m.body FROM messages m JOIN instances i ON i.id=m.instance_id WHERE m.remote_jid='status@broadcast' AND m.ts<=? AND (?='' OR m.instance_id=?) ORDER BY m.ts,m.id LIMIT ?", cutoff, id, id, limit)

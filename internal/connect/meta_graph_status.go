@@ -117,12 +117,12 @@ func graphStatusRequest(w http.ResponseWriter, r *http.Request) (Request, error)
 	} else {
 		q.MediaType = q.StatusType
 		if len(q.Bytes) == 0 {
-			if str(nested, "id") != "" {
-				return q, ErrUnsupported
-			}
 			q.Media = str(nested, "link")
 			if q.Media == "" {
-				return q, bad("Status media link or file required")
+				q.GraphMediaID = str(nested, "id")
+			}
+			if q.Media == "" && q.GraphMediaID == "" {
+				return q, bad("Status media link, ID or file required")
 			}
 		}
 		q.Content = q.Media
@@ -193,6 +193,12 @@ func (s *Server) graphPublishStatus(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	if q.StatusType != "text" {
+		if q.GraphMediaID != "" {
+			if e = s.graphMediaFill(ctx, i, q.GraphMediaID, &q); e != nil {
+				writeError(w, e)
+				return
+			}
+		}
 		if e = s.resolveMedia(ctx, &q, "sendMedia"); e != nil {
 			writeError(w, e)
 			return

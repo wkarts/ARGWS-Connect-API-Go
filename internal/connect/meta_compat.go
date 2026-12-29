@@ -133,6 +133,9 @@ func (s *Server) graphConfig(w http.ResponseWriter, r *http.Request) {
 			writeError(w, e)
 			return
 		}
+		if !boolv(cfg, "enabled") && s.graphMediaTickets != nil {
+			s.graphMediaTickets.revokeInstance(i.ID)
+		}
 	}
 	var webhook any
 	if u != "" {
@@ -301,8 +304,10 @@ func (s *Server) graphSend(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if typ == "image" || typ == "video" || typ == "document" || typ == "audio" || typ == "sticker" {
 		if str(body, "link") == "" && str(body, "id") != "" {
-			writeError(w, ErrUnsupported)
-			return
+			if e = s.graphMediaFill(ctx, i, str(body, "id"), &q); e != nil {
+				writeError(w, e)
+				return
+			}
 		}
 		if e = s.resolveMedia(ctx, &q, op); e != nil {
 			writeError(w, e)

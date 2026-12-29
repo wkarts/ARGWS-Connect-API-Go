@@ -78,7 +78,8 @@ type storageMigrationRows struct {
 
 // Validate every table and column before copying. A newer/unknown schema
 // must not be silently projected into an older release.
-func storageMigrationCheckSchema(ctx context.Context, tx *sql.Tx, provider, schema string) error {
+func storageMigrationCheckSchema(ctx context.Context, tx *sql.Tx, provider, schema string, legacyGraphMedia ...bool) error {
+	skipGraphMedia := len(legacyGraphMedia) > 0 && legacyGraphMedia[0]
 	var query string
 	var args []any
 	switch provider {
@@ -116,10 +117,20 @@ func storageMigrationCheckSchema(ctx context.Context, tx *sql.Tx, provider, sche
 		}
 		delete(found, "store_identity")
 	}
-	if len(found) != len(storageMigrationTables) {
+	expected := len(storageMigrationTables)
+	if skipGraphMedia {
+		if found["graph_media"] {
+			return errors.New("legacy storage layout changed")
+		}
+		expected--
+	}
+	if len(found) != expected {
 		return errors.New("storage schema differs from this application release")
 	}
 	for _, t := range storageMigrationTables {
+		if skipGraphMedia && t.name == "graph_media" {
+			continue
+		}
 		if !found[t.name] {
 			return errors.New("storage table missing: " + t.name)
 		}
@@ -154,13 +165,18 @@ func storageMigrationCheckSchema(ctx context.Context, tx *sql.Tx, provider, sche
 // Both source and destination rows are visited through the same canonical,
 // typed representation. Numeric IDs stay int64 (not JSON float), binary
 // values remain bytes, and explicit SQLite rowids map to remote seq.
-func storageMigrationVisit(ctx context.Context, tx *sql.Tx, provider string, visit func(storageMigrationTable, []any) error) (storageMigrationRows, error) {
+func storageMigrationVisit(ctx context.Context, tx *sql.Tx, provider string, visit func(storageMigrationTable, []any) error, legacyGraphMedia ...bool) (storageMigrationRows, error) {
+	skipGraphMedia := len(legacyGraphMedia) > 0 && legacyGraphMedia[0]
 	r := storageMigrationRows{Counts: map[string]int64{}}
 	h := sha256.New()
 	nodeHash(h, "storage-format", []byte("connect-api-go/v1"))
 	for _, t := range storageMigrationTables {
 		query, kinds := t.selection(provider)
 		nodeHash(h, t.name, []byte(t.columns))
+		if skipGraphMedia && t.name == "graph_media" {
+			r.Counts[t.name] = 0
+			continue
+		}
 		rows, e := tx.QueryContext(ctx, query)
 		if e != nil {
 			return r, errors.New("cannot read storage table: " + t.name)
@@ -259,4 +275,26 @@ func storageMigrationPending(ctx context.Context, tx *sql.Tx) (map[string]int64,
 		}
 	}
 	return blocked, nil
+}
+
+// The only supported legacy omission is the new additive Graph media
+// table. A source from the preceding 35-table schema remains read-only,
+// with that table represented as empty; target validation stays strict.
+func storageMigrationLegacyGraphMedia(ctx context.Context, tx *sql.Tx, provider, schema string) (bool, error) {
+	var n int64
+	var e error
+	switch provider {
+	case "sqlite":
+		e = tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='graph_media'").Scan(&n)
+	case "postgresql":
+		e = tx.QueryRowContext(ctx, "SELECT count(*) FROM information_schema.tables WHERE table_schema=$1 AND table_type='BASE TABLE' AND table_name='graph_media'", schema).Scan(&n)
+	case "mysql":
+		e = tx.QueryRowContext(ctx, "SELECT count(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name='graph_media'").Scan(&n)
+	default:
+		return false, errors.New("unsupported storage migration database")
+	}
+	if e != nil {
+		return false, errors.New("cannot determine source Graph media layout")
+	}
+	return n == 0, nil
 }

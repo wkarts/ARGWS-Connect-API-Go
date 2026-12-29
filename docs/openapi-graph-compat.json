@@ -419,6 +419,461 @@
           }
         }
       }
+    },
+    "/graph/{version}/{phoneNumberId}/media": {
+      "post": {
+        "operationId": "graphUploadMedia",
+        "summary": "Persistir mídia local da instância",
+        "security": [
+          {
+            "instanceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "phoneNumberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado"
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autorização inválida"
+          },
+          "404": {
+            "description": "Registro ou ticket não encontrado"
+          },
+          "409": {
+            "description": "Estado ou escopo incompatível"
+          },
+          "503": {
+            "description": "Provider ou configuração indisponível"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "messaging_product": {
+                    "const": "whatsapp"
+                  },
+                  "type": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graph/{version}/{mediaId}": {
+      "get": {
+        "operationId": "graphGetMedia",
+        "summary": "Consultar mídia autorizada e URL temporária",
+        "security": [
+          {
+            "instanceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mediaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado"
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autorização inválida"
+          },
+          "404": {
+            "description": "Registro ou ticket não encontrado"
+          },
+          "409": {
+            "description": "Estado ou escopo incompatível"
+          },
+          "503": {
+            "description": "Provider ou configuração indisponível"
+          }
+        }
+      }
+    },
+    "/graph/{version}/{mediaId}/content": {
+      "get": {
+        "operationId": "graphDownloadMedia",
+        "summary": "Obter bytes por ticket temporário",
+        "security": [],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mediaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Ticket opaco de cinco minutos; não é o token da API"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado"
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autorização inválida"
+          },
+          "404": {
+            "description": "Registro ou ticket não encontrado"
+          },
+          "409": {
+            "description": "Estado ou escopo incompatível"
+          },
+          "503": {
+            "description": "Provider ou configuração indisponível"
+          }
+        }
+      }
+    },
+    "/graph/{version}/{phoneNumberId}/transcriptions": {
+      "post": {
+        "operationId": "graphTranscriptionCreate",
+        "summary": "Enfileirar transcrição cloud",
+        "security": [
+          {
+            "instanceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "phoneNumberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Resultado confirmado"
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autorização inválida"
+          },
+          "404": {
+            "description": "Registro ou ticket não encontrado"
+          },
+          "409": {
+            "description": "Estado ou escopo incompatível"
+          },
+          "503": {
+            "description": "Provider ou configuração indisponível"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "message_id"
+                ],
+                "properties": {
+                  "message_id": {
+                    "type": "string"
+                  },
+                  "messaging_product": {
+                    "const": "whatsapp"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "oneOf": [
+                  {
+                    "required": [
+                      "file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "audio"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "audio": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graph/{version}/{phoneNumberId}/transcriptions/{jobId}": {
+      "get": {
+        "operationId": "graphTranscriptionGet",
+        "summary": "Consultar transcrição",
+        "security": [
+          {
+            "instanceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "phoneNumberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado"
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autorização inválida"
+          },
+          "404": {
+            "description": "Registro ou ticket não encontrado"
+          },
+          "409": {
+            "description": "Estado ou escopo incompatível"
+          },
+          "503": {
+            "description": "Provider ou configuração indisponível"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "graphTranscriptionDelete",
+        "summary": "Excluir job inativo ou cancelar job em fila",
+        "security": [
+          {
+            "instanceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "phoneNumberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado"
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autorização inválida"
+          },
+          "404": {
+            "description": "Registro ou ticket não encontrado"
+          },
+          "409": {
+            "description": "Estado ou escopo incompatível"
+          },
+          "503": {
+            "description": "Provider ou configuração indisponível"
+          }
+        }
+      }
+    },
+    "/graph/{version}/{phoneNumberId}/transcriptions/{jobId}/retry": {
+      "post": {
+        "operationId": "graphTranscriptionRetry",
+        "summary": "Solicitar retry de transcrição elegível",
+        "security": [
+          {
+            "instanceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "phoneNumberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Resultado confirmado"
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autorização inválida"
+          },
+          "404": {
+            "description": "Registro ou ticket não encontrado"
+          },
+          "409": {
+            "description": "Estado ou escopo incompatível"
+          },
+          "503": {
+            "description": "Provider ou configuração indisponível"
+          }
+        }
+      }
     }
   },
   "components": {

@@ -30,6 +30,7 @@ var storageMigrationTables = []storageMigrationTable{
 	{"meta_flow_sessions", "instance_id:s,token_hash:s,cipher:s,expires:i", "instance_id,token_hash"},
 	{"meta_flow_requests", "instance_id:s,request_hash:s,state:s,response:s,expires:i", "instance_id,request_hash"},
 	{"meta_compat", "instance_id:s,url:s", "instance_id"},
+	{"graph_media", "instance_id:s,id:s,origin_kind:s,filename:s,mimetype:s,sha256:s,size:i,created:i,data:b", "instance_id,id"},
 	{"messages", "seq:i,instance_id:s,id:s,remote_jid:s,ts:i,body:s", "seq"},
 	{"message_updates", "seq:i,instance_id:s,key_id:s,remote_jid:s,status:s,ts:i", "seq"},
 	{"labels", "instance_id:s,id:s,body:s", "instance_id,id"},

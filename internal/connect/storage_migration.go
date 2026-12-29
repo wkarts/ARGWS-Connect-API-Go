@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -25,17 +26,18 @@ type StorageMigrationOptions struct {
 	ExpectedPlan                            string
 }
 type StorageMigrationReport struct {
-	PlanSHA256         string           `json:"planSha256"`
-	SourceProvider     string           `json:"sourceProvider"`
-	TargetProvider     string           `json:"targetProvider"`
-	Rows               map[string]int64 `json:"rows"`
-	Pending            map[string]int64 `json:"pending"`
-	SessionFiles       int              `json:"sessionFiles"`
-	SessionBytes       int64            `json:"sessionBytes"`
-	MetadataSHA256     string           `json:"metadataSha256"`
-	FileSHA256         string           `json:"fileSha256"`
-	Applied            bool             `json:"applied"`
-	ActivationRequired bool             `json:"activationRequired"`
+	PlanSHA256                    string           `json:"planSha256"`
+	SourceProvider                string           `json:"sourceProvider"`
+	TargetProvider                string           `json:"targetProvider"`
+	Rows                          map[string]int64 `json:"rows"`
+	Pending                       map[string]int64 `json:"pending"`
+	SessionFiles                  int              `json:"sessionFiles"`
+	SessionBytes                  int64            `json:"sessionBytes"`
+	MetadataSHA256                string           `json:"metadataSha256"`
+	FileSHA256                    string           `json:"fileSha256"`
+	Applied                       bool             `json:"applied"`
+	SourceLegacyWithoutGraphMedia bool             `json:"sourceLegacyWithoutGraphMedia,omitempty"`
+	ActivationRequired            bool             `json:"activationRequired"`
 }
 
 func refuseIncompleteStorage(dir string) error {
@@ -237,14 +239,19 @@ func MigrateStorage(ctx context.Context, o StorageMigrationOptions) (StorageMigr
 		return r, e
 	}
 	defer snapshot.Rollback()
-	if e = storageMigrationCheckSchema(ctx, snapshot, source.provider, source.schema); e != nil {
+	legacyGraphMedia, e := storageMigrationLegacyGraphMedia(ctx, snapshot, source.provider, source.schema)
+	if e != nil {
+		return r, e
+	}
+	r.SourceLegacyWithoutGraphMedia = legacyGraphMedia
+	if e = storageMigrationCheckSchema(ctx, snapshot, source.provider, source.schema, legacyGraphMedia); e != nil {
 		return r, e
 	}
 	r.Pending, e = storageMigrationPending(ctx, snapshot)
 	if e != nil {
 		return r, e
 	}
-	rows, e := storageMigrationVisit(ctx, snapshot, source.provider, nil)
+	rows, e := storageMigrationVisit(ctx, snapshot, source.provider, nil, legacyGraphMedia)
 	if e != nil {
 		return r, e
 	}
@@ -259,7 +266,7 @@ func MigrateStorage(ctx context.Context, o StorageMigrationOptions) (StorageMigr
 	}
 	r.FileSHA256 = storageMigrationFileDigest(key, files)
 	h := sha256.New()
-	for _, part := range []string{"storage-plan/v1", src, dst, source.provider, source.schema, digest(source.uri), target.provider, target.schema, digest(target.uri), r.MetadataSHA256, r.FileSHA256} {
+	for _, part := range []string{"storage-plan/v1", src, dst, source.provider, source.schema, digest(source.uri), target.provider, target.schema, digest(target.uri), strconv.FormatBool(legacyGraphMedia), r.MetadataSHA256, r.FileSHA256} {
 		nodeHash(h, "plan", []byte(part))
 	}
 	r.PlanSHA256 = hex.EncodeToString(h.Sum(nil))
@@ -310,7 +317,7 @@ func MigrateStorage(ctx context.Context, o StorageMigrationOptions) (StorageMigr
 			return errors.New("cannot copy target table: " + t.name)
 		}
 		return nil
-	})
+	}, legacyGraphMedia)
 	if e != nil {
 		return r, e
 	}

@@ -30,29 +30,30 @@ const maxBody = 30 << 20
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type Server struct {
-	metaRequest    metaRequester
-	sockets        *SocketRuntime
-	callMedia      *mediaGateway
-	externalEvents *EventRuntime
-	bots           *BotRuntime
-	proxyMu        sync.Mutex
-	flowCfgMu      sync.Mutex
-	storage        *ManagerStorage
-	diagnostics    *Diagnostics
-	speech         *SpeechService
-	store          *Store
-	factory        Factory
-	network        *Network
-	tokenHash      string
-	dataDir        string
-	serverURL      string
-	mux            *http.ServeMux
-	mu             sync.Mutex
-	engines        map[string]Engine
-	ctx            context.Context
-	cancel         context.CancelFunc
-	wg             sync.WaitGroup
-	databaseLost   chan struct{}
+	metaRequest       metaRequester
+	sockets           *SocketRuntime
+	callMedia         *mediaGateway
+	graphMediaTickets *graphDownloadTickets
+	externalEvents    *EventRuntime
+	bots              *BotRuntime
+	proxyMu           sync.Mutex
+	flowCfgMu         sync.Mutex
+	storage           *ManagerStorage
+	diagnostics       *Diagnostics
+	speech            *SpeechService
+	store             *Store
+	factory           Factory
+	network           *Network
+	tokenHash         string
+	dataDir           string
+	serverURL         string
+	mux               *http.ServeMux
+	mu                sync.Mutex
+	engines           map[string]Engine
+	ctx               context.Context
+	cancel            context.CancelFunc
+	wg                sync.WaitGroup
+	databaseLost      chan struct{}
 }
 
 func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*Server, error) {
@@ -97,6 +98,7 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	go s.storage.worker()
 	s.sockets = newSocketRuntime(s)
 	s.callMedia = newMediaGateway(s)
+	s.graphMediaTickets = newGraphDownloadTickets()
 	s.routes()
 	s.wg.Add(1)
 	go s.speech.worker()
@@ -615,6 +617,13 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /compat/meta/{instanceName}", s.graphConfig)
 	s.mux.HandleFunc("PUT /compat/meta/{instanceName}", s.graphConfig)
 	s.mux.HandleFunc("POST /graph/{version}/{phoneNumberId}/messages", s.graphSend)
+	s.mux.HandleFunc("POST /graph/{version}/{phoneNumberId}/transcriptions", s.graphTranscription)
+	s.mux.HandleFunc("GET /graph/{version}/{phoneNumberId}/transcriptions/{jobId}", s.graphTranscription)
+	s.mux.HandleFunc("POST /graph/{version}/{phoneNumberId}/transcriptions/{jobId}/retry", s.graphTranscription)
+	s.mux.HandleFunc("DELETE /graph/{version}/{phoneNumberId}/transcriptions/{jobId}", s.graphTranscription)
+	s.mux.HandleFunc("POST /graph/{version}/{phoneNumberId}/media", s.graphUploadMedia)
+	s.mux.HandleFunc("GET /graph/{version}/{mediaId}", s.graphGetMedia)
+	s.mux.HandleFunc("GET /graph/{version}/{mediaId}/content", s.graphDownloadMedia)
 	s.mux.HandleFunc("POST /graph/{version}/{phoneNumberId}/status", s.graphPublishStatus)
 	s.mux.HandleFunc("GET /graph/{version}/{phoneNumberId}/statuses", s.graphListStatuses)
 	s.mux.HandleFunc("GET /graph/{version}/{phoneNumberId}/statuses/{statusId}/views", s.graphStatusItem)

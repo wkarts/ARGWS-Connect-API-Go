@@ -117,6 +117,7 @@ type Request struct {
 	SelectableCount  int             `json:"selectableCount"`
 	Contact          []Object        `json:"contact"`
 	Bytes            []byte          `json:"-"`
+	GraphMediaID     string          `json:"-"`
 }
 type Event struct {
 	Name        string

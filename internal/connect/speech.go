@@ -176,7 +176,8 @@ func (s *SpeechService) list(scope string, limit int) ([]SpeechJob, error) {
 	}
 	return out, rs.Err()
 }
-func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, mode string) {
+func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, mode string, graphMode ...bool) {
+	graph := len(graphMode) > 0 && graphMode[0]
 	if mode == "dictation" && strings.EqualFold(os.Getenv("DICTATION_ENABLED"), "false") {
 		writeError(w, &ResponseError{409, "Dictation disabled"})
 		return
@@ -225,7 +226,22 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 			return
 		}
 		defer r.MultipartForm.RemoveAll()
-		file, h, e := r.FormFile("audio")
+		field := "audio"
+		if graph {
+			if product := r.FormValue("messaging_product"); product != "" && product != "whatsapp" {
+				writeError(w, bad("messaging_product must be whatsapp"))
+				return
+			}
+			audioCount, fileCount := len(r.MultipartForm.File["audio"]), len(r.MultipartForm.File["file"])
+			if audioCount+fileCount != 1 {
+				writeError(w, bad("Exactly one audio or file part required"))
+				return
+			}
+			if fileCount == 1 {
+				field = "file"
+			}
+		}
+		file, h, e := r.FormFile(field)
 		if e != nil {
 			writeError(w, bad("audio file required"))
 			return
@@ -255,6 +271,20 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 			return
 		}
 		j.MessageID = str(b, "messageId")
+		if graph {
+			if product, exists := b["messaging_product"]; exists && product != "whatsapp" {
+				writeError(w, bad("messaging_product must be whatsapp"))
+				return
+			}
+			id := str(b, "message_id")
+			if j.MessageID != "" && id != "" && j.MessageID != id {
+				writeError(w, bad("Conflicting message ID"))
+				return
+			}
+			if id != "" {
+				j.MessageID = id
+			}
+		}
 		bodyInstance = str(b, "instanceId")
 		language, model, idem = str(b, "language"), str(b, "model"), str(b, "idempotencyKey")
 		j.SourceType = "message"
@@ -357,7 +387,7 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 			writeError(w, &ResponseError{500, "Speech data unavailable"})
 			return
 		}
-		write(w, 202, old)
+		writeSpeechQueued(w, old, graph)
 		return
 	}
 	if !errors.Is(e, sql.ErrNoRows) {
@@ -398,8 +428,15 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 	if mode == "dictation" {
 		write(w, 202, Object{"id": j.ID, "status": j.Status, "mode": mode})
 	} else {
-		write(w, 202, j)
+		writeSpeechQueued(w, j, graph)
 	}
+}
+func writeSpeechQueued(w http.ResponseWriter, j SpeechJob, graph bool) {
+	if graph {
+		write(w, 202, Object{"messaging_product": "whatsapp", "id": j.ID, "status": j.Status, "transcription": j, "connect_api": Object{"operation": "transcription", "source": j.SourceType}})
+		return
+	}
+	write(w, 202, j)
 }
 func (s *SpeechService) worker() {
 	defer s.s.wg.Done()
@@ -614,6 +651,10 @@ func (s *SpeechService) action(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, v)
 		return
 	}
+	s.jobAction(w, r, scope, mode, id, false)
+}
+func (s *SpeechService) jobAction(w http.ResponseWriter, r *http.Request, scope, mode, id string, graph bool) {
+	path := r.URL.Path
 	j, e := s.get(scope, id, mode)
 	if e != nil {
 		writeError(w, e)
@@ -679,6 +720,28 @@ func (s *SpeechService) action(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "DELETE" {
+		cancelled := j.Status == "cancelled"
+		if graph && (j.Status == "queued" || j.Status == "processing") {
+			old := j.Status
+			j.Status = "cancelled"
+			j.Stage = "cancelled"
+			j.Completed = nowISO()
+			ok, x := s.save(j, old)
+			if x != nil || !ok {
+				writeError(w, conflict("Job changed"))
+				return
+			}
+			cancelled = true
+			s.mu.Lock()
+			if cancel := s.cancel[id]; cancel != nil {
+				cancel()
+			}
+			s.mu.Unlock()
+			if old == "processing" {
+				writeError(w, conflict("Cancellation requested; retry DELETE after the worker stops"))
+				return
+			}
+		}
 		s.mu.Lock()
 		active := s.cancel[id] != nil
 		s.mu.Unlock()
@@ -696,7 +759,11 @@ func (s *SpeechService) action(w http.ResponseWriter, r *http.Request) {
 			writeError(w, &ResponseError{409, "Job changed"})
 			return
 		}
-		write(w, 200, Object{"id": id, "deleted": true, "sourceRemoved": j.SourceType == "upload", "sourceRetained": j.SourceType == "message"})
+		if graph {
+			write(w, 200, Object{"messaging_product": "whatsapp", "id": id, "deleted": true, "cancelled": cancelled, "source_removed": j.SourceType == "upload", "source_retained": j.SourceType == "message"})
+		} else {
+			write(w, 200, Object{"id": id, "deleted": true, "sourceRemoved": j.SourceType == "upload", "sourceRetained": j.SourceType == "message"})
+		}
 		return
 	}
 	write(w, 200, j)

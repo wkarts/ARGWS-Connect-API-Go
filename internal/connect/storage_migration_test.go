@@ -31,6 +31,13 @@ func storageMigrationFixture(t *testing.T, dir string, o databaseOptions) {
 	if _, e = s.db.Exec("INSERT INTO diagnostic_events(ts,level,category,code,trace,call,instance,body) VALUES(?,?,?,?,?,?,?,?)", int64(99), "info", "fixture", "migration", "trace", "call", i.ID, "{}"); e != nil {
 		t.Fatal(e)
 	}
+	media, e := graphNewMedia(i.ID, "fixture-media", "upload", "fixture.bin", "application/octet-stream", []byte{0, 1, 255, 128})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = s.graphMediaInsert(media); e != nil {
+		t.Fatal(e)
+	}
 	// Synthetic WhatsMeow SQLite schema, created offline by the actual factory.
 	factory := WhatsMeowFactory(dir)
 	engine, e := factory(i, func(Event) {})
@@ -51,7 +58,7 @@ func TestStorageMigrationSQLiteRoundtrip(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if plan.PlanSHA256 == "" || plan.Rows["instances"] != 1 || plan.Rows["messages"] != 2 || plan.SessionFiles == 0 || len(plan.Pending) != 0 {
+	if plan.PlanSHA256 == "" || plan.Rows["instances"] != 1 || plan.Rows["messages"] != 2 || plan.Rows["graph_media"] != 1 || plan.SessionFiles == 0 || len(plan.Pending) != 0 {
 		t.Fatalf("plan: %+v", plan)
 	}
 	if entries, e := os.ReadDir(dst); e != nil || len(entries) != 0 {
@@ -98,6 +105,10 @@ func TestStorageMigrationSQLiteRoundtrip(t *testing.T) {
 	var audio []byte
 	if e = s.db.QueryRow("SELECT audio FROM speech_jobs WHERE id='completed-speech'").Scan(&audio); e != nil || len(audio) != 3 || audio[1] != 255 {
 		t.Fatal("binary payload lost")
+	}
+	media, e := s.graphMediaGet("fixture-instance", "fixture-media")
+	if e != nil || len(media.Data) != 4 || media.Data[2] != 255 {
+		t.Fatal("Graph media binary lost")
 	}
 	// Source is still intact and dry-run produces the original digest.
 	after, e := MigrateStorage(ctx, StorageMigrationOptions{SourceDir: src, TargetDir: dst, SourceProvider: "sqlite", TargetProvider: "sqlite"})
@@ -288,5 +299,46 @@ func TestStorageMigrationActivationDetectsTamper(t *testing.T) {
 	}
 	if _, e = NewServer(dst, "synthetic-admin-key", "", nil, nil); e == nil {
 		t.Fatal("altered target permitted startup")
+	}
+}
+
+func TestStorageMigrationLegacyWithoutGraphMedia(t *testing.T) {
+	ctx := context.Background()
+	src, dst := t.TempDir(), t.TempDir()
+	storageMigrationFixture(t, src, databaseOptions{provider: "sqlite"})
+	s, e := OpenStore(src)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.db.Exec("DROP TABLE graph_media"); e != nil {
+		s.Close()
+		t.Fatal(e)
+	}
+	s.Close()
+	o := StorageMigrationOptions{SourceDir: src, TargetDir: dst, SourceProvider: "sqlite", TargetProvider: "sqlite"}
+	plan, e := MigrateStorage(ctx, o)
+	if e != nil || !plan.SourceLegacyWithoutGraphMedia || plan.Rows["graph_media"] != 0 {
+		t.Fatalf("legacy plan %+v %v", plan, e)
+	}
+	o.ExpectedPlan = plan.PlanSHA256
+	if _, e = MigrateStorage(ctx, o); e != nil {
+		t.Fatal(e)
+	}
+	if e = ActivateStorageMigration(ctx, dst, "sqlite", "", "", plan.PlanSHA256); e != nil {
+		t.Fatal(e)
+	}
+	key, e := existingStorageKey(src)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer clear(key)
+	db, e := storageMigrationOpenSource(src, databaseOptions{provider: "sqlite"}, key)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	var count int
+	if e = db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name='graph_media'").Scan(&count); e != nil || count != 0 {
+		t.Fatal("legacy source modified")
 	}
 }
