@@ -123,7 +123,13 @@ jobs:
           Expand-Archive -Path $archive -DestinationPath dist/windows-installer-source
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           if (!(Test-Path $csc)) { throw 'Windows .NET Framework compiler unavailable' }
-          & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /win32icon:dist/windows-installer-source/manager/favicon.ico /out:dist/windows-installer-source/ConnectApiControl.exe /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.ServiceProcess.dll /reference:System.Web.Extensions.dll deploy/windows/ConnectApiControl.cs
+          # Legacy Framework CSC parses forward slashes as switches. Use verified
+          # absolute Windows paths for every file argument, including the source.
+          $source = (Resolve-Path 'deploy\windows\ConnectApiControl.cs').Path
+          $package = (Resolve-Path 'dist\windows-installer-source').Path
+          $controller = Join-Path $package 'ConnectApiControl.exe'
+          $icon = (Resolve-Path (Join-Path $package 'manager\favicon.ico')).Path
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$icon" "/out:$controller" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.ServiceProcess.dll /reference:System.Web.Extensions.dll $source
           if ($LASTEXITCODE -ne 0) { throw 'Configurator build failed' }
       - name: Compile native Windows installer
         shell: pwsh
@@ -135,7 +141,8 @@ jobs:
           if (!$version) { throw 'Version unavailable' }
           $package = (Resolve-Path dist/windows-installer-source).Path
           $out = (Resolve-Path dist).Path
-          & $iscc "/DPackageDir=$package" "/DProductVersion=$version" "/O$out" deploy/windows/ConnectApiGo.iss
+          $script = (Resolve-Path 'deploy\windows\ConnectApiGo.iss').Path
+          & $iscc "/DPackageDir=$package" "/DProductVersion=$version" "/O$out" $script
           if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
       - name: Validate fresh installation, update, uninstall and reinstall
         shell: pwsh
