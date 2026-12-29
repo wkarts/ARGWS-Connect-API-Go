@@ -110,3 +110,12 @@ Nas 292 operações comuns não foram observadas diferenças estruturais em par�
 ## Evidência inicial de capacidade e distribuição
 
 [Benchmark de concorrência sintético](DESEMPENHO-SINTETICO.md) com 100, 200 e 500 instâncias, 16 mil requisições e registros íntegros, inclusive com detector de corridas. Transporte WhatsApp simulado: não certifica conexões reais. Distribuição standalone solicitada apenas para Windows neste momento; Linux permanece via Docker.
+
+## Busca de mensagens — avanço funcional
+
+Fonte de referência: `src/api/services/channel.service.ts` em `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`, blob `503e101c27aeb3be5f8bc39ce7adfe251993e97b` (método fetchMessages); `repository.service.ts` blob `793bb0c82ff0a8d7467758ff2fd3a85ac64c9ebf`. A comparação do comportamento trouxe a consulta Go além dos testes de mera presença de rota:
+
+- WHERE por ID do registro, source, messageType, status, key.id, key.remoteJid, key.participants, key.fromMe e intervalo inclusivo messageTimestamp. `false` explícito é respeitado, corrigindo a omissão por truthiness no original. Alias where.remoteJid preservado; filtros não suportados ou datas inválidas não são ignorados. O sort permanece descendente, como no serviço original.
+- Contagem e paginação usam os mesmos filtros na transação; ordenação descendente por timestamp com desempate determinístico; IDs Prisma importados preservados e ID local Go estável derivado da chave persistida quando não existe ID Prisma (não é um ID de entrega). O Manager solicita 150/250; não mais truncamento silencioso em 100. Limite explícito desta API de consulta: 1000 por página e 10000 páginas, com erro em vez de truncar.
+- `MessageUpdate` contém estados comprovados, sempre correlacionados por instância, ID de protocolo e JID. `Media` contém exclusivamente nome/MIME histórico comprovado por vínculo e decifragem da instalação; não significa recuperação dos bytes. Associação `TranscriptionJob` ao resultado de mensagem ainda não portada; o histórico terminal já é consultável separadamente via REST/Graph. Não fabricar associações nem recibos.
+- Testes de contrato sintéticos exercitam SQLite, PostgreSQL e MySQL reais descartáveis quando configurados, sem conta WhatsApp, além de filtro combinado, falsa associação entre instâncias, datas, precisão JSON e página real de 250 mensagens. Nenhuma alteração nos demais endpoints, no schema persistente ou na conexão. CI remoto precisa aprovar cada backend.

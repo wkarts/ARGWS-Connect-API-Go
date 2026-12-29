@@ -1197,58 +1197,17 @@ func (s *Server) findMessages(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	where, _ := b["where"].(map[string]any)
-	for k, v := range where {
-		if k != "key" && k != "remoteJid" && v != nil {
-			writeError(w, ErrUnsupported)
-			return
-		}
-	}
-	key, _ := where["key"].(map[string]any)
-	for k, v := range key {
-		if k != "id" && k != "remoteJid" && v != nil {
-			writeError(w, ErrUnsupported)
-			return
-		}
-	}
-	jid := str(key, "remoteJid")
-	if jid == "" {
-		jid = str(where, "remoteJid")
-	}
-	if id := str(key, "id"); id != "" {
-		m, e := s.store.Message(i.ID, id, jid)
-		if errors.Is(e, sql.ErrNoRows) {
-			write(w, 200, Object{"messages": Object{"total": 0, "records": []Message{}}})
-			return
-		}
-		if e != nil {
-			writeError(w, e)
-			return
-		}
-		write(w, 200, Object{"messages": Object{"total": 1, "records": []Message{m}}})
-		return
-	}
-	limit := intv(b, "offset")
-	if limit <= 0 {
-		limit = 50
-	}
-	if limit > 100 {
-		limit = 100
-	}
-	page := intv(b, "page")
-	if page < 1 {
-		page = 1
-	}
-	if page > 10000 {
-		writeError(w, bad("page exceeds limit"))
-		return
-	}
-	m, e := s.store.Messages(i.ID, jid, limit, (page-1)*limit)
+	query, e := parseMessageQuery(b)
 	if e != nil {
 		writeError(w, e)
 		return
 	}
-	write(w, 200, Object{"messages": Object{"total": s.store.CountFiltered(i.ID, jid), "pages": (s.store.CountFiltered(i.ID, jid) + limit - 1) / limit, "currentPage": page, "records": m}})
+	result, e := s.store.findMessagesPage(i.ID, query)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	write(w, 200, Object{"messages": result})
 }
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	i, e := s.authorized(r)

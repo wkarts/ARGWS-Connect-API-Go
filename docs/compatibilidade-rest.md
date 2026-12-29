@@ -162,7 +162,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /chat/fetchProfilePictureUrl/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/findChats/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/findContacts/{instanceName}` | native-core | Go nativo; homologação real pendente |
-| `POST /chat/findMessages/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/findMessages/{instanceName}` | native-core | Filtros originais, página/offset e recibos por chave; Media histórico comprovado. Associação TranscriptionJob e homologação real pendentes. |
 | `POST /chat/findStatusMessage/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/getBase64FromMediaMessage/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/markChatUnread/{instanceName}` | native-core | Go nativo; homologação real pendente |

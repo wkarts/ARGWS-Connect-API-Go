@@ -1576,7 +1576,7 @@
         ],
         "summary": "Find Messages",
         "operationId": "post_chat_findmessages_instancename",
-        "description": "Endpoint descoberto do código em `src/api/routes/chat.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente\n\nDetalhes:  Busca local por key.id/remoteJid, página/offset; histórico remoto não consultado diretamente.",
+        "description": "Endpoint descoberto do código em `src/api/routes/chat.router.ts`.\n\nConnect API Go: Go nativo; homologação real pendente\n\nDetalhes:  Busca local por where.id, source, messageType, status, key.id/fromMe/remoteJid/participants e messageTimestamp.gte/lte (datas ISO ou milissegundos); paginação descendente page/offset (padrão 1/50, máximo 1000 por página). IDs Go locais estáveis, recibos e metadados históricos Media quando comprovados. Associação TranscriptionJob e recuperação de bytes ainda pendentes; histórico remoto não consultado diretamente.",
         "parameters": [
           {
             "name": "instanceName",
