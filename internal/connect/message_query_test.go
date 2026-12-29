@@ -83,6 +83,19 @@ func assertMessageQueryContract(t *testing.T, s *Server) {
 	}
 	find := func(body string) (Object, []any) {
 		t.Helper()
+		// Report the exact repository error on the disposable synthetic
+		// fixture without changing the intentionally sanitized HTTP error.
+		var input Object
+		if err := json.Unmarshal([]byte(body), &input); err != nil {
+			t.Fatal(err)
+		}
+		query, err := parseMessageQuery(input)
+		if err != nil {
+			t.Fatalf("fixture query %s: %v", body, err)
+		}
+		if _, err = s.store.findMessagesPage(one.ID, query); err != nil {
+			t.Fatalf("backend %s fixture query %s: %v", s.store.db.provider(), body, err)
+		}
 		raw := want(t, s, "POST", "/chat/findMessages/mq-one", "mq-one-token", body, 200)
 		if bytes.Contains(raw, []byte("9007199254740996")) || bytes.Contains(raw, []byte("PLAYED")) || bytes.Contains(raw, []byte(cipher)) {
 			t.Fatal("precision or tenant/privacy failure")
