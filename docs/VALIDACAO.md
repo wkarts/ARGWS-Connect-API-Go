@@ -45,3 +45,7 @@ Mesma PR inicial do projeto independente; branch feat/connect-api-go-whatsmeow d
 ## Candidato 0.6.2 — escopo Cloud e identidade
 
 Cloud API interna usa WhatsMeow e o catálogo local original; integração oficial externa desativada inclusive com configuração legada, migração histórica preservada sem conexão. Chamadas habilitadas por padrão com codec disponível, opt-out explícito mantido. Nome padrão de registro Connect|API, configurável. Testes de contrato locais não substituem homologação real.
+
+## Candidato 0.6.3 — templates com mídia nativa
+
+REST e Cloud interna compartilham a compilação de componentes, com cabeçalho IMAGE/VIDEO/DOCUMENT por link seguro ou mídia local da instância, BODY/FOOTER e envio nativo. Fixtures verificam bytes e legenda do envio, formatos e isolamento de mídia por instância. Não há degradação silenciosa para texto, chamada à Meta externa ou aprovação oficial. Homologação em WhatsApp real pendente.

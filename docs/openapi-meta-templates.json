@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go — templates locais REST/Cloud",
-    "version": "0.6.2",
+    "version": "0.6.3",
     "description": "Fachada interna conforme Node.js, sem Graph API externa; renderer textual."
   },
   "paths": {
@@ -575,7 +575,10 @@
                 "const": "connectapi_local"
               },
               "execution": {
-                "const": "rendered_text"
+                "enum": [
+                  "rendered_text",
+                  "mixed_local"
+                ]
               },
               "status": {
                 "const": "APPROVED"
@@ -615,7 +618,7 @@
           },
           "components": {
             "type": "array",
-            "description": "Parâmetros do envio, não a definição do modelo. Templates Connect|API aceitam somente parâmetros BODY de texto, não definições arbitrárias.",
+            "description": "Parâmetros BODY textuais e HEADER de mídia (IMAGE/VIDEO/DOCUMENT). Informe objeto de mídia com link HTTP(S) ou ID local da mesma instância. Não informe definição arbitrária no envio.",
             "items": {
               "type": "object",
               "properties": {
@@ -707,7 +710,7 @@
             "items": {
               "$ref": "#/components/schemas/LocalTemplateComponent"
             },
-            "description": "BODY obrigatório; HEADER/FOOTER opcionais e fixos. Somente BODY aceita variáveis consecutivas {{1}} a {{20}}. Total renderizado: até 4096 caracteres."
+            "description": "BODY obrigatório; HEADER textual ou de mídia e FOOTER opcional. Variáveis consecutivas no BODY. Mídia fornecida no envio, e não no catálogo."
           },
           "enabled": {
             "type": "boolean"
@@ -725,7 +728,10 @@
             "const": "connectapi_local"
           },
           "execution": {
-            "const": "rendered_text"
+            "enum": [
+              "rendered_text",
+              "native_media"
+            ]
           },
           "category": {
             "const": "OPENING"
@@ -863,6 +869,29 @@
             "required": [
               "type",
               "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "HEADER"
+              },
+              "format": {
+                "enum": [
+                  "IMAGE",
+                  "VIDEO",
+                  "DOCUMENT"
+                ]
+              },
+              "text": {
+                "const": ""
+              }
+            },
+            "required": [
+              "type",
+              "format"
             ],
             "additionalProperties": false
           }

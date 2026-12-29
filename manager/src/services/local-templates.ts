@@ -6,13 +6,13 @@ export interface LocalTemplate {
   id: string
   name: string
   language: string
-  components: Array<{ type: 'HEADER' | 'BODY' | 'FOOTER'; text: string; format?: 'TEXT' }>
+  components: Array<{ type: 'HEADER' | 'BODY' | 'FOOTER'; text: string; format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' }>
   enabled: boolean
   available: boolean
   status: 'APPROVED'
   approved: true
   source: 'connectapi_local'
-  execution: 'rendered_text'
+  execution: 'rendered_text' | 'native_media'
   version: number
 }
 

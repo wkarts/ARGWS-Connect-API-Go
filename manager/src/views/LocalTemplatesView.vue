@@ -26,6 +26,7 @@ const archive = ref<LocalTemplate | null>(null)
 const name = ref('')
 const language = ref('pt_BR')
 const header = ref('')
+const headerFormat = ref<'NONE' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT'>('NONE')
 const body = ref('')
 const footer = ref('')
 const enabled = ref(true)
@@ -33,7 +34,7 @@ const available = computed(() => instanceTokenSupported() && ['WHATSAPP-WHATSMEO
 const instanceName = computed(() => String(instance.value?.name || instance.value?.instanceName || ''))
 const instanceId = computed(() => String(instance.value?.id || instance.value?.instanceId || id.value))
 const filtered = computed(() => records.value.filter(item => `${item.name} ${item.language}`.toLowerCase().includes(search.value.toLowerCase())))
-const preview = computed(() => [header.value, body.value, footer.value].filter(value => value.trim()).join('\n\n'))
+const preview = computed(() => [headerFormat.value === 'TEXT' ? header.value : '', body.value, footer.value].filter(value => value.trim()).join('\n\n'))
 
 async function refresh() {
   const sequence = ++requestSequence
@@ -57,7 +58,9 @@ function edit(item: LocalTemplate | null = null) {
   selected.value = item
   name.value = item?.name || ''
   language.value = item?.language || 'pt_BR'
-  header.value = item?.components.find(c => c.type === 'HEADER')?.text || ''
+  const headerComponent = item?.components.find(c => c.type === 'HEADER')
+  headerFormat.value = headerComponent ? (headerComponent.format || 'TEXT') : 'NONE'
+  header.value = headerComponent?.text || ''
   body.value = item?.components.find(c => c.type === 'BODY')?.text || ''
   footer.value = item?.components.find(c => c.type === 'FOOTER')?.text || ''
   enabled.value = item?.enabled ?? true
@@ -70,7 +73,7 @@ async function save() {
   error.value = ''; feedback.value = ''
   try {
     const components = [
-      ...(header.value.trim() ? [{ type: 'HEADER', format: 'TEXT', text: header.value }] : []),
+      ...(headerFormat.value === 'TEXT' && header.value.trim() ? [{ type: 'HEADER', format: 'TEXT', text: header.value }] : headerFormat.value !== 'NONE' && headerFormat.value !== 'TEXT' ? [{ type: 'HEADER', format: headerFormat.value }] : []),
       { type: 'BODY', text: body.value },
       ...(footer.value.trim() ? [{ type: 'FOOTER', text: footer.value }] : []),
     ]
@@ -133,7 +136,7 @@ watch(id, () => {
           <thead><tr><th>Modelo</th><th>Idioma</th><th>Situação</th><th>Ações</th></tr></thead>
           <tbody>
             <tr v-for="item in filtered" :key="item.id">
-              <td><strong>{{ item.name }}</strong><p>{{ item.components.find(c => c.type === 'BODY')?.text }}</p></td>
+              <td><strong>{{ item.name }}</strong><p>{{ item.components.find(c => c.type === 'BODY')?.text }}</p><small v-if="item.execution === 'native_media'">Modelo com mídia</small></td>
               <td>{{ item.language }}</td><td>{{ item.enabled ? 'Disponível' : 'Desabilitado' }}</td>
               <td><div class="catalog-actions"><button class="btn ghost" :disabled="busy" @click="edit(item)">Editar</button><button class="btn ghost" :disabled="busy" @click="toggle(item)">{{ item.enabled ? 'Desabilitar' : 'Habilitar' }}</button><button class="btn danger" :disabled="busy" @click="archive = item; error = ''">Arquivar</button></div></td>
             </tr>
@@ -149,9 +152,11 @@ watch(id, () => {
         <div v-if="error" class="alert error" role="alert">{{ error }}</div>
         <label>Nome<input v-model="name" required pattern="[a-z][a-z0-9_]{0,63}" maxlength="64" :disabled="Boolean(selected) || busy" placeholder="confirmacao_atendimento" /></label>
         <label>Idioma<input v-model="language" required maxlength="16" :disabled="Boolean(selected) || busy" placeholder="pt_BR" /></label>
-        <label>Cabeçalho opcional<input v-model="header" maxlength="60" :disabled="busy" /></label>
+        <label>Tipo de cabeçalho<select v-model="headerFormat" :disabled="busy"><option value="NONE">Sem cabeçalho</option><option value="TEXT">Texto</option><option value="IMAGE">Imagem</option><option value="VIDEO">Vídeo</option><option value="DOCUMENT">Documento</option></select></label>
+        <label v-if="headerFormat === 'TEXT'">Texto do cabeçalho<input v-model="header" maxlength="60" :disabled="busy" /></label>
+        <p v-else-if="headerFormat !== 'NONE'">A mídia é informada no envio pela API REST ou Cloud interna, por link ou ID local da instância.</p>
         <label>Mensagem<textarea v-model="body" rows="5" required maxlength="4096" :disabled="busy" /></label>
-        <p v-pre>Na mensagem, use {{1}}, {{2}} e assim por diante, sem pular posições. Cabeçalho e rodapé são textos fixos.</p>
+        <p v-pre>Na mensagem, use {{1}}, {{2}} e assim por diante, sem pular posições. Cabeçalhos de texto e rodapés são fixos.</p>
         <label>Rodapé opcional<input v-model="footer" maxlength="60" :disabled="busy" /></label>
         <label class="enabled-field"><input v-model="enabled" type="checkbox" :disabled="busy" /> Disponível para envio</label>
         <div><strong>Prévia</strong><pre class="template-preview">{{ preview || 'Escreva a mensagem para visualizar.' }}</pre></div>

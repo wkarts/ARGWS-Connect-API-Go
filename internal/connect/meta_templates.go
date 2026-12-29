@@ -178,17 +178,17 @@ func (s *Server) graphTemplateOrFlow(w http.ResponseWriter, r *http.Request, i I
 		writeError(w, bad("invalid template arguments"))
 		return
 	}
-	rendered, err := renderTemplate(t, args)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
 	engine, err := s.engine(i)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	m, e = engine.Send(ctx, "sendText", Request{Number: number, Text: rendered})
+	op, request, err := s.templateDelivery(ctx, i, t, args, Request{Number: number})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	m, e = engine.Send(ctx, op, request)
 	receipt = Object{"messaging_product": "whatsapp", "contacts": []Object{{"input": number, "wa_id": number}}, "messages": []Object{{"id": str(m.Key, "id")}}, "connect_api": localTemplateMetadata(t)}
 	if e != nil {
 		writeError(w, e)

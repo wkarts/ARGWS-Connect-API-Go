@@ -12,6 +12,8 @@ O código Node `local-template.definition.ts` e `local-template.service.ts` vali
 
 ## Extensão solicitada
 
-A ampliação de modelos locais para cabeçalhos de mídia, botões, listas, carrosséis, autenticação e formulários deve ser implementada pelo WhatsMeow conforme capacidade real do protocolo, sem usar a Meta externa. O catálogo textual acima é a paridade atual do original; ainda não são todos os tipos de templates desejados. Flows nativos e componentes não suportados retornam erro explícito; enviar texto no lugar de um formulário não é equivalência.
+A primeira extensão local admite HEADER IMAGE, VIDEO ou DOCUMENT no catálogo e envia a mídia nativa com legenda BODY/FOOTER renderizada. Informe exatamente um parâmetro do tipo correspondente no componente header, com objeto de mídia contendo link HTTP(S) ou ID de mídia local autorizado; use filename quando necessário. Rótulo `native_media` distingue a execução da antiga `rendered_text`. A interface permite escolher o formato, sem salvar mídia ou credenciais na definição.
+
+A ampliação restante de modelos locais para botões, listas, carrosséis, autenticação e formulários deve ser implementada pelo WhatsMeow conforme capacidade real do protocolo, sem usar a Meta externa. O catálogo textual é a paridade do original; a extensão de mídia é adicional. Ainda não são todos os tipos desejados. Flows nativos e componentes não suportados retornam erro explícito; enviar texto no lugar de um formulário não é equivalência.
 
 As rotas anteriormente adicionadas de WABA/Graph externo, /webhook/meta e /meta/flows são desativadas (501). Os dados históricos cifrados existentes ficam preservados, sem remoção ou transmissão de credencial. O suplemento OpenAPI descreve somente o catálogo interno e as rotas executáveis de templates.

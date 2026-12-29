@@ -2,6 +2,7 @@ package connect
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -33,10 +34,10 @@ type LocalTemplate struct {
 }
 
 func (t LocalTemplate) public() Object {
-	return Object{"id": t.ID, "name": t.Name, "language": t.Language, "category": "OPENING", "components": t.Components, "status": "APPROVED", "approved": true, "source": "connectapi_local", "execution": "rendered_text", "enabled": t.Enabled && !t.Deleted, "available": t.Enabled && !t.Deleted, "version": t.Version, "created_at": t.Created, "updated_at": t.Updated}
+	return Object{"id": t.ID, "name": t.Name, "language": t.Language, "category": "OPENING", "components": t.Components, "status": "APPROVED", "approved": true, "source": "connectapi_local", "execution": templateExecution(t), "enabled": t.Enabled && !t.Deleted, "available": t.Enabled && !t.Deleted, "version": t.Version, "created_at": t.Created, "updated_at": t.Updated}
 }
 func localTemplateMetadata(t LocalTemplate) Object {
-	return Object{"template": Object{"id": t.ID, "name": t.Name, "language": t.Language, "version": t.Version, "source": "connectapi_local", "execution": "rendered_text", "status": "APPROVED", "approved": true}}
+	return Object{"template": Object{"id": t.ID, "name": t.Name, "language": t.Language, "version": t.Version, "source": "connectapi_local", "execution": templateExecution(t), "status": "APPROVED", "approved": true}}
 }
 func templateIdentity(name, language string) error {
 	if !templateName.MatchString(name) || !templateLanguage.MatchString(language) {
@@ -86,6 +87,15 @@ func validateTemplate(v []TemplateComponent) ([]TemplateComponent, error) {
 			return nil, bad("invalid or duplicate template component")
 		}
 		seen[c.Type] = true
+		// Extension to the original text-only definition: media headers
+		// store a format, not a remote asset or an account credential.
+		if c.Type == "HEADER" && templateMediaFormat(c.Format) != "" {
+			c.Format = strings.ToUpper(c.Format)
+			if c.Text != "" {
+				return nil, bad("media header cannot contain text")
+			}
+			continue
+		}
 		limit := 60
 		if c.Type == "BODY" {
 			limit = 4096
@@ -95,7 +105,7 @@ func validateTemplate(v []TemplateComponent) ([]TemplateComponent, error) {
 		}
 		if c.Type == "HEADER" {
 			if c.Format != "" && c.Format != "TEXT" {
-				return nil, bad("only text headers supported")
+				return nil, bad("unsupported template header format")
 			}
 			c.Format = "TEXT"
 		} else if c.Format != "" {
@@ -117,9 +127,18 @@ func validateTemplate(v []TemplateComponent) ([]TemplateComponent, error) {
 	return v, nil
 }
 
+type TemplateMediaParameter struct {
+	Link     string `json:"link,omitempty"`
+	ID       string `json:"id,omitempty"`
+	Filename string `json:"filename,omitempty"`
+	MIME     string `json:"mime_type,omitempty"`
+}
 type TemplateParameter struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
+	Type     string                  `json:"type"`
+	Text     string                  `json:"text,omitempty"`
+	Image    *TemplateMediaParameter `json:"image,omitempty"`
+	Video    *TemplateMediaParameter `json:"video,omitempty"`
+	Document *TemplateMediaParameter `json:"document,omitempty"`
 }
 type TemplateArguments struct {
 	Type       string              `json:"type"`
@@ -133,6 +152,9 @@ func renderTemplate(t LocalTemplate, args []TemplateArguments) (string, error) {
 	p := map[string][]string{}
 	has := map[string]bool{}
 	for _, c := range t.Components {
+		if c.Type == "HEADER" && templateMediaFormat(c.Format) != "" {
+			return "", bad("media header requires native delivery")
+		}
 		has[c.Type] = true
 	}
 	for _, a := range args {
@@ -148,7 +170,7 @@ func renderTemplate(t LocalTemplate, args []TemplateArguments) (string, error) {
 			return "", bad("too many parameters")
 		}
 		for _, v := range a.Parameters {
-			if v.Type != "text" || strings.TrimSpace(v.Text) == "" || len([]rune(v.Text)) > 1024 || strings.ContainsRune(v.Text, 0) {
+			if v.Type != "text" || v.Image != nil || v.Video != nil || v.Document != nil || strings.TrimSpace(v.Text) == "" || len([]rune(v.Text)) > 1024 || strings.ContainsRune(v.Text, 0) {
 				return "", bad("invalid text parameter")
 			}
 			values = append(values, v.Text)
@@ -279,7 +301,14 @@ func (s *Server) localTemplatePage(w http.ResponseWriter, r *http.Request, i Ins
 	for _, t := range rows[:min(len(rows), limit)] {
 		data = append(data, t.public())
 	}
-	res := Object{"data": data, "connect_api": Object{"source": "connectapi_local", "execution": "rendered_text", "status": "APPROVED", "approved": true}}
+	execution := "rendered_text"
+	for _, row := range data {
+		if str(row, "execution") != "rendered_text" {
+			execution = "mixed_local"
+			break
+		}
+	}
+	res := Object{"data": data, "connect_api": Object{"source": "connectapi_local", "execution": execution, "status": "APPROVED", "approved": true}}
 	if len(rows) > limit {
 		cursor := rows[limit-1].ID
 		res["paging"] = Object{"cursors": Object{"after": cursor}, "next": "?after=" + cursor + "&limit=" + strconv.Itoa(limit)}
@@ -402,11 +431,6 @@ func (s *Server) sendTemplate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, conflict("template version changed"))
 		return
 	}
-	text, e := renderTemplate(t, args)
-	if e != nil {
-		writeError(w, e)
-		return
-	}
 	number := str(raw, "number")
 	if !phonePattern.MatchString(number) {
 		writeError(w, bad("international phone required"))
@@ -425,7 +449,14 @@ func (s *Server) sendTemplate(w http.ResponseWriter, r *http.Request) {
 	if value, ok := raw["quoted"]; ok {
 		q, _ = json.Marshal(value)
 	}
-	m, e := engine.Send(r.Context(), "sendText", Request{Number: number, Text: text, Delay: intv(raw, "delay"), Quoted: q})
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	op, request, e := s.templateDelivery(ctx, i, t, args, Request{Number: number, Delay: intv(raw, "delay"), Quoted: q})
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	m, e := engine.Send(ctx, op, request)
 	if e != nil {
 		writeError(w, e)
 		return
