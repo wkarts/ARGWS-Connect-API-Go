@@ -1452,40 +1452,26 @@ func (s *Server) findChats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b := Object{}
-	remote := r.URL.Query().Get("remoteJid")
-	limit, offset := 100, 0
 	if r.Method == "POST" {
 		if e = decode(w, r, &b); e != nil {
 			writeError(w, e)
 			return
 		}
-		where, _ := b["where"].(map[string]any)
-		remote = str(where, "remoteJid")
-		if where["messageTimestamp"] != nil {
-			writeError(w, ErrUnsupported)
+	} else {
+		remote := r.URL.Query().Get("remoteJid")
+		if remote == "" {
+			writeError(w, bad("remoteJid required"))
 			return
 		}
-		if n := intv(b, "take"); n > 0 {
-			limit = min(n, 500)
-		}
-		offset = intv(b, "skip")
-		if offset < 0 || offset > 100000 {
-			writeError(w, bad("invalid skip"))
-			return
-		}
-	} else if remote == "" {
-		writeError(w, bad("remoteJid required"))
+		b["where"] = Object{"remoteJid": remote}
+		b["take"] = float64(1)
+	}
+	q, e := parseChatQuery(b)
+	if e != nil {
+		writeError(w, e)
 		return
 	}
-	if remote != "" && !strings.Contains(remote, "@") {
-		j, e := jid(remote)
-		if e != nil {
-			writeError(w, e)
-			return
-		}
-		remote = j.String()
-	}
-	v, e := s.store.Chats(i.ID, remote, limit, offset)
+	v, e := s.store.findChats(i.ID, q)
 	if e != nil {
 		writeError(w, e)
 		return

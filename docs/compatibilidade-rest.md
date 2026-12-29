@@ -37,7 +37,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `GET /call/capabilities/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `GET /call/list/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `GET /chat/fetchPrivacySettings/{instanceName}` | native-core | Go nativo; homologação real pendente |
-| `GET /chat/findChatByRemoteJid/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `GET /chat/findChatByRemoteJid/{instanceName}` | native-core | Consulta escopada, mesma projeção de findChats; homologação real pendente |
 | `GET /chat/findPublishedStatusViews/{instanceName}/{statusId}` | native-core | Go nativo; homologação real pendente |
 | `GET /chat/findPublishedStatuses/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `GET /chatwoot/find/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
@@ -160,7 +160,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /chat/fetchBusinessProfile/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/fetchProfile/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/fetchProfilePictureUrl/{instanceName}` | native-core | Go nativo; homologação real pendente |
-| `POST /chat/findChats/{instanceName}` | native-core | Go nativo; homologação real pendente |
+| `POST /chat/findChats/{instanceName}` | native-core | Intervalo antes do ranking, take/skip e página Manager, mídia compactada; homologação real pendente |
 | `POST /chat/findContacts/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/findMessages/{instanceName}` | native-core | Filtros originais, página/offset e recibos por chave; Media histórico comprovado. Associação TranscriptionJob e homologação real pendentes. |
 | `POST /chat/findStatusMessage/{instanceName}` | native-core | Go nativo; homologação real pendente |

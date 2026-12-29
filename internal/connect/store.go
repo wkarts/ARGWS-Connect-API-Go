@@ -463,40 +463,7 @@ func (s *Store) Updates(i, id, jid string, limit, offset int) ([]Object, error) 
 	return out, r.Err()
 }
 func (s *Store) Chats(i, jid string, limit, offset int) ([]Object, error) {
-	var imported bool
-	if e := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM node_chat_metadata WHERE instance_id=?)", i).Scan(&imported); e != nil {
-		return nil, e
-	}
-	if imported {
-		return s.chatsWithImportedMetadata(i, jid, limit, offset)
-	}
-
-	q := "SELECT body FROM (SELECT body,remote_jid,ts,row_number() OVER(PARTITION BY remote_jid ORDER BY ts DESC,rowid DESC) AS rank FROM messages WHERE instance_id=?"
-	args := []any{i}
-	if jid != "" {
-		q += " AND remote_jid=?"
-		args = append(args, jid)
-	}
-	q += ") WHERE rank=1 ORDER BY ts DESC LIMIT ? OFFSET ?"
-	args = append(args, limit, offset)
-	r, e := s.db.Query(q, args...)
-	if e != nil {
-		return nil, e
-	}
-	defer r.Close()
-	out := []Object{}
-	for r.Next() {
-		var b string
-		var m Message
-		if e = r.Scan(&b); e != nil {
-			return nil, e
-		}
-		if e = json.Unmarshal([]byte(b), &m); e != nil {
-			return nil, e
-		}
-		out = append(out, Object{"remoteJid": str(m.Key, "remoteJid"), "pushName": m.PushName, "updatedAt": time.Unix(m.Timestamp, 0).UTC().Format(time.RFC3339), "lastMessage": m, "instanceId": i})
-	}
-	return out, r.Err()
+	return s.findChats(i, chatQuery{remote: jid, take: limit, skip: offset})
 }
 
 func (s *Store) SaveLabel(i string, b Object) error {
