@@ -166,3 +166,77 @@ func (v waVoIPSignal) decryptOfferKey(ctx context.Context, peer types.JID, offer
 	}
 	return key, errors.New("voip: call key could not be authenticated")
 }
+
+// SendOffer binds the acknowledgment to this instance's owning native client.
+// It only reports relay configuration after the matching ACK; actual media is
+// still a separate authenticated stage and is never implied by this result.
+func (v waVoIPSignal) SendOffer(ctx context.Context, gate *offerAckGate, signal voip.SignalID, frame waBinary.Node) (voip.RelayAck, error) {
+	if gate == nil || v.client == nil || !v.client.IsConnected() || !v.client.IsLoggedIn() {
+		return voip.RelayAck{}, ErrDisconnected
+	}
+	if peer, ok := frame.Attrs["to"].(types.JID); !ok || peer != signal.Peer {
+		return voip.RelayAck{}, voip.ErrSignal
+	}
+	internals := v.client.DangerousInternals()
+	return gate.awaitOffer(ctx, frame, signal.Call, func(id string) <-chan *waBinary.Node { return internals.WaitResponse(id) }, v.Send)
+}
+
+// Only a mapping already present in the paired device's native store can
+// establish an alias. A caller-supplied alternative phone/LID never extends
+// the allowed set by itself.
+func verifiedCallAlias(ctx context.Context, c *whatsmeow.Client, meta types.BasicCallMeta) types.JID {
+	if c == nil || c.Store == nil || c.Store.LIDs == nil {
+		return types.JID{}
+	}
+	creator, alternate := meta.CallCreator.ToNonAD(), meta.CallCreatorAlt.ToNonAD()
+	if creator.IsEmpty() || alternate.IsEmpty() {
+		return types.JID{}
+	}
+	var actual types.JID
+	var err error
+	switch creator.Server {
+	case types.DefaultUserServer:
+		actual, err = c.Store.LIDs.GetLIDForPN(ctx, creator)
+	case types.HiddenUserServer:
+		actual, err = c.Store.LIDs.GetPNForLID(ctx, creator)
+	default:
+		return types.JID{}
+	}
+	if err != nil || actual.ToNonAD() != alternate {
+		return types.JID{}
+	}
+	return alternate
+}
+
+// Internal entry point for the forthcoming media driver. The public call
+// routes remain unsupported until authenticated media is ready; no network
+// signaling is started simply by constructing a server or receiving an event.
+func (w *WA) prepareNativeOffer(ctx context.Context, peer types.JID, video bool, key [32]byte) (voip.SignalID, voip.RelayAck, error) {
+	var signal voip.SignalID
+	var ack voip.RelayAck
+	w.mu.RLock()
+	client, gate, tracker := w.client, w.offerAcks, w.voipCalls
+	closed := w.closed
+	w.mu.RUnlock()
+	if closed || client == nil || gate == nil || tracker == nil {
+		return signal, ack, ErrDisconnected
+	}
+	adapter := waVoIPSignal{client: client}
+	signal, frame, err := adapter.BuildOffer(ctx, peer, video, key)
+	if err != nil {
+		return signal, ack, err
+	}
+	var alt types.JID
+	own, lid := client.Store.GetJID(), client.Store.GetLID()
+	if signal.Creator.ToNonAD() == own.ToNonAD() {
+		alt = lid
+	} else if signal.Creator.ToNonAD() == lid.ToNonAD() {
+		alt = own
+	}
+	if _, err = tracker.outgoing(signal, frame, video, alt); err != nil {
+		return signal, ack, err
+	}
+	ack, err = adapter.SendOffer(ctx, gate, signal, frame)
+	tracker.acknowledge(signal.Call, ack, err)
+	return signal, ack, err
+}

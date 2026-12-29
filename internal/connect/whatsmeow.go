@@ -40,6 +40,8 @@ type WA struct {
 	emit            func(Event)
 	closed          bool
 	calls           map[string]types.BasicCallMeta
+	offerAcks       *offerAckGate
+	voipCalls       *waCallTracker
 	settings        Object
 }
 
@@ -74,6 +76,14 @@ func (w *WA) newClient() error {
 	w.mu.Lock()
 	w.generation++
 	gen := w.generation
+	if w.offerAcks != nil {
+		w.offerAcks.close()
+	}
+	if w.voipCalls != nil {
+		w.voipCalls.reset()
+	}
+	w.voipCalls = newWACallTracker()
+	w.offerAcks = newOfferAckGate(w.ctx, 8)
 	w.client = c
 	w.qr = QR{}
 	w.state = "close"
@@ -85,6 +95,7 @@ func (w *WA) newClient() error {
 func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 	w.mu.RLock()
 	ok := gen == w.generation && !w.closed
+	tracker := w.voipCalls
 	w.mu.RUnlock()
 	if !ok {
 		return
@@ -100,9 +111,15 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		w.setState("open")
 		w.emit(Event{Name: "connection.update", Data: Object{"state": "open"}, OwnerJID: jid, ProfileName: name})
 	case *events.Disconnected:
+		if tracker != nil {
+			tracker.reset()
+		}
 		w.setState("close")
 		w.emit(Event{Name: "connection.update", Data: Object{"state": "close"}})
 	case *events.LoggedOut:
+		if tracker != nil {
+			tracker.reset()
+		}
 		w.setState("close")
 		w.emit(Event{Name: "connection.update", Data: Object{"state": "close", "reason": "logged-out"}})
 	case *events.CallOffer:
@@ -110,6 +127,12 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		w.calls[v.CallID] = v.BasicCallMeta
 		w.mu.Unlock()
 		w.emit(Event{Name: "call", Data: Object{"id": v.CallID, "from": v.From.String(), "status": "offer", "timestamp": v.Timestamp.Unix()}})
+		if tracker != nil && !w.setting("rejectCall") && v.Data != nil && v.GroupJID.IsEmpty() {
+			ctx, cancel := context.WithTimeout(w.ctx, 2*time.Second)
+			alt := verifiedCallAlias(ctx, c, v.BasicCallMeta)
+			cancel()
+			_, _ = tracker.incoming(v.BasicCallMeta, v.Data, alt)
+		}
 		if w.setting("rejectCall") {
 			ctx, cancel := context.WithTimeout(w.ctx, 10*time.Second)
 			if err := c.RejectCall(ctx, v.From, v.CallID); err == nil {
@@ -129,7 +152,30 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 			}
 			cancel()
 		}
+	case *events.CallPreAccept:
+		if tracker != nil {
+			tracker.observe("preaccept", v.BasicCallMeta)
+		}
+	case *events.CallAccept:
+		if tracker != nil {
+			tracker.observe("accept", v.BasicCallMeta)
+		}
+	case *events.CallTransport:
+		if tracker != nil {
+			tracker.observe("transport", v.BasicCallMeta)
+		}
+	case *events.CallRelayLatency:
+		if tracker != nil {
+			tracker.observe("relaylatency", v.BasicCallMeta)
+		}
+	case *events.CallReject:
+		if tracker != nil {
+			tracker.observe("reject", v.BasicCallMeta)
+		}
 	case *events.CallTerminate:
+		if tracker != nil {
+			tracker.observe("terminate", v.BasicCallMeta)
+		}
 		w.mu.Lock()
 		delete(w.calls, v.CallID)
 		w.mu.Unlock()
@@ -346,6 +392,9 @@ func (w *WA) Restart(ctx context.Context) error {
 	if w.closed || !w.registered() {
 		return ErrDisconnected
 	}
+	if w.voipCalls != nil {
+		w.voipCalls.reset()
+	}
 	w.client.Disconnect()
 	if e := w.applyProxy(); e != nil {
 		return e
@@ -380,7 +429,11 @@ func (w *WA) Close() error {
 		return nil
 	}
 	w.closed = true
+	tracker := w.voipCalls
 	w.mu.Unlock()
+	if tracker != nil {
+		tracker.reset()
+	}
 	w.cancel()
 	if w.qrCancel != nil {
 		w.qrCancel()
