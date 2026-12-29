@@ -41,6 +41,65 @@ jobs:
           mkdir -p dist
           CGO_CFLAGS="-I$RUNNER_TEMP/connect-mlow/include" CGO_LDFLAGS="-L$RUNNER_TEMP/connect-mlow/lib" go build -tags mlow -buildvcs=false -trimpath -o dist/connect-api ./cmd/connect-api
       - run: MANAGER_DIR="$PWD/manager/dist" python3 scripts/smoke.py
+  windows-portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: manager/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+        working-directory: manager
+      - run: npm run build
+        working-directory: manager
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          update: true
+          install: >-
+            base-devel curl tar gzip xz mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-nasm
+      - name: Build native Windows package with SQLite, MLow and FFmpeg
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          prefix="$(cygpath -u "$RUNNER_TEMP")/connect-mlow"
+          sh scripts/build-mlow.sh "$prefix"
+          bash scripts/assemble-windows-package.sh "$PWD/dist/windows-portable" "$prefix"
+      - name: Exercise Windows executable from package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:MANAGER_DIR = (Resolve-Path 'dist/windows-portable/manager').Path
+          $env:FFMPEG_PATH = (Resolve-Path 'dist/windows-portable/bin/ffmpeg.exe').Path
+          & $env:FFMPEG_PATH -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg failed' }
+          python scripts/smoke.py dist/windows-portable/ConnectApiGo.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Windows smoke test failed' }
+      - name: Package files and checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Compress-Archive -Path dist/windows-portable/* -DestinationPath dist/ConnectApiGo-Windows-x64.zip
+          $f = Get-FileHash -Algorithm SHA256 dist/ConnectApiGo-Windows-x64.zip
+          "$($f.Hash.ToLowerInvariant())  ConnectApiGo-Windows-x64.zip" | Set-Content -Encoding ascii dist/ConnectApiGo-Windows-x64.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ConnectApiGo-Windows-x64
+          path: |
+            dist/ConnectApiGo-Windows-x64.zip
+            dist/ConnectApiGo-Windows-x64.zip.sha256
+          if-no-files-found: error
   version:
     needs: test
     runs-on: ubuntu-latest

@@ -208,7 +208,7 @@ func transcribeAudio(ctx context.Context, data []byte, mode, provider, model, la
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "pipe", "-i", "pipe:0", "-vn", "-sn", "-dn", "-t", fmt.Sprint(maxSeconds+1), "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1")
+	cmd := exec.CommandContext(ctx, ffmpegExecutable(), "-nostdin", "-v", "error", "-protocol_whitelist", "pipe", "-i", "pipe:0", "-vn", "-sn", "-dn", "-t", fmt.Sprint(maxSeconds+1), "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1")
 	cmd.Stdin = bytes.NewReader(data)
 	cmd.Stdout = f
 	cmd.Stderr = io.Discard

@@ -13,6 +13,10 @@ import (
 )
 
 func main() {
+	if err := configurePortable(); err != nil {
+		slog.Error("portable startup failed", "error", err)
+		os.Exit(1)
+	}
 	dir := os.Getenv("DATA_DIR")
 	if dir == "" {
 		dir = "/data"

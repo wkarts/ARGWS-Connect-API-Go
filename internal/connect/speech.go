@@ -80,7 +80,7 @@ func speechConfig() (bool, string, string, bool) {
 			m = "whisper-1"
 		}
 	}
-	_, ff := exec.LookPath("ffmpeg")
+	_, ff := exec.LookPath(ffmpegExecutable())
 	ready := false
 	if p == "openai" {
 		ready = os.Getenv("SPEECH_OPENAI_API_KEY") != ""
