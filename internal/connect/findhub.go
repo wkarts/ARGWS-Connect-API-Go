@@ -271,6 +271,9 @@ func (s *Server) findHubRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if native {
+		if s.nativeFindHubTrackingSettingsRoute(w, r, i) {
+			return
+		}
 		if s.nativeFindHubAvatarRoute(w, r, i, a, c) {
 			return
 		}

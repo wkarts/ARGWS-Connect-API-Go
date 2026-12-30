@@ -449,6 +449,10 @@ func (s *Server) nativeFindHubRoute(w http.ResponseWriter, r *http.Request, i In
 		s.nativeFindHubAuthStart(w, r, i, a, cipher)
 	case "POST /findhub/auth/import/{instanceName}":
 		s.nativeFindHubAuthImport(w, r, i, a, cipher)
+	case "POST /findhub/auth/browser/cancel/{instanceName}":
+		s.nativeFindHubAuthCancel(w, r, i, a, cipher)
+	case "GET /findhub/protocol/state/{instanceName}":
+		write(w, 200, nativeFindHubProtocolState(a))
 	case "GET /findhub/auth/status/{instanceName}":
 		write(w, 200, nativeCatalogueStatus(a))
 	case "POST /findhub/disconnect/{instanceName}":

@@ -213,3 +213,8 @@ O diagnóstico recebido às 04h48 (teste do usuário) registrou 316 pacotes de v
 ## Candidato 0.6.27 — acabamento do Manager
 
 Template Studio com abas Meus modelos/Biblioteca (100 modelos históricos, 85 reutilizáveis e 15 referências), busca, filtros, indicadores, menu compacto, editor e envio com prévia. Miniaplicativos com contexto de instância compacto, contadores, catálogo e sessões lado a lado, editor por etapa, prévia interativa, revisões e estado vazio. Validação Chromium 158 em 1600×1000 e 390×844/850 com API fictícia e bloqueio de tráfego externo; sem overflow horizontal, erros JavaScript ou mensagens reais. Os testes automatizados de visualização podem ser reproduzidos conforme MANAGER-QUALITY.md. Esta versão não adiciona capacidades de autenticação ou localização ao Find Hub.
+
+
+## Candidato 0.6.28 — regras Find Hub Node
+
+Portados controles de cancelamento de desafio/estado do protocolo, configuração de rastreamento GET/PUT cifrada por instância e política Node de validade de posições, preferência, fingerprints, disponibilidade, backoff, retenção e reconciliação. Testes Go de política e HTTP (incluindo isolamento e CAS) executados com dados fictícios, detector de concorrência, sem coleta Google, sem simulação de posição e sem ativação de scheduler. A API de localização e a emissão de autorização de conta pessoal continuam sem implementação; não constitui paridade integral ou homologação da conta.
