@@ -113,7 +113,7 @@ func (c *Call) Transition(event string, remote SignalID) error {
 		v.State = Ended
 		v.Reason = "answered-elsewhere"
 		v.EndedAt = time.Now().UTC()
-	case "terminated", "connection-lost", "media-failed", "timeout":
+	case "terminated", "termination-unconfirmed", "connection-lost", "media-failed", "timeout":
 		v.State = Ended
 		v.Reason = event
 		v.EndedAt = time.Now().UTC()

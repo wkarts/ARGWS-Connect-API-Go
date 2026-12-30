@@ -231,6 +231,9 @@ func sanitizedCallError(err error) error {
 	if errors.Is(err, errOfferCapacity) {
 		return &ResponseError{429, "Há confirmações de chamadas pendentes. Aguarde ou verifique o estado da instância."}
 	}
+	if errors.Is(err, errEndUnconfirmed) {
+		return &ResponseError{504, "Chamada encerrada localmente; o WhatsApp não confirmou a sinalização de encerramento remoto."}
+	}
 	if errors.Is(err, errOfferUncertain) {
 		return &ResponseError{504, "Não foi recebida a confirmação da oferta de chamada. Confira o estado antes de tentar novamente."}
 	}
@@ -263,7 +266,7 @@ func (w *WA) CallVoIP(ctx context.Context, op string, b Object) (any, error) {
 		}
 		return append(out, tracker.recentTerminal()...), nil
 	}
-	if w.State() != "open" || !client.IsConnected() || !client.IsLoggedIn() {
+	if op != "end" && op != "reject" && (w.State() != "open" || !client.IsConnected() || !client.IsLoggedIn()) {
 		return nil, ErrDisconnected
 	}
 	if op == "offer" {

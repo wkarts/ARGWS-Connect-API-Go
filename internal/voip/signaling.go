@@ -7,6 +7,7 @@ import (
 	"fmt"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
+	"strconv"
 	"strings"
 )
 
@@ -142,6 +143,22 @@ func BuildTerminate(v SignalID, reason string) (waBinary.Node, error) {
 	attrs := waBinary.Attrs{}
 	if reason != "" {
 		attrs["reason"] = reason
+	}
+	return callNode(v, "terminate", attrs, nil)
+}
+
+// BuildNormalTerminate follows the Node driver: normal user/timeout end
+// is a terminate with NO invented reason, and the two elapsed duration
+// attributes when a call was connected. The exact accepted device is kept.
+func BuildNormalTerminate(v SignalID, durationMS *int64) (waBinary.Node, error) {
+	attrs := waBinary.Attrs{}
+	if durationMS != nil {
+		if *durationMS < 0 {
+			return waBinary.Node{}, ErrSignal
+		}
+		ms := strconv.FormatInt(*durationMS, 10)
+		attrs["duration"] = ms
+		attrs["audio_duration"] = ms
 	}
 	return callNode(v, "terminate", attrs, nil)
 }

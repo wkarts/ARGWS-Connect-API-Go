@@ -107,3 +107,91 @@ func (g *offerAckGate) awaitOffer(ctx context.Context, frame waBinary.Node, call
 		return zero, errOfferUncertain
 	}
 }
+
+// A call-control ACK confirms that the WhatsApp signaling server accepted
+// this exact stanza, not that the remote phone has displayed the new state.
+// Reuse the bounded native waiter lifetime; no CancelResponse race and no
+// automatic duplicate termination on an uncertain outcome.
+var errEndUnconfirmed = errors.New("voip: remote termination signaling unconfirmed")
+
+func (g *offerAckGate) awaitEnd(ctx context.Context, frame waBinary.Node, wait func(string) <-chan *waBinary.Node, send func(context.Context, waBinary.Node) error) error {
+	id, ok := frame.Attrs["id"].(string)
+	children := frame.GetChildren()
+	if !ok || id == "" || frame.Tag != "call" || len(children) != 1 || (children[0].Tag != "terminate" && children[0].Tag != "reject") {
+		return voip.ErrSignal
+	}
+	callID, ok := children[0].Attrs["call-id"].(string)
+	if !ok || callID == "" {
+		return voip.ErrSignal
+	}
+	kind := children[0].Tag
+	if ctx.Err() != nil {
+		return errEndUnconfirmed
+	}
+	g.mu.Lock()
+	if g.ctx.Err() != nil {
+		g.mu.Unlock()
+		return errEndUnconfirmed
+	}
+	// Termination must not be suppressed merely by a saturated ACK budget.
+	// Send this exact safe control once without a waiter and report uncertainty.
+	if len(g.outstanding) >= g.limit {
+		g.mu.Unlock()
+		_ = send(ctx, frame)
+		return errEndUnconfirmed
+	}
+	if _, exists := g.outstanding[id]; exists {
+		g.mu.Unlock()
+		return voip.ErrSignal
+	}
+	g.outstanding[id] = struct{}{}
+	native := wait(id)
+	if native == nil {
+		delete(g.outstanding, id)
+		g.mu.Unlock()
+		return errEndUnconfirmed
+	}
+	g.mu.Unlock()
+	result := make(chan error, 1)
+	go func() {
+		defer func() { g.mu.Lock(); delete(g.outstanding, id); g.mu.Unlock() }()
+		select {
+		case n, ok := <-native:
+			if !ok || n == nil || n.Tag != "ack" || n.Attrs["id"] != id || n.Attrs["class"] != "call" {
+				result <- errEndUnconfirmed
+				return
+			}
+			// Some call control ACKs omit type. Exact fresh ID on owning
+			// socket + class is sufficient; a present contrary type is not.
+			if v, exists := n.Attrs["type"]; exists && v != kind {
+				result <- errEndUnconfirmed
+				return
+			}
+			if v, exists := n.Attrs["call-id"]; exists && v != callID {
+				result <- errEndUnconfirmed
+				return
+			}
+			if _, exists := n.Attrs["error"]; exists {
+				result <- errEndUnconfirmed
+				return
+			}
+			result <- nil
+		case <-g.ctx.Done():
+			result <- errEndUnconfirmed
+		}
+	}()
+	if send(ctx, frame) != nil {
+		return errEndUnconfirmed
+	}
+	select {
+	case e := <-result:
+		if ctx.Err() != nil || g.ctx.Err() != nil {
+			return errEndUnconfirmed
+		}
+		return e
+	case <-ctx.Done():
+		return errEndUnconfirmed
+	case <-g.ctx.Done():
+		return errEndUnconfirmed
+	}
+}

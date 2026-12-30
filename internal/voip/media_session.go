@@ -65,6 +65,7 @@ type MediaSession struct {
 	done     chan struct{}
 	video    chan VideoFrame
 	keyframe chan struct{}
+	ending   atomic.Bool
 	// Only capture/send code takes sendMu. Relay closes after producers exit.
 	sendMu                                        sync.Mutex
 	audioSeq, videoSeq, frameNumber, transportSeq uint16
@@ -270,6 +271,11 @@ func (s *MediaSession) run() {
 func (s *MediaSession) transmitAudio(payload []byte) error {
 	s.sendMu.Lock()
 	defer s.sendMu.Unlock()
+	// Prevent any already-encoded microphone frame from escaping once a
+	// hangup was accepted locally; the signaling connection stays open.
+	if s.ending.Load() {
+		return nil
+	}
 	if !s.running() {
 		return ErrRelayClosed
 	}
@@ -551,7 +557,7 @@ func videoExtension(key, first bool, frame, transport uint16) []byte {
 // SendVideo sends an Annex-B access unit, with the same WA header extensions
 // and 90 kHz clock as the original driver. Backpressure is not retried.
 func (s *MediaSession) SendVideo(data []byte, captureUs uint64) (int, error) {
-	if !s.videoEnabled || !s.running() || s.call.Snapshot().State != Active {
+	if s.ending.Load() || !s.videoEnabled || !s.running() || s.call.Snapshot().State != Active {
 		return 0, ErrMediaNotReady
 	}
 	// Keep conversion representable even for absolute microsecond clocks.
@@ -574,7 +580,7 @@ func (s *MediaSession) SendVideo(data []byte, captureUs uint64) (int, error) {
 	}
 	s.sendMu.Lock()
 	defer s.sendMu.Unlock()
-	if !s.running() || s.call.Snapshot().State != Active {
+	if s.ending.Load() || !s.running() || s.call.Snapshot().State != Active {
 		return 0, ErrMediaNotReady
 	}
 	if s.captured && (captureUs <= s.lastCaptureUs || captureUs-s.lastCaptureUs < 31333) {
@@ -686,9 +692,21 @@ func (s *MediaSession) RequestKeyFrame() error {
 	s.requestAt = time.Now()
 	return s.relay.Send(p)
 }
+
+// Stop local capture and media sends immediately, but keep the connection
+// for the authenticated termination ACK. Never unmute again.
+func (s *MediaSession) PrepareEnd() {
+	s.sendMu.Lock()
+	defer s.sendMu.Unlock()
+	s.ending.Store(true)
+	s.driver.SetMuted(true)
+}
 func (s *MediaSession) FeedPCM(p []int16) error {
 	s.sendMu.Lock()
 	defer s.sendMu.Unlock()
+	if s.ending.Load() {
+		return ErrMediaNotReady
+	}
 	if !s.running() {
 		return ErrRelayClosed
 	}
@@ -705,6 +723,9 @@ func (s *MediaSession) ReadPCM() ([]int16, bool) {
 func (s *MediaSession) SetMuted(value bool) error {
 	s.sendMu.Lock()
 	defer s.sendMu.Unlock()
+	if s.ending.Load() {
+		return ErrMediaNotReady
+	}
 	if !s.running() {
 		return ErrRelayClosed
 	}

@@ -433,3 +433,34 @@ func TestVideoSenderReportCompoundAuthenticated(t *testing.T) {
 		t.Fatal("SRTCP replay not rejected", e)
 	}
 }
+
+func TestPrepareEndStopsCaptureBeforeSignalingCompletes(t *testing.T) {
+	cfgA, cfgB, ca, cb := mediaConfigFixture(t, true)
+	ra, rb := mediaPair()
+	a, e := newMediaSession(context.Background(), ca, ra, cfgA, pcmFixture{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer a.Close()
+	b, e := newMediaSession(context.Background(), cb, rb, cfgB, pcmFixture{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer b.Close()
+	untilMedia(t, func() bool { return ca.Snapshot().State == Active && cb.Snapshot().State == Active })
+	a.PrepareEnd()
+	count := a.Stats().AudioSent
+	if ca.Snapshot().State != Active {
+		t.Fatal("local state ended before signaling")
+	}
+	if e = a.FeedPCM(make([]int16, voipAudio.FrameSamples)); !errors.Is(e, ErrMediaNotReady) {
+		t.Fatal("capturing after end")
+	}
+	if _, e = a.SendVideo([]byte{0, 0, 0, 1, 0x65, 1}, 10000); !errors.Is(e, ErrMediaNotReady) {
+		t.Fatal("video after end")
+	}
+	time.Sleep(100 * time.Millisecond)
+	if a.Stats().AudioSent != count {
+		t.Fatal("audio sent after local privacy stop")
+	}
+}

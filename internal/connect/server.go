@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.14"
+const Version = "0.6.15"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
@@ -336,7 +336,7 @@ func (s *Server) event(i Instance, e Event) {
 			phase := str(v, "phase")
 			outcome := str(v, "outcome")
 			callID := str(v, "callId")
-			allowed := map[string]bool{"recipient": true, "offer-build": true, "offer-prepared": true, "offer-ack": true, "caller-preaccept": true, "remote-preaccept": true, "remote-accept": true, "remote-accept-unmatched": true, "remote-reject": true, "remote-terminate": true, "relay-latency": true, "initial-transport": true, "relay-plan": true, "relay-candidates": true, "relay-dial": true, "relay-registration": true, "media-initialization": true}
+			allowed := map[string]bool{"recipient": true, "offer-build": true, "offer-prepared": true, "offer-ack": true, "caller-preaccept": true, "remote-preaccept": true, "remote-accept": true, "remote-accept-unmatched": true, "remote-reject": true, "remote-terminate": true, "relay-latency": true, "initial-transport": true, "relay-plan": true, "relay-candidates": true, "relay-dial": true, "relay-registration": true, "media-initialization": true, "end-signal": true}
 			if allowed[phase] && (outcome == "ok" || outcome == "failed") && len(callID) <= 128 {
 				level := "info"
 				if outcome == "failed" {

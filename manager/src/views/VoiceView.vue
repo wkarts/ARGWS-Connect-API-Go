@@ -538,6 +538,11 @@ async function action(call: WhatsAppCall, next: 'accept' | 'reject' | 'end' | 'm
     const payload = next === 'mute'
       ? { callId: call.callId, muted: nextMuted }
       : { callId: call.callId }
+    if (nativeWhatsMeow.value && (next === 'end' || next === 'reject')) {
+      // Release camera/mic now, independently of signaling acknowledgement.
+      if (mediaCallId.value === call.callId || pendingNativeMedia?.callId === call.callId) closeMedia()
+      feedback.value = 'Encerrando chamada… aguardando confirmação de sinalização.'
+    }
     await connect.callAction(instanceId, next, payload)
     if (disposed || selected.value !== instanceId || (preparation && pendingVideoPreparation !== preparation)) return
 
@@ -552,14 +557,17 @@ async function action(call: WhatsAppCall, next: 'accept' | 'reject' | 'end' | 'm
       feedback.value = 'Chamada recusada.'
     } else if (next === 'end') {
       if (mediaCallId.value === call.callId) closeMedia()
-      feedback.value = 'Chamada encerrada.'
+      feedback.value = nativeWhatsMeow.value ? 'Encerramento confirmado pelo servidor WhatsApp.' : 'Chamada encerrada.'
     } else {
       if (mediaCallId.value === call.callId) voiceSession?.setMicMuted(nextMuted)
       feedback.value = nextMuted ? 'Microfone silenciado.' : 'Microfone ativado.'
     }
     await loadCalls(true)
   } catch (e) {
-    if (!disposed && selected.value === instanceId) error.value = friendlyError(e)
+    if (!disposed && selected.value === instanceId) {
+      error.value = friendlyError(e)
+      if (next === 'end' || next === 'reject') {feedback.value='';await loadCalls(true)}
+    }
   } finally {
     releaseVideoPreparation(preparation)
     busy.value = false
@@ -680,7 +688,7 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="recentEnded.length" class="muted-block">
             <strong>Chamadas encerradas recentemente</strong>
-            <div v-for="call in recentEnded" :key="call.callId">{{ callDirection(call) }} · {{ stateLabel(call.state) }} · {{ call.raw?.providerReason === 'media-failed' ? 'Falha ao estabelecer relay/mídia' : call.raw?.providerReason === 'connection-lost' ? 'Conexão interrompida' : call.raw?.providerReason === 'timeout' ? 'Tempo esgotado' : call.raw?.providerReason === 'busy' ? 'Destino ocupado' : call.raw?.providerReason === 'unavailable' ? 'Destino indisponível' : call.raw?.providerReason === 'rejected' ? 'Recusa sinalizada pelo provedor' : 'Finalizada' }}</div>
+            <div v-for="call in recentEnded" :key="call.callId">{{ callDirection(call) }} · {{ stateLabel(call.state) }} · {{ call.raw?.providerReason === 'media-failed' ? 'Falha ao estabelecer relay/mídia' : call.raw?.providerReason === 'connection-lost' ? 'Conexão interrompida' : call.raw?.providerReason === 'termination-unconfirmed' ? 'Encerrada localmente; sinalização não confirmada' : call.raw?.providerReason === 'timeout' ? 'Tempo esgotado' : call.raw?.providerReason === 'busy' ? 'Destino ocupado' : call.raw?.providerReason === 'unavailable' ? 'Destino indisponível' : call.raw?.providerReason === 'rejected' ? 'Recusa sinalizada pelo provedor' : 'Finalizada' }}</div>
             <button class="btn compact" @click="router.push('/diagnostico')">Abrir diagnóstico técnico</button>
           </div>
         </PanelCard>

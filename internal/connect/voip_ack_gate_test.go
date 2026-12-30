@@ -10,6 +10,7 @@ import (
 
 	"connect-api-go/internal/voip"
 	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/types"
 )
 
 func offerFixture(id string) waBinary.Node {
@@ -122,4 +123,62 @@ func TestOfferAckGateRejectDuplicate(t *testing.T) {
 	}
 	ch <- responseFixture("request1")
 	waitGateEmpty(t, g)
+}
+
+func TestEndAckExactCorrelationAndNoAutomaticReplay(t *testing.T) {
+	id := voip.SignalID{Call: "end-fixture", Creator: types.NewJID("1", types.DefaultUserServer), Peer: types.NewJID("2", types.DefaultUserServer)}
+	for _, kind := range []string{"valid", "without-type", "wrong", "error", "timeout"} {
+		g := newOfferAckGate(context.Background(), 2)
+		frame, e := voip.BuildNormalTerminate(id, nil)
+		if e != nil {
+			t.Fatal(e)
+		}
+		requestID := frame.Attrs["id"]
+		native := make(chan *waBinary.Node, 1)
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
+		sent := 0
+		e = g.awaitEnd(ctx, frame, func(s string) <-chan *waBinary.Node {
+			if s != requestID {
+				t.Fatal("wrong waiter")
+			}
+			return native
+		}, func(_ context.Context, _ waBinary.Node) error {
+			sent++
+			n := waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"id": requestID, "class": "call", "type": "terminate", "call-id": id.Call}}
+			switch kind {
+			case "without-type":
+				delete(n.Attrs, "type")
+			case "wrong":
+				n.Attrs["type"] = "offer"
+			case "error":
+				n.Attrs["error"] = "500"
+			case "timeout":
+				return nil
+			}
+			native <- &n
+			return nil
+		})
+		cancel()
+		if sent != 1 || ((kind == "valid" || kind == "without-type") && e != nil) || ((kind != "valid" && kind != "without-type") && !errors.Is(e, errEndUnconfirmed)) {
+			t.Fatalf("%s sent=%d err=%v", kind, sent, e)
+		}
+		if kind == "timeout" {
+			native <- &waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"id": requestID, "class": "call", "type": "terminate"}}
+		}
+		waitGateEmpty(t, g)
+		g.close()
+	}
+}
+
+func TestEndDoesNotSuppressWriteWhenAckBudgetIsFull(t *testing.T) {
+	g := newOfferAckGate(context.Background(), 1)
+	defer g.close()
+	g.outstanding["previous-offer"] = struct{}{}
+	id := voip.SignalID{Call: "end-fixture", Creator: types.NewJID("1", types.DefaultUserServer), Peer: types.NewJID("2", types.DefaultUserServer)}
+	frame, _ := voip.BuildNormalTerminate(id, nil)
+	sent := 0
+	err := g.awaitEnd(context.Background(), frame, func(string) <-chan *waBinary.Node { t.Fatal("reserved beyond budget"); return nil }, func(context.Context, waBinary.Node) error { sent++; return nil })
+	if sent != 1 || !errors.Is(err, errEndUnconfirmed) {
+		t.Fatalf("critical end suppressed: %d %v", sent, err)
+	}
 }
