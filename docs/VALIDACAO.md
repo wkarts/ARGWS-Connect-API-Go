@@ -150,3 +150,9 @@ O assistente Windows x64 é compilado separadamente e incluído no Manager em Wi
 ### Envio de mídia no teste da instância
 
 O formulário existente mantém validação do destinatário, permissões, instância conectada e ausência de consultas ao histórico. Adiciona imagem, vídeo, áudio de anexo ou nota de voz OGG/Opus, e documento; usa multipart nos endpoints existentes, sem converter arquivo em base64. Limite nativo 20 MiB. Testes cobrem formatos, destino exato, instância autenticada, um único POST de envio, ausência de histórico e as opções de áudio. Nenhum envio real foi feito.
+
+## Candidato 0.6.21 — recepção H.264 sem marcador RTP
+
+Comparação com o receptor Node (H264Depacketizer): timestamp seguinte contíguo encerra um access unit completo, ainda que o marcador RTP esteja ausente. O Go preservava apenas frames com marcador. O novo receptor entrega até dois frames por entrada (anterior e atual) em ordem, rejeita falhas de sequência, FU-A incompleta, agregação inválida e frames antigos; não altera autenticação, políticas SRTP/replay ou roteamento. A telemetria `videoTimestampFrames` conta somente frames efetivamente aceitos pelo pipeline, sem conteúdo.
+
+Fixtures: sequência 65535→0, marcador ausente, dois frames na mesma entrada, perda ou FU-A incompleta sem emissão parcial, agregação truncada, e tráfego SRTP autenticado pela sessão de mídia chegando à fila de vídeo. A captura do smartphone exige nova homologação; não se assume que a ausência de marcador seja a causa do incidente real sem o diagnóstico.

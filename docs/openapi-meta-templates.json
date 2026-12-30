@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go — templates locais REST/Cloud",
-    "version": "0.6.20",
+    "version": "0.6.21",
     "description": "Fachada interna conforme Node.js, sem Graph API externa; renderer textual."
   },
   "paths": {

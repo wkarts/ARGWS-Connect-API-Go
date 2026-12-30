@@ -51,9 +51,9 @@ func TestSeparateParameterSetsRequireMatchingIDR(t *testing.T) {
 	pps := []byte{0x68, 0xc0}                // PPS ID 0 uses SPS 0
 	idr := []byte{0x65, 0xb8}                // first_mb=0 slice_type=2 PPS ID 0
 	var a H264Receiver
-	_ = a.Push(sps, 100, true, 1)
-	_ = a.Push(pps, 200, true, 2)
-	f := a.Push(idr, 300, true, 3)
+	_ = pushSingle(t, &a, sps, 100, true, 1)
+	_ = pushSingle(t, &a, pps, 200, true, 2)
+	f := pushSingle(t, &a, idr, 300, true, 3)
 	if f == nil || !f.KeyFrame {
 		t.Fatal("IDR absent")
 	}
@@ -62,16 +62,16 @@ func TestSeparateParameterSetsRequireMatchingIDR(t *testing.T) {
 		t.Fatal("matching parameter sets lost")
 	}
 	var b H264Receiver
-	f = b.Push(idr, 100, true, 1)
+	f = pushSingle(t, &b, idr, 100, true, 1)
 	if f == nil || !bytes.Equal(f.Data, append(append([]byte{}, startCode...), idr...)) {
 		t.Fatal("cross-stream cache")
 	}
 	var c H264Receiver
-	_ = c.Push(sps, 100, true, 1)
-	_ = c.Push(pps, 200, true, 2)
+	_ = pushSingle(t, &c, sps, 100, true, 1)
+	_ = pushSingle(t, &c, pps, 200, true, 2)
 	// same slice header but PPS ID 1 (ue code 010)
 	wrong := []byte{0x65, 0xb4}
-	f = c.Push(wrong, 300, true, 3)
+	f = pushSingle(t, &c, wrong, 300, true, 3)
 	if f == nil || !bytes.Equal(f.Data, append(append([]byte{}, startCode...), wrong...)) {
 		t.Fatal("mismatched parameter set prepended")
 	}
@@ -136,5 +136,55 @@ func TestAuthenticatedCompanionRTXAndParameterSetsReachGateway(t *testing.T) {
 	}
 	if st := session.Stats(); st.VideoRTP != 4 || st.VideoAuthenticated != 3 || st.VideoAuthFailed != 1 || st.VideoFramesQueued != 1 || st.VideoRTX != 2 {
 		t.Fatalf("stage counters: %+v", st)
+	}
+}
+
+func TestAuthenticatedMarkerlessPictureReachesMediaQueue(t *testing.T) {
+	cfgA, cfgB, callA, _ := mediaConfigFixture(t, true)
+	ra, rb := mediaPair()
+	session, err := newMediaSession(context.Background(), callA, ra, cfgA, pcmFixture{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	peer, _ := mediaDevice(cfgB.OwnDevice)
+	own, _ := mediaDevice(cfgB.PeerDevice)
+	tx, _ := DeriveDeviceKey(cfgB.SendCallKey, peer)
+	rx, _ := DeriveDeviceKey(cfgB.ReceiveCallKey, own)
+	crypto, _ := NewSRTP(tx, rx, 4, 4)
+	send := func(seq uint16, ts uint32, marker bool, payload []byte) {
+		t.Helper()
+		raw, e := BuildRTP(RTPHeader{Sequence: seq, Timestamp: ts, SSRC: cfgA.PeerVideo, PayloadType: videoPT, Marker: marker}, payload)
+		if e != nil {
+			t.Fatal(e)
+		}
+		enc, e := crypto.Protect(raw)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = rb.Send(enc); e != nil {
+			t.Fatal(e)
+		}
+	}
+	send(1, 100, false, []byte{0x65, 0xb8})
+	untilMedia(t, func() bool { return session.Stats().VideoAuthenticated == 1 })
+	select {
+	case <-session.Video():
+		t.Fatal("premature output")
+	default:
+	}
+	send(2, 200, true, []byte{0x41, 0xe0})
+	for i, ts := range []uint32{100, 200} {
+		select {
+		case f := <-session.Video():
+			if f.Timestamp != ts || f.KeyFrame != (i == 0) || f.TimestampBoundary != (i == 0) {
+				t.Fatalf("frame %+v", f)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("picture missing")
+		}
+	}
+	if s := session.Stats(); s.VideoTimestampFrames != 1 || s.VideoFramesQueued != 2 {
+		t.Fatalf("stats %+v", s)
 	}
 }

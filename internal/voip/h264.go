@@ -136,9 +136,10 @@ func PacketizeWhatsAppH264(b []byte, max int) ([][]byte, error) {
 }
 
 type VideoFrame struct {
-	Timestamp uint32
-	Data      []byte
-	KeyFrame  bool
+	Timestamp         uint32
+	Data              []byte
+	KeyFrame          bool
+	TimestampBoundary bool // complete access unit ended by contiguous next timestamp
 }
 
 // H264Receiver accepts only primary RTP sequence numbers. One instance per
@@ -189,7 +190,7 @@ func (r *H264Receiver) add(b []byte, delimiter bool) bool {
 	return true
 }
 func (r *H264Receiver) flush() *VideoFrame {
-	// A missing marker cannot prove the previous access unit complete.
+	// Caller establishes a marker or contiguous next-timestamp boundary.
 	if !r.initialized || r.closed || r.damaged || r.fragment || len(r.frame) == 0 {
 		return nil
 	}
@@ -261,7 +262,7 @@ func (r *H264Receiver) flush() *VideoFrame {
 
 // Push rejects gaps/late frames and never emits a partial fragmented access
 // unit. Only authenticated RTP payloads should be passed to this method.
-func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) *VideoFrame {
+func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) []*VideoFrame {
 	if r.initialized && ts-r.timestamp >= 0x80000000 {
 		return nil
 	}
@@ -275,7 +276,21 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 	r.seqInitialized = true
 	r.lastSeq = seq
 	changed := !r.initialized || ts != r.timestamp
+	var completed []*VideoFrame
 	if changed {
+		// Match the Node receiver: a contiguous authenticated next timestamp
+		// closes a complete NAL/access unit even if its marker was omitted.
+		// Never flush across a gap, a damaged unit or an unfinished FU-A.
+		if r.initialized && !r.closed {
+			if delta == 1 && !r.damaged && !r.fragment {
+				if f := r.flush(); f != nil {
+					f.TimestampBoundary = true
+					completed = append(completed, f)
+				}
+			} else {
+				r.awaitIDR = true
+			}
+		}
 		r.reset(ts)
 	}
 	// Loss in a previous timestamp must not permanently discard a new
@@ -288,17 +303,21 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 		}
 	}
 	if r.closed || r.damaged {
-		return nil
+		return completed
 	}
 	if len(payload) == 0 || payload[0]&128 != 0 {
 		r.discard()
-		return nil
+		return completed
 	}
 	typ := payload[0] & 31
 	switch {
 	case typ >= 1 && typ <= 23 && !r.fragment:
 		r.add(payload, true)
 	case typ == 24 && !r.fragment:
+		if len(payload) < 4 {
+			r.discard()
+			break
+		}
 		// Validate whole aggregate first; truncated or invalid NAL invalidates it.
 		for i := 1; i < len(payload); {
 			if len(payload)-i < 2 {
@@ -356,11 +375,12 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 		if r.fragment {
 			r.discard()
 		}
-		f := r.flush()
+		if f := r.flush(); f != nil {
+			completed = append(completed, f)
+		}
 		r.closed = true
-		return f
 	}
-	return nil
+	return completed
 }
 
 // Read only the bounded RBSP prefix required to match parameter-set IDs.

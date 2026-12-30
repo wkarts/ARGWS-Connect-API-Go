@@ -384,7 +384,7 @@ func (w *WA) watchNativeVideoMedia(id string, session *voip.MediaSession) {
 		defer ticker.Stop()
 		emit := func() {
 			stats := session.Stats()
-			data := Object{"callId": id, "phase": "video-receive", "outcome": "ok", "videoRTP": stats.VideoRTP, "videoAuthenticated": stats.VideoAuthenticated, "videoAuthFailed": stats.VideoAuthFailed, "videoFrames": stats.VideoReceived, "videoFramesQueued": stats.VideoFramesQueued, "videoRTX": stats.VideoRTX, "videoFeedback": stats.VideoFeedback, "videoReplay": stats.VideoReplay, "registeredRelays": stats.RegisteredRelays}
+			data := Object{"callId": id, "phase": "video-receive", "outcome": "ok", "videoRTP": stats.VideoRTP, "videoAuthenticated": stats.VideoAuthenticated, "videoAuthFailed": stats.VideoAuthFailed, "videoFrames": stats.VideoReceived, "videoFramesQueued": stats.VideoFramesQueued, "videoTimestampFrames": stats.VideoTimestampFrames, "videoRTX": stats.VideoRTX, "videoFeedback": stats.VideoFeedback, "videoReplay": stats.VideoReplay, "registeredRelays": stats.RegisteredRelays}
 			e := Event{Name: "internal.call.diagnostic", Data: data}
 			if w.callEvents != nil {
 				w.callEvents.diagnostic(e)
