@@ -22,6 +22,7 @@ type relayRegistrationConfig struct {
 	localUfrag, remoteUfrag, token string
 	hmacKey, rawToken              []byte
 	selfPID, peerPID               uint32
+	fna                            bool
 }
 type RelayStreams struct {
 	Self, Peer []uint32
@@ -42,17 +43,26 @@ type registrationFrame struct {
 
 func registrationConfig(candidate RelayCandidate, ack RelayAck, localUfrag string) (relayRegistrationConfig, error) {
 	var out relayRegistrationConfig
-	if candidate.FNA || candidate.Protocol != 0 || !dialableRelayAddress(candidate.Address) || !sdpToken(localUfrag, 4, 256) || ack.SelfPID == nil || ack.PeerPID == nil {
+	if candidate.Protocol != 0 || !dialableRelayAddress(candidate.Address) || (!candidate.FNA && !sdpToken(localUfrag, 4, 256)) || (candidate.FNA && localUfrag != "") {
 		return out, errRelayRegistration
 	}
-	cfg, err := candidate.SCTPConfig()
+	cfg, err := candidate.TransportConfig()
 	if err != nil {
 		return out, err
 	}
 	if len(candidate.rawToken) == 0 || len(candidate.rawToken) > 4096 || !sdpToken(candidate.token, 4, 256) {
 		return out, errRelayRegistration
 	}
-	out = relayRegistrationConfig{advertised: candidate.Address, localUfrag: localUfrag, remoteUfrag: cfg.AuthToken, token: candidate.token, hmacKey: []byte(cfg.ICEPassword), rawToken: append([]byte{}, candidate.rawToken...), selfPID: *ack.SelfPID, peerPID: *ack.PeerPID}
+	// WaSctpRelay.setParticipantIds uses zero when the provider omits a
+	// participant ID. This is a protocol sentinel, not an identity or key.
+	var selfPID, peerPID uint32
+	if ack.SelfPID != nil {
+		selfPID = *ack.SelfPID
+	}
+	if ack.PeerPID != nil {
+		peerPID = *ack.PeerPID
+	}
+	out = relayRegistrationConfig{advertised: cfg.Address, fna: candidate.FNA, localUfrag: localUfrag, remoteUfrag: cfg.AuthToken, token: candidate.token, hmacKey: []byte(cfg.ICEPassword), rawToken: append([]byte{}, candidate.rawToken...), selfPID: selfPID, peerPID: peerPID}
 	return out, nil
 }
 func checkedStreams(streams RelayStreams) (RelayStreams, error) {
@@ -75,7 +85,7 @@ func buildRegistrationFrames(c relayRegistrationConfig, streams RelayStreams) ([
 	if err != nil {
 		return nil, err
 	}
-	if !sdpToken(c.localUfrag, 4, 256) || !sdpToken(c.remoteUfrag, 4, 256) || !sdpToken(c.token, 4, 256) || len(c.hmacKey) == 0 || len(c.rawToken) == 0 || !dialableRelayAddress(c.advertised) {
+	if (!c.fna && !sdpToken(c.localUfrag, 4, 256)) || (c.fna && c.localUfrag != "") || !sdpToken(c.remoteUfrag, 4, 256) || !sdpToken(c.token, 4, 256) || len(c.hmacKey) == 0 || len(c.rawToken) == 0 || !dialableRelayAddress(c.advertised) {
 		return nil, errRelayRegistration
 	}
 	var frames []registrationFrame
@@ -101,22 +111,24 @@ func buildRegistrationFrames(c relayRegistrationConfig, streams RelayStreams) ([
 	}
 	// Original v1/v2: signed Binding, priority 16777215, controlling
 	// tiebreaker and protobuf subscription. v2 only if token differs.
-	for _, ufrag := range []string{c.remoteUfrag, c.token} {
-		if len(frames) > 0 && ufrag == c.remoteUfrag {
-			continue
-		}
-		var priority [4]byte
-		binary.BigEndian.PutUint32(priority[:], 16777215)
-		var tie [8]byte
-		if _, err = rand.Read(tie[:]); err != nil {
-			return nil, err
-		}
-		if err = add(BindingRequest, BindingSuccess, []Attribute{{AttrUsername, []byte(ufrag + ":" + c.localUfrag)}, {AttrPriority, priority[:]}, {AttrICEControlling, tie[:]}, {AttrSubscriptions, subscriptions}}, c.hmacKey, true); err != nil {
-			return nil, err
+	if !c.fna {
+		for _, ufrag := range []string{c.remoteUfrag, c.token} {
+			if len(frames) > 0 && ufrag == c.remoteUfrag {
+				continue
+			}
+			var priority [4]byte
+			binary.BigEndian.PutUint32(priority[:], 16777215)
+			var tie [8]byte
+			if _, err = rand.Read(tie[:]); err != nil {
+				return nil, err
+			}
+			if err = add(BindingRequest, BindingSuccess, []Attribute{{AttrUsername, []byte(ufrag + ":" + c.localUfrag)}, {AttrPriority, priority[:]}, {AttrICEControlling, tie[:]}, {AttrSubscriptions, subscriptions}}, c.hmacKey, true); err != nil {
+				return nil, err
+			}
 		}
 	}
-	// Original v3 has no MI, but sends only inside our authenticated
-	// DTLS SCTP channel. Its response cannot establish authenticated status.
+	// Original v3 has no MI, including on FNA; its response cannot
+	// establish authenticated status on either transport.
 	var priority [4]byte
 	binary.BigEndian.PutUint32(priority[:], 16777215)
 	if err = add(BindingRequest, BindingSuccess, []Attribute{{AttrPriority, priority[:]}, {AttrSubscriptions, subscriptions}}, nil, false); err != nil {
@@ -179,6 +191,33 @@ func newRegisteredRelay(ctx context.Context, relay Relay, c relayRegistrationCon
 	go r.loop(validated, frames)
 	return r, nil
 }
+
+// DialRegisteredRelay ports the Node reference's explicit UDP/FNA route.
+// FNA has no local ICE ufrag: signed Allocate is required for authentication;
+// unsigned Binding/Pong or receiving media never grants registration.
+func DialRegisteredRelay(ctx context.Context, candidate RelayCandidate, ack RelayAck, streams RelayStreams) (*registeredRelay, error) {
+	if !candidate.FNA {
+		return DialRegisteredSCTPRelay(ctx, candidate, ack, streams)
+	}
+	cfg, err := candidate.TransportConfig()
+	if err != nil {
+		return nil, err
+	}
+	registration, err := registrationConfig(candidate, ack, "")
+	if err != nil {
+		return nil, relayDialFailure("registration-context", err)
+	}
+	raw, err := DialUDPRelay(ctx, cfg.Address)
+	if err != nil {
+		return nil, relayDialFailure("udp-dial", err)
+	}
+	r, err := newRegisteredRelay(ctx, raw, registration, streams)
+	if err != nil {
+		raw.Close()
+		return nil, relayDialFailure("registration-build", err)
+	}
+	return r, nil
+}
 func DialRegisteredSCTPRelay(ctx context.Context, candidate RelayCandidate, ack RelayAck, streams RelayStreams) (*registeredRelay, error) {
 	cfg, err := candidate.SCTPConfig()
 	if err != nil {
@@ -196,12 +235,12 @@ func DialRegisteredSCTPRelay(ctx context.Context, candidate RelayCandidate, ack 
 	registration, err := registrationConfig(candidate, ack, base.localUfrag)
 	if err != nil {
 		raw.Close()
-		return nil, err
+		return nil, relayDialFailure("registration-context", err)
 	}
 	r, err := newRegisteredRelay(ctx, raw, registration, streams)
 	if err != nil {
 		raw.Close()
-		return nil, err
+		return nil, relayDialFailure("registration-build", err)
 	}
 	return r, nil
 }

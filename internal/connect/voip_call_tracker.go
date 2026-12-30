@@ -23,6 +23,7 @@ type trackedVoIPCall struct {
 	call              *voip.Call
 	creatorAliases    map[types.JID]bool
 	allowedDevices    map[types.JID]bool
+	deviceAliases     map[types.JID]types.JID
 	incomingOffer     *waBinary.Node
 	incomingTime      time.Time
 	selectedDevice    types.JID
@@ -217,7 +218,7 @@ func (t *waCallTracker) observe(event string, meta types.BasicCallMeta) bool {
 func (t *waCallTracker) observeLocked(event string, meta types.BasicCallMeta) bool {
 	t.prune()
 	r := t.calls[meta.CallID]
-	if r == nil || !meta.GroupJID.IsEmpty() || !r.creatorAliases[meta.CallCreator.ToNonAD()] || !r.allowedDevices[meta.From] {
+	if r == nil || !meta.GroupJID.IsEmpty() || !r.creatorAliases[meta.CallCreator.ToNonAD()] || r.canonicalDevice(meta.From).IsEmpty() {
 		return false
 	}
 	state := r.call.Snapshot()
@@ -225,7 +226,7 @@ func (t *waCallTracker) observeLocked(event string, meta types.BasicCallMeta) bo
 	if selected.IsEmpty() {
 		selected = r.acceptedBeforeAck
 	}
-	if !selected.IsEmpty() && meta.From != selected {
+	if !selected.IsEmpty() && r.canonicalDevice(meta.From) != r.canonicalDevice(selected) {
 		return false
 	}
 	switch event {
@@ -233,14 +234,14 @@ func (t *waCallTracker) observeLocked(event string, meta types.BasicCallMeta) bo
 		if state.Incoming || (state.State != voip.Initiating && state.State != voip.Ringing) {
 			return false
 		}
-		r.preaccepted[meta.From] = true
+		r.preaccepted[r.canonicalDevice(meta.From)] = true
 		return true // deliberately not Active or Connecting
 	case "accept":
 		if state.Incoming {
 			return false
 		}
 		if state.State == voip.Initiating {
-			if r.offerUncertain || (!r.acceptedBeforeAck.IsEmpty() && r.acceptedBeforeAck != meta.From) {
+			if r.offerUncertain || (!r.acceptedBeforeAck.IsEmpty() && r.canonicalDevice(r.acceptedBeforeAck) != r.canonicalDevice(meta.From)) {
 				return false
 			}
 			r.acceptedBeforeAck = meta.From
@@ -251,8 +252,8 @@ func (t *waCallTracker) observeLocked(event string, meta types.BasicCallMeta) bo
 		}
 		r.selectedDevice = meta.From
 		return true
-	case "reject":
-		r.rejected[meta.From] = true
+	case "reject", "reject-busy", "reject-unavailable":
+		r.rejected[r.canonicalDevice(meta.From)] = true
 		if len(r.rejected) != len(r.allowedDevices) && selected.IsEmpty() {
 			return true
 		}
@@ -260,8 +261,16 @@ func (t *waCallTracker) observeLocked(event string, meta types.BasicCallMeta) bo
 			if r.call.Transition("terminated", r.signal) != nil {
 				return false
 			}
-		} else if r.call.Transition("rejected", r.signal) != nil {
-			return false
+		} else {
+			why := "rejected"
+			if event == "reject-busy" {
+				why = "busy"
+			} else if event == "reject-unavailable" {
+				why = "unavailable"
+			}
+			if r.call.Transition(why, r.signal) != nil {
+				return false
+			}
 		}
 		r.releasePrivate()
 		return true
@@ -476,7 +485,7 @@ func (t *waCallTracker) takeOutgoingMedia(ctx context.Context, id string) (*outg
 	job, cancel := context.WithCancel(ctx)
 	claim := &outgoingMediaClaim{early: r.early, entry: r, call: r.call, signal: r.signal, peer: r.selectedDevice, key: r.offerKey, accept: *r.acceptNode, acceptTime: r.acceptTime, ack: *r.relay, ctx: job, cancel: cancel}
 	for d := range r.allowedDevices {
-		if d != r.selectedDevice {
+		if d != r.canonicalDevice(r.selectedDevice) {
 			claim.otherDevices = append(claim.otherDevices, d)
 		}
 	}
@@ -504,7 +513,7 @@ func (t *waCallTracker) finishOutgoingMedia(claim *outgoingMediaClaim, session *
 		return true
 	}
 	if r == claim.entry {
-		_ = r.call.Transition("connection-lost", r.signal)
+		_ = r.call.Transition("media-failed", r.signal)
 		r.releasePrivate()
 		r.mediaStarting = false
 	}
@@ -601,7 +610,7 @@ func (t *waCallTracker) finishIncomingMedia(c *incomingMediaClaim, session *voip
 		return true
 	}
 	if r == c.entry {
-		_ = r.call.Transition("connection-lost", r.signal)
+		_ = r.call.Transition("media-failed", r.signal)
 		r.releasePrivate()
 		r.mediaStarting = false
 	}

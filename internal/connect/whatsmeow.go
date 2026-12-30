@@ -199,18 +199,24 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		}
 	case *events.CallPreAccept:
 		if tracker != nil {
-			if tracker.observe("preaccept", v.BasicCallMeta) {
+			if w.verifyCallEventDevice(c, tracker, v.BasicCallMeta) && tracker.observe("preaccept", v.BasicCallMeta) {
 				w.callPhase(v.CallID, "remote-preaccept", nil)
 				w.sendInitialSignal(c, tracker, v.CallID)
 			}
 		}
 	case *events.CallAccept:
 		if tracker != nil {
-			if tracker.observeAccept(v.BasicCallMeta, v.Data) {
+			if w.verifyCallEventDevice(c, tracker, v.BasicCallMeta) && tracker.observeAccept(v.BasicCallMeta, v.Data) {
 				w.callPhase(v.CallID, "remote-accept", nil)
 				w.maybeStartNativeOutgoingMedia(c, tracker, v.CallID)
-			} else if c.Store != nil {
-				tracker.observeOwnCompanionAccept(v.BasicCallMeta, c.Store.GetJID(), c.Store.GetLID())
+			} else {
+				companion := false
+				if c != nil && c.Store != nil {
+					companion = tracker.observeOwnCompanionAccept(v.BasicCallMeta, c.Store.GetJID(), c.Store.GetLID())
+				}
+				if !companion && tracker.hasCall(v.CallID) {
+					w.callPhase(v.CallID, "remote-accept-unmatched", errors.New("unmatched call accept"))
+				}
 			}
 		}
 	case *events.CallTransport:
@@ -225,11 +231,22 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		}
 	case *events.CallReject:
 		if tracker != nil {
-			tracker.observe("reject", v.BasicCallMeta)
+			reason := ""
+			if v.Data != nil {
+				reason, _ = v.Data.Attrs["reason"].(string)
+			}
+			event := "reject"
+			if reason == "busy" || reason == "unavailable" {
+				event = "reject-" + reason
+			}
+			if w.verifyCallEventDevice(c, tracker, v.BasicCallMeta) && tracker.observe(event, v.BasicCallMeta) {
+				w.callRejectReason(v.CallID, reason)
+			}
+
 		}
 	case *events.CallTerminate:
 		if tracker != nil {
-			if tracker.observe("terminate", v.BasicCallMeta) {
+			if w.verifyCallEventDevice(c, tracker, v.BasicCallMeta) && tracker.observe("terminate", v.BasicCallMeta) {
 				w.remoteTerminateDiagnostic(v.CallID, v.Reason)
 			}
 		}

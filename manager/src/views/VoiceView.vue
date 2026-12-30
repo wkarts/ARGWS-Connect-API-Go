@@ -680,7 +680,7 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="recentEnded.length" class="muted-block">
             <strong>Chamadas encerradas recentemente</strong>
-            <div v-for="call in recentEnded" :key="call.callId">{{ callDirection(call) }} · {{ stateLabel(call.state) }} · {{ call.raw?.providerReason === 'connection-lost' ? 'Falha ao conectar mídia ou conexão interrompida' : call.raw?.providerReason === 'timeout' ? 'Tempo esgotado' : call.raw?.providerReason === 'rejected' ? 'Recusada' : 'Finalizada' }}</div>
+            <div v-for="call in recentEnded" :key="call.callId">{{ callDirection(call) }} · {{ stateLabel(call.state) }} · {{ call.raw?.providerReason === 'media-failed' ? 'Falha ao estabelecer relay/mídia' : call.raw?.providerReason === 'connection-lost' ? 'Conexão interrompida' : call.raw?.providerReason === 'timeout' ? 'Tempo esgotado' : call.raw?.providerReason === 'busy' ? 'Destino ocupado' : call.raw?.providerReason === 'unavailable' ? 'Destino indisponível' : call.raw?.providerReason === 'rejected' ? 'Recusa sinalizada pelo provedor' : 'Finalizada' }}</div>
             <button class="btn compact" @click="router.push('/diagnostico')">Abrir diagnóstico técnico</button>
           </div>
         </PanelCard>

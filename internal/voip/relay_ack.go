@@ -49,8 +49,17 @@ func (r RelayCandidate) GoString() string { return r.String() }
 // The original engine preserves te2 address bytes for signaling selection,
 // but dials port 3478 for protocol zero. Never silently alter other protocols.
 func (r RelayCandidate) SCTPConfig() (RelayConfig, error) {
+	if r.FNA {
+		return RelayConfig{}, ErrRelayEndpoint
+	}
+	return r.TransportConfig()
+}
+
+// TransportConfig accepts the explicitly offered FNA/UDP variant too. No
+// guessing or probing another port/protocol; both reference modes use 3478.
+func (r RelayCandidate) TransportConfig() (RelayConfig, error) {
 	var c RelayConfig
-	if r.Protocol != 0 || r.FNA || len(r.rawToken) == 0 {
+	if r.Protocol != 0 || len(r.rawToken) == 0 {
 		return c, ErrRelayEndpoint
 	}
 	auth := r.authToken
@@ -271,10 +280,10 @@ func ParseIncomingRelayEnvelope(n waBinary.Node, callID string, creator types.JI
 	if e != nil {
 		return RelayAck{}, e
 	}
-	if r.SelfPID == nil || r.PeerPID == nil {
-		r.ClearSecrets()
-		return RelayAck{}, ErrRelayUnavailable
-	}
+	// Participant IDs are optional in the reference protocol (particularly
+	// audio); absent values remain nil until the registration encoder uses
+	// the documented zero sentinel. Exact call/device correlation and authenticated
+	// relay credentials are still required.
 	return r, nil
 }
 

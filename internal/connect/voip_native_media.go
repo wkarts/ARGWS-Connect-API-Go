@@ -91,12 +91,12 @@ func (w *WA) maybeStartNativeOutgoingMedia(client *whatsmeow.Client, tracker *wa
 	go func() {
 		defer clear(claim.key[:])
 		defer claim.ack.ClearSecrets()
-		session, err := openNativeOutgoingMedia(client, claim)
+		session, err := openNativeOutgoingMedia(client, claim, func(mode, phase string, e error) { w.callRelayPhase(id, mode, phase, e) })
 		w.callPhase(id, "media-initialization", err)
 		tracker.finishOutgoingMedia(claim, session, err)
 	}()
 }
-func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim) (*voip.MediaSession, error) {
+func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim, report voip.RelayAttemptReporter) (*voip.MediaSession, error) {
 	if client == nil || client.Store == nil || !client.IsLoggedIn() || !client.IsConnected() || claim.ctx.Err() != nil {
 		return nil, ErrDisconnected
 	}
@@ -141,19 +141,6 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 	}
 	defer clear(cfg.SendCallKey[:])
 	defer clear(cfg.ReceiveCallKey[:])
-	// Select one usable authenticated candidate; do not replay the offer
-	// or fabricate a candidate when FNA-only/unsupported endpoints arrive.
-	var candidate *voip.RelayCandidate
-	for i := range claim.ack.Candidates {
-		c := &claim.ack.Candidates[i]
-		if _, e := c.SCTPConfig(); e == nil && c.Address.Addr().Is4() {
-			candidate = c
-			break
-		}
-	}
-	if candidate == nil {
-		return nil, voip.ErrRelayUnavailable
-	}
 	codec, err := voipAudio.NewCodec(voipAudio.Options{})
 	if err != nil {
 		return nil, err
@@ -184,7 +171,7 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 		}
 	}
 	if relay == nil {
-		relay, err = voip.DialRegisteredSCTPRelay(claim.ctx, *candidate, claim.ack, streams)
+		relay, err = voip.DialBestRegisteredRelay(claim.ctx, claim.ack, streams, report)
 		if err != nil {
 			return nil, err
 		}

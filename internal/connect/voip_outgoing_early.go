@@ -131,39 +131,15 @@ func (w *WA) startOutgoingEarly(client *whatsmeow.Client, t *waCallTracker, sign
 			w.callPhase(signal.Call, "relay-plan", e)
 			return
 		}
-		attempts := 0
-		for _, c := range ack.Candidates {
-			if job.ctx.Err() != nil {
-				return
-			}
-			if _, e = c.SCTPConfig(); e != nil || !c.Address.Addr().Is4() {
-				continue
-			}
-			attempts++
-			if attempts > 2 {
-				break
-			}
-			// Same call/ACK, no offer replay. The relay job owns cancellation.
-			relay, e := voip.DialRegisteredSCTPRelay(job.ctx, c, ack, streams)
-			if e != nil {
-				w.callPhase(signal.Call, "relay-dial", e)
-				continue
-			}
-			wait, stop := context.WithTimeout(job.ctx, 8*time.Second)
-			e = relay.WaitAuthenticatedRegistration(wait)
-			stop()
-			w.callPhase(signal.Call, "relay-registration", e)
-			if e != nil {
-				_ = relay.Close()
-				continue
-			}
-			if job.ctx.Err() != nil {
-				_ = relay.Close()
-				return
-			}
-			job.relay = relay
+		relay, e := voip.DialBestRegisteredRelay(job.ctx, ack, streams, func(mode, phase string, err error) { w.callRelayPhase(signal.Call, mode, phase, err) })
+		if e != nil {
 			return
 		}
+		if job.ctx.Err() != nil {
+			_ = relay.Close()
+			return
+		}
+		job.relay = relay
 	}()
 }
 func (w *WA) callPhase(id, phase string, err error) {
@@ -175,7 +151,7 @@ func (w *WA) callPhase(id, phase string, err error) {
 	if err != nil {
 		outcome = "failed"
 	}
-	e := Event{Name: "internal.call.diagnostic", Data: Object{"callId": id, "phase": phase, "outcome": outcome}}
+	e := Event{Name: "internal.call.diagnostic", Data: Object{"callId": id, "phase": phase, "outcome": outcome, "failureCode": voip.RelayFailureCode(err)}}
 	if w.callEvents != nil {
 		w.callEvents.diagnostic(e)
 	} else {
@@ -191,5 +167,51 @@ func (w *WA) remoteTerminateDiagnostic(id, reason string) {
 	}
 	if w.callEvents != nil {
 		w.callEvents.diagnostic(Event{Name: "internal.call.diagnostic", Data: Object{"callId": id, "phase": "remote-terminate", "outcome": "ok", "reason": reason}})
+	}
+}
+
+func (w *WA) callRelayPhase(id, mode, phase string, err error) {
+	if w.emit == nil || (mode != "sctp" && mode != "udp-fna") || (phase != "dial" && phase != "registration") {
+		return
+	}
+	outcome := "ok"
+	if err != nil {
+		outcome = "failed"
+	}
+	e := Event{Name: "internal.call.diagnostic", Data: Object{"callId": id, "phase": "relay-" + phase, "outcome": outcome, "mode": mode, "failureCode": voip.RelayFailureCode(err)}}
+	if w.callEvents != nil {
+		w.callEvents.diagnostic(e)
+	} else {
+		w.emit(e)
+	}
+}
+
+func (w *WA) callRelaySummary(id string, ack voip.RelayAck) {
+	if w.emit == nil {
+		return
+	}
+	sctp, fna := 0, 0
+	for _, c := range ack.Candidates {
+		if c.FNA {
+			fna++
+		} else {
+			sctp++
+		}
+	}
+	e := Event{Name: "internal.call.diagnostic", Data: Object{"callId": id, "phase": "relay-candidates", "outcome": "ok", "sctp": sctp, "fna": fna, "hasSelfPID": ack.SelfPID != nil, "hasPeerPID": ack.PeerPID != nil}}
+	if w.callEvents != nil {
+		w.callEvents.diagnostic(e)
+	} else {
+		w.emit(e)
+	}
+}
+func (w *WA) callRejectReason(id, reason string) {
+	switch reason {
+	case "", "busy", "declined", "rejected", "unavailable", "timeout", "failed", "accepted_elsewhere", "hangup", "user_ended", "normal", "call-ended":
+	default:
+		reason = "other"
+	}
+	if w.callEvents != nil {
+		w.callEvents.diagnostic(Event{Name: "internal.call.diagnostic", Data: Object{"callId": id, "phase": "remote-reject", "outcome": "ok", "reason": reason}})
 	}
 }

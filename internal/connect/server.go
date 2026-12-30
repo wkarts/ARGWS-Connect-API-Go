@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.10"
+const Version = "0.6.11"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
@@ -336,14 +336,41 @@ func (s *Server) event(i Instance, e Event) {
 			phase := str(v, "phase")
 			outcome := str(v, "outcome")
 			callID := str(v, "callId")
-			allowed := map[string]bool{"recipient": true, "offer-build": true, "offer-prepared": true, "offer-ack": true, "caller-preaccept": true, "remote-preaccept": true, "remote-accept": true, "remote-terminate": true, "relay-latency": true, "initial-transport": true, "relay-plan": true, "relay-dial": true, "relay-registration": true, "media-initialization": true}
+			allowed := map[string]bool{"recipient": true, "offer-build": true, "offer-prepared": true, "offer-ack": true, "caller-preaccept": true, "remote-preaccept": true, "remote-accept": true, "remote-accept-unmatched": true, "remote-reject": true, "remote-terminate": true, "relay-latency": true, "initial-transport": true, "relay-plan": true, "relay-candidates": true, "relay-dial": true, "relay-registration": true, "media-initialization": true}
 			if allowed[phase] && (outcome == "ok" || outcome == "failed") && len(callID) <= 128 {
 				level := "info"
 				if outcome == "failed" {
 					level = "error"
 				}
 				details := Object{"phase": phase, "outcome": outcome}
-				if phase == "remote-terminate" {
+				if mode := str(v, "mode"); mode == "sctp" || mode == "udp-fna" {
+					details["mode"] = mode
+				}
+				if code := str(v, "failureCode"); len(code) > 0 && len(code) <= 96 {
+					valid := true
+					for _, c := range code {
+						if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyz0123456789-", c) {
+							valid = false
+							break
+						}
+					}
+					if valid {
+						details["failureCode"] = code
+					}
+				}
+				if phase == "relay-candidates" {
+					for _, key := range []string{"sctp", "fna"} {
+						if n, ok := v[key].(int); ok && n >= 0 && n <= 64 {
+							details[key] = n
+						}
+					}
+					for _, key := range []string{"hasSelfPID", "hasPeerPID"} {
+						if b, ok := v[key].(bool); ok {
+							details[key] = b
+						}
+					}
+				}
+				if phase == "remote-terminate" || phase == "remote-reject" {
 					switch reason := str(v, "reason"); reason {
 					case "", "busy", "declined", "rejected", "unavailable", "timeout", "failed", "accepted_elsewhere", "hangup", "user_ended", "normal", "call-ended", "other":
 						details["reason"] = reason
@@ -362,7 +389,7 @@ func (s *Server) event(i Instance, e Event) {
 				switch state {
 				case "initiating", "ringing", "incoming_ringing", "connecting", "active", "ended":
 					switch reason {
-					case "", "rejected", "timeout", "connection-lost", "terminated", "answered-elsewhere":
+					case "", "rejected", "busy", "unavailable", "media-failed", "timeout", "connection-lost", "terminated", "answered-elsewhere":
 					default:
 						reason = "other"
 					}

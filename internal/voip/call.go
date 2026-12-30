@@ -99,12 +99,12 @@ func (c *Call) Transition(event string, remote SignalID) error {
 		}
 		v.State = Active
 		v.ConnectedAt = time.Now().UTC()
-	case "rejected":
+	case "rejected", "busy", "unavailable":
 		if v.State != IncomingRinging && v.State != Ringing && (v.State != Initiating || v.Incoming) {
 			return ErrTransition
 		}
 		v.State = Ended
-		v.Reason = "rejected"
+		v.Reason = event
 		v.EndedAt = time.Now().UTC()
 	case "answered-elsewhere":
 		if !v.Incoming || v.State != IncomingRinging {
@@ -113,7 +113,7 @@ func (c *Call) Transition(event string, remote SignalID) error {
 		v.State = Ended
 		v.Reason = "answered-elsewhere"
 		v.EndedAt = time.Now().UTC()
-	case "terminated", "connection-lost", "timeout":
+	case "terminated", "connection-lost", "media-failed", "timeout":
 		v.State = Ended
 		v.Reason = event
 		v.EndedAt = time.Now().UTC()

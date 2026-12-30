@@ -254,6 +254,9 @@ func (w *WA) prepareNativeOffer(ctx context.Context, peer types.JID, video bool,
 	w.callPhase(signal.Call, "offer-prepared", nil)
 	ack, err = adapter.SendOffer(ctx, gate, signal, frame)
 	w.callPhase(signal.Call, "offer-ack", err)
+	if err == nil {
+		w.callRelaySummary(signal.Call, ack)
+	}
 	tracker.acknowledge(signal.Call, ack, err)
 	if err == nil {
 		w.startOutgoingEarly(client, tracker, signal, ack.Clone(), key, job, offered, video)

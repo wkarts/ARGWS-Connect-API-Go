@@ -117,7 +117,7 @@ func nativeCallSnapshotFrom(signal voip.SignalID, v voip.Snapshot) Object {
 	case voip.Ended:
 		status = "ended"
 		switch v.Reason {
-		case "rejected":
+		case "rejected", "busy", "unavailable":
 			status = "rejected"
 		case "timeout":
 			if v.Incoming {
@@ -125,7 +125,7 @@ func nativeCallSnapshotFrom(signal voip.SignalID, v voip.Snapshot) Object {
 			} else {
 				status = "unanswered"
 			}
-		case "connection-lost":
+		case "connection-lost", "media-failed":
 			status = "failed"
 		case "answered-elsewhere":
 			status = "answered_elsewhere"

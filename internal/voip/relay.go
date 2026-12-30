@@ -19,6 +19,42 @@ var (
 	ErrRelayEndpoint     = errors.New("voip: invalid relay endpoint")
 )
 
+type relayStageError struct {
+	stage string
+	cause error
+}
+
+func (e *relayStageError) Error() string { return "voip: relay stage " + e.stage }
+func (e *relayStageError) Unwrap() error { return e.cause }
+func relayDialFailure(stage string, err error) error {
+	return &relayStageError{stage: stage, cause: err}
+}
+
+// RelayFailureCode is safe for technical diagnostics. Never return Pion's
+// error text, ICE password, relay IP, SDP or certificate data.
+func RelayFailureCode(err error) string {
+	var failure *relayStageError
+	if errors.As(err, &failure) {
+		return failure.stage
+	}
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, context.Canceled):
+		return "cancelled"
+	case errors.Is(err, ErrRelayEndpoint):
+		return "invalid-relay"
+	case errors.Is(err, ErrRelayUnavailable):
+		return "no-relay"
+	case errors.Is(err, ErrRelayClosed):
+		return "closed"
+	case err == nil:
+		return ""
+	default:
+		return "other"
+	}
+}
+
 const maxRelayPacket = 1500
 const maxRelayBuffered = 10 * 1024
 
@@ -116,6 +152,8 @@ type sctpRelay struct {
 	ready, done          chan struct{}
 	closeOnce, readyOnce sync.Once
 	writeMu              sync.Mutex
+	failureMu            sync.Mutex
+	failure              string
 }
 
 func newSCTPRelay(pc *webrtc.PeerConnection) (*sctpRelay, error) {
@@ -146,30 +184,50 @@ func newSCTPRelay(pc *webrtc.PeerConnection) (*sctpRelay, error) {
 	bind(dc)
 	pc.OnDataChannel(bind)
 	dc.OnOpen(func() { r.readyOnce.Do(func() { close(r.ready) }) })
-	dc.OnClose(func() { go r.Close() })
-	dc.OnError(func(error) { go r.Close() })
+	dc.OnClose(func() { r.noteFailure("data-channel-closed"); go r.Close() })
+	dc.OnError(func(error) { r.noteFailure("data-channel-error"); go r.Close() })
 	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
 		if state == webrtc.PeerConnectionStateFailed || state == webrtc.PeerConnectionStateClosed {
+			stage := "peer-" + state.String() + "-ice-" + pc.ICEConnectionState().String()
+			if sc := pc.SCTP(); sc != nil && sc.Transport() != nil {
+				stage += "-dtls-" + sc.Transport().State().String()
+			}
+			r.noteFailure(stage)
 			go r.Close()
 		}
 	})
 	return r, nil
 }
+func (r *sctpRelay) noteFailure(stage string) {
+	r.failureMu.Lock()
+	defer r.failureMu.Unlock()
+	if r.failure == "" {
+		r.failure = stage
+	}
+}
+func (r *sctpRelay) failureCode() string {
+	r.failureMu.Lock()
+	defer r.failureMu.Unlock()
+	if r.failure == "" {
+		return "closed"
+	}
+	return r.failure
+}
 func DialSCTPRelay(ctx context.Context, c RelayConfig) (Relay, error) {
 	if !dialableRelayAddress(c.Address) || !sdpToken(c.AuthToken, 4, 256) || !sdpToken(c.ICEPassword, 22, 256) {
-		return nil, ErrRelayEndpoint
+		return nil, relayDialFailure("relay-config", ErrRelayEndpoint)
 	}
 	// A bounded establishment is distinct from the caller's ongoing session.
 	setup, stop := context.WithTimeout(ctx, 20*time.Second)
 	defer stop()
 	pc, e := webrtc.NewPeerConnection(webrtc.Configuration{})
 	if e != nil {
-		return nil, e
+		return nil, relayDialFailure("peer-create", e)
 	}
 	r, e := newSCTPRelay(pc)
 	if e != nil {
 		_ = pc.Close()
-		return nil, e
+		return nil, relayDialFailure("data-channel-create", e)
 	}
 	failed := true
 	defer func() {
@@ -179,47 +237,47 @@ func DialSCTPRelay(ctx context.Context, c RelayConfig) (Relay, error) {
 	}()
 	offer, e := pc.CreateOffer(nil)
 	if e != nil {
-		return nil, e
+		return nil, relayDialFailure("create-offer", e)
 	}
 	gathered := webrtc.GatheringCompletePromise(pc)
 	if e = pc.SetLocalDescription(offer); e != nil {
-		return nil, e
+		return nil, relayDialFailure("set-local", e)
 	}
 	select {
 	case <-gathered:
 	case <-setup.Done():
-		return nil, setup.Err()
+		return nil, relayDialFailure("ice-gather-timeout", setup.Err())
 	}
 	local := pc.LocalDescription()
 	if local == nil {
-		return nil, ErrRelayEndpoint
+		return nil, relayDialFailure("local-ufrag", ErrRelayEndpoint)
 	}
 	// Save the actual local ICE username from Pion, never fabricate it.
 	for _, line := range strings.Split(strings.ReplaceAll(local.SDP, "\r\n", "\n"), "\n") {
 		if strings.HasPrefix(line, "a=ice-ufrag:") {
 			if r.localUfrag != "" {
-				return nil, ErrRelayEndpoint
+				return nil, relayDialFailure("local-ufrag", ErrRelayEndpoint)
 			}
 			r.localUfrag = strings.TrimPrefix(line, "a=ice-ufrag:")
 		}
 	}
 	if !sdpToken(r.localUfrag, 4, 256) {
-		return nil, ErrRelayEndpoint
+		return nil, relayDialFailure("local-ufrag", ErrRelayEndpoint)
 	}
 	answer, e := relayAnswer(local.SDP, c)
 	if e != nil {
-		return nil, e
+		return nil, relayDialFailure("answer-build", e)
 	}
 	if e = pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answer}); e != nil {
-		return nil, ErrRelayEndpoint
+		return nil, relayDialFailure("set-remote", ErrRelayEndpoint)
 	}
 	select {
 	case <-r.ready:
 		failed = false
 	case <-setup.Done():
-		return nil, setup.Err()
+		return nil, relayDialFailure("connection-timeout-ice-"+pc.ICEConnectionState().String(), setup.Err())
 	case <-r.done:
-		return nil, ErrRelayClosed
+		return nil, relayDialFailure(r.failureCode(), ErrRelayClosed)
 	}
 	go func() {
 		select {

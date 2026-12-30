@@ -93,7 +93,7 @@ func (w *WA) acceptNativeIncoming(ctx context.Context, id string) (*voip.MediaSe
 	stop := context.AfterFunc(ctx, claim.cancel)
 	defer stop()
 	defer claim.ack.ClearSecrets()
-	session, err := openNativeIncomingMedia(client, tracker, claim)
+	session, err := openNativeIncomingMedia(client, tracker, claim, func(mode, phase string, e error) { w.callRelayPhase(id, mode, phase, e) })
 	if err == nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
@@ -106,7 +106,7 @@ func (w *WA) acceptNativeIncoming(ctx context.Context, id string) (*voip.MediaSe
 	return session, nil
 }
 
-func openNativeIncomingMedia(client *whatsmeow.Client, tracker *waCallTracker, claim *incomingMediaClaim) (*voip.MediaSession, error) {
+func openNativeIncomingMedia(client *whatsmeow.Client, tracker *waCallTracker, claim *incomingMediaClaim, report voip.RelayAttemptReporter) (*voip.MediaSession, error) {
 	if client == nil || client.Store == nil || !client.IsLoggedIn() || !client.IsConnected() || !tracker.incomingAvailable(claim) {
 		return nil, ErrDisconnected
 	}
@@ -141,17 +141,6 @@ func openNativeIncomingMedia(client *whatsmeow.Client, tracker *waCallTracker, c
 	}
 	defer clear(cfg.SendCallKey[:])
 	defer clear(cfg.ReceiveCallKey[:])
-	var candidate *voip.RelayCandidate
-	for i := range claim.ack.Candidates {
-		c := &claim.ack.Candidates[i]
-		if _, e := c.SCTPConfig(); e == nil && c.Address.Addr().Is4() {
-			candidate = c
-			break
-		}
-	}
-	if candidate == nil {
-		return nil, voip.ErrRelayUnavailable
-	}
 	// Prepare all resources that can fail locally before answering.
 	codec, err := voipAudio.NewCodec(voipAudio.Options{})
 	if err != nil {
@@ -186,7 +175,7 @@ func openNativeIncomingMedia(client *whatsmeow.Client, tracker *waCallTracker, c
 			}
 		}
 	}()
-	relay, err := voip.DialRegisteredSCTPRelay(claim.ctx, *candidate, claim.ack, streams)
+	relay, err := voip.DialBestRegisteredRelay(claim.ctx, claim.ack, streams, report)
 	if err != nil {
 		return nil, err
 	}

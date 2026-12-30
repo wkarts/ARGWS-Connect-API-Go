@@ -115,9 +115,10 @@ func TestIncomingRelayEnvelopeRequiresExactCompleteMaterial(t *testing.T) {
 		}
 	}
 	n.Content = children
-	if _, e = ParseIncomingRelayEnvelope(n, "call1", creator); e == nil {
-		t.Fatal("missing PID accepted")
+	if r, e = ParseIncomingRelayEnvelope(n, "call1", creator); e != nil || r.SelfPID != nil {
+		t.Fatal("optional PID lost reference default")
 	}
+	r.ClearSecrets()
 	n.Content = []waBinary.Node{{Tag: "te", Attrs: waBinary.Attrs{"latency": "1", "relay_name": "fixture"}, Content: []byte{1, 1, 1, 1, 13, 150}}}
 	n.Tag = "relaylatency"
 	if _, e = ParseIncomingRelayEnvelope(n, "call1", creator); e == nil {

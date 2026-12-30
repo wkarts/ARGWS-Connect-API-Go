@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"net"
 	"net/netip"
 	"sync"
 	"testing"
@@ -174,5 +175,165 @@ func TestRelayRegistrationDemuxAndAuth(t *testing.T) {
 	case <-r.Done():
 	default:
 		t.Fatal("registration loop not closed")
+	}
+}
+
+func TestReferenceFNAAuthenticatedAllocateAndOptionalPID(t *testing.T) {
+	c := RelayCandidate{Address: netip.MustParseAddrPort("192.0.2.1:3480"), FNA: true, token: "synthetic-raw-token", rawToken: []byte("synthetic-raw-token"), key: "synthetic-key-1234567890"}
+	// The network-facing validator rejects documentation IPs, so construct
+	// from a public fixture address but do not dial it.
+	c.Address = netip.MustParseAddrPort("1.1.1.1:3480")
+	cfg, e := registrationConfig(c, RelayAck{}, "")
+	if e != nil || !cfg.fna || cfg.localUfrag != "" || cfg.selfPID != 0 || cfg.peerPID != 0 || cfg.advertised.Port() != 3478 {
+		t.Fatal("reference FNA context or port", e)
+	}
+	frames, e := buildRegistrationFrames(cfg, RelayStreams{Self: []uint32{11}, Peer: []uint32{22}})
+	if e != nil || len(frames) != 2 {
+		t.Fatal("FNA must send unsigned v3 plus signed allocate v4", e)
+	}
+	binding, e := DecodeSTUN(frames[0].packet, frames[0].tx, nil)
+	if e != nil || binding.Type != BindingRequest || findAttr(binding, AttrUsername) != nil || frames[0].authenticated {
+		t.Fatal("FNA fabricated local ICE ufrag")
+	}
+	allocate, e := DecodeSTUN(frames[1].packet, frames[1].tx, cfg.hmacKey)
+	if e != nil || allocate.Type != AllocateRequest || !frames[1].authenticated {
+		t.Fatal("FNA missing authenticated allocation")
+	}
+	addr, _ := XORRelayAddress(netip.MustParseAddrPort("1.1.1.1:3478"))
+	if !bytes.Equal(findAttr(allocate, AttrXORAddress), addr) || !bytes.Equal(findAttr(allocate, AttrSSRCList), SSRCSubscriptions([]uint32{11}, []uint32{22}, 0, 0)) {
+		t.Fatal("FNA allocation differs from reference")
+	}
+	f := fakeRegistrationRelay()
+	r, e := newRegisteredRelay(context.Background(), f, cfg, RelayStreams{Self: []uint32{11}, Peer: []uint32{22}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer r.Close()
+	var bindingTx, allocateTx Transaction
+	for i := 0; i < 3; i++ {
+		select {
+		case p := <-f.sends:
+			kind := binary.BigEndian.Uint16(p[:2])
+			if kind == BindingRequest {
+				copy(bindingTx[:], p[8:20])
+			}
+			if kind == AllocateRequest {
+				copy(allocateTx[:], p[8:20])
+			}
+		case <-time.After(time.Second):
+			t.Fatal("missing FNA control packet")
+		}
+	}
+	reply, _ := EncodeSTUN(STUN{Type: BindingSuccess, Transaction: bindingTx}, nil, false)
+	f.packets <- reply
+	waitRegistration(t, r, func(v RegistrationView) bool { return v.Observed })
+	if r.Registration().Authenticated {
+		t.Fatal("unsigned FNA reply promoted")
+	}
+	reply, _ = EncodeSTUN(STUN{Type: AllocateSuccess, Transaction: allocateTx}, cfg.hmacKey, false)
+	f.packets <- reply
+	waitRegistration(t, r, func(v RegistrationView) bool { return v.Authenticated })
+}
+
+func TestRaceAuthenticatedRelayCandidatesRetainsWinnerCancelsLosers(t *testing.T) {
+	candidate := func(ip string, fna bool) RelayCandidate {
+		return RelayCandidate{Address: netip.MustParseAddrPort(ip + ":3480"), FNA: fna, token: "synthetic-token", rawToken: []byte("synthetic-token"), key: "synthetic-key-1234567890"}
+	}
+	ack := RelayAck{Candidates: []RelayCandidate{candidate("1.1.1.1", false), candidate("8.8.8.8", true)}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	loserCancelled := make(chan struct{})
+	streams := RelayStreams{Self: []uint32{11}}
+	r, e := dialBestRegisteredRelay(ctx, ack, streams, nil, func(callctx context.Context, c RelayCandidate, _ RelayAck, s RelayStreams) (*RegisteredRelay, error) {
+		if !c.FNA {
+			<-callctx.Done()
+			close(loserCancelled)
+			return nil, callctx.Err()
+		}
+		f := fakeRegistrationRelay()
+		cfg := registrationFixture()
+		native, e := newRegisteredRelay(callctx, f, cfg, s)
+		if e != nil {
+			return nil, e
+		}
+		// The authenticated-registration unit test separately verifies MI. Here
+		// model only the candidate race, winner retention and cancellation.
+		native.mu.Lock()
+		native.status.Authenticated = true
+		native.mu.Unlock()
+		return native, nil
+	})
+	if e != nil || r == nil || !r.Registration().Authenticated {
+		t.Fatal("no authenticated winner", e)
+	}
+	defer r.Close()
+	select {
+	case <-loserCancelled:
+	case <-time.After(time.Second):
+		t.Fatal("loser not cancelled")
+	}
+	select {
+	case <-r.Done():
+		t.Fatal("winner immediately cancelled")
+	default:
+	}
+}
+
+func TestFNARealUDPFixtureRequiresAuthenticatedAllocation(t *testing.T) {
+	peer, e := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer peer.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	raw, e := dialUDP(ctx, peer.LocalAddr().(*net.UDPAddr).AddrPort())
+	if e != nil {
+		t.Fatal(e)
+	}
+	cfg := registrationFixture()
+	cfg.fna = true
+	cfg.localUfrag = ""
+	cfg.selfPID = 0
+	cfg.peerPID = 0
+	relay, e := newRegisteredRelay(ctx, raw, cfg, RelayStreams{Self: []uint32{11}, Peer: []uint32{22}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer relay.Close()
+	buf := make([]byte, 1500)
+	_ = peer.SetReadDeadline(time.Now().Add(2 * time.Second))
+	gotAllocate := false
+	for i := 0; i < 8; i++ {
+		n, from, e := peer.ReadFromUDP(buf)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if n < 20 {
+			continue
+		}
+		var tx Transaction
+		copy(tx[:], buf[8:20])
+		switch binary.BigEndian.Uint16(buf[:2]) {
+		case BindingRequest:
+			packet, _ := EncodeSTUN(STUN{Type: BindingSuccess, Transaction: tx}, nil, false)
+			_, _ = peer.WriteToUDP(packet, from)
+		case AllocateRequest:
+			if _, e = DecodeSTUN(buf[:n], tx, cfg.hmacKey); e != nil {
+				t.Fatal("allocate not authenticated")
+			}
+			packet, _ := EncodeSTUN(STUN{Type: AllocateSuccess, Transaction: tx}, cfg.hmacKey, false)
+			_, _ = peer.WriteToUDP(packet, from)
+			gotAllocate = true
+		}
+		if gotAllocate {
+			break
+		}
+	}
+	if !gotAllocate {
+		t.Fatal("no FNA allocate")
+	}
+	if e = relay.WaitAuthenticatedRegistration(ctx); e != nil {
+		t.Fatal(e)
 	}
 }
