@@ -19,7 +19,7 @@ cp -a manager/dist "$out/manager"
 # profiles or cookies are accessed; it installs an explicitly selected ZIP.
 mkdir -p "$out/manager/downloads"
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o "$(cygpath -m "$out")/manager/downloads/Connect-FindHub-Auth-Deploy.exe" ./cmd/findhub-extension-deployer
-(cd "$out/manager/downloads" && sha256sum Connect-FindHub-Auth-Deploy.exe > Connect-FindHub-Auth-Deploy.exe.sha256)
+(cd "$out/manager/downloads" && sha256sum --binary Connect-FindHub-Auth-Deploy.exe > Connect-FindHub-Auth-Deploy.exe.sha256)
 cp -a licenses "$out/licenses"
 cp THIRD_PARTY_NOTICES.md "$out/"
 cp docs/WINDOWS.md "$out/LEIA-ME.md"

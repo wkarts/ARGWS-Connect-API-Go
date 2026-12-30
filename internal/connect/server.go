@@ -86,6 +86,7 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 		s.wg.Add(1)
 		go s.watchDatabase()
 	}
+	ensureManagerMenuConfig(dir)
 	s.metaRequest = s.metaHTTPRequest
 	s.bots = newBots(s)
 	s.externalEvents = newEvents(s)

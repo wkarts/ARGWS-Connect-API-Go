@@ -9,6 +9,7 @@ import { applicationVersionLabel, featureEnabled } from '@/config/runtime'
 
 const route = useRoute(), router = useRouter(), session = useSessionStore(), ui = useUiStore()
 const sidebarNav = ref<HTMLElement | null>(null)
+const compactBrandSource = '/manager/assets/images/argws-connect-compact-symbol.png'
 let restoringSidebarScroll = false
 
 function restoreSidebarScroll() {
@@ -86,21 +87,22 @@ const visibleGroups = computed(() => (props.navigationGroups || groups)
 async function logout(){ await session.logout(); router.push('/login') }
 </script>
 <template>
-  <div class="app-shell" :class="{ 'sidebar-open': ui.sidebarOpen }">
-    <aside class="sidebar">
-      <RouterLink to="/" class="sidebar-brand" @click="ui.closeSidebar"><BrandMark :inverse="true" /></RouterLink>
+  <div class="app-shell" :class="{ 'sidebar-open': ui.sidebarOpen, 'sidebar-collapsed': ui.sidebarCollapsed }">
+    <aside id="connect-sidebar" class="sidebar">
+      <RouterLink to="/" class="sidebar-brand" aria-label="Connect|API — Visão Geral" @click="ui.closeSidebar"><span class="sidebar-full-brand"><BrandMark :inverse="true" /></span><img class="sidebar-compact-brand"  :src="compactBrandSource" alt="" /></RouterLink>
       <nav ref="sidebarNav" class="sidebar-nav" @scroll="rememberSidebarScroll">
         <section v-for="group in visibleGroups" :key="group.title" class="nav-group">
           <h4>{{ group.title }}</h4>
-          <RouterLink v-for="item in group.items" :key="item.to" :to="item.to" class="nav-link" @click="handleSidebarClick"><AppIcon :name="item.icon" :size="18"/><span>{{ item.label }}</span></RouterLink>
+          <RouterLink v-for="item in group.items" :key="item.to" :to="item.to" class="nav-link" :title="item.label" :aria-label="item.label" @click="handleSidebarClick"><AppIcon :name="item.icon" :size="18"/><span>{{ item.label }}</span></RouterLink>
         </section>
       </nav>
-      <div class="sidebar-version" aria-label="Versão instalada">Connect|API <strong>{{ applicationVersionLabel() }}</strong></div>
+      <div class="sidebar-version" aria-label="Versão instalada"><span class="sidebar-version-name">Connect|API </span><strong>{{ applicationVersionLabel() }}</strong></div>
     </aside>
     <button class="sidebar-scrim" aria-label="Fechar menu" @click="ui.closeSidebar"></button>
     <div class="workspace">
       <header class="topbar">
-        <button class="icon-button mobile-only" @click="ui.toggleSidebar"><AppIcon name="list" /></button>
+        <button type="button" class="icon-button sidebar-toggle-mobile" aria-controls="connect-sidebar" :aria-expanded="ui.sidebarOpen" :aria-label="ui.sidebarOpen ? 'Fechar menu' : 'Abrir menu'" @click="ui.toggleSidebar"><AppIcon name="list" /></button>
+        <button type="button" class="icon-button sidebar-toggle-desktop" aria-controls="connect-sidebar" :aria-expanded="!ui.sidebarCollapsed" :aria-label="ui.sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'" :title="ui.sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'" @click="ui.toggleSidebarCollapsed"><AppIcon name="list" /></button>
         <div class="top-search"><AppIcon name="search" :size="18"/><input v-model="ui.query" placeholder="Buscar no sistema..." /></div>
         <div class="top-actions">
           <button class="icon-button" aria-label="Notificações"><AppIcon name="bell" /></button>
@@ -115,6 +117,28 @@ async function logout(){ await session.logout(); router.push('/login') }
 </template>
 <style scoped>
 .sidebar{display:flex;flex-direction:column;overflow:hidden}
+.sidebar-brand{height:var(--topbar);min-height:var(--topbar);flex:0 0 var(--topbar)}
+.sidebar-compact-brand{display:none;width:34px;height:34px;object-fit:contain}
+.sidebar-toggle-desktop,.sidebar-toggle-mobile{flex:0 0 38px}
+.sidebar-toggle-mobile{display:none}
+.sidebar-toggle-desktop:focus-visible,.sidebar-toggle-mobile:focus-visible,.nav-link:focus-visible,.sidebar-brand:focus-visible{outline:2px solid #5bc0ff;outline-offset:-2px}
+@media(min-width:901px){
+  .app-shell.sidebar-collapsed{--sidebar-width:72px}
+  .sidebar-collapsed .sidebar-brand{justify-content:center;padding:0}
+  .sidebar-collapsed .sidebar-full-brand{display:none}
+  .sidebar-collapsed .sidebar-compact-brand{display:block}
+  .sidebar-collapsed .sidebar-nav{padding:12px 7px 20px}
+  .sidebar-collapsed .nav-group{padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid rgba(255,255,255,.08)}
+  .sidebar-collapsed .nav-group:last-child{border-bottom:0}
+  .sidebar-collapsed .nav-group h4,.sidebar-collapsed .nav-link span,.sidebar-collapsed .sidebar-version-name{display:none}
+  .sidebar-collapsed .nav-link{justify-content:center;padding:0;gap:0;width:100%;height:42px}
+  .sidebar-collapsed .nav-link svg{flex:none}
+  .sidebar-collapsed .sidebar-version{padding:12px 2px;font-size:10px;overflow-wrap:anywhere}
+}
+@media(max-width:900px){
+  .sidebar-toggle-mobile{display:grid}
+  .sidebar-toggle-desktop{display:none}
+}
 .sidebar-nav{flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable}
 .sidebar-nav:hover,.sidebar-nav:focus-within{scrollbar-color:rgba(140,165,190,.24) transparent}
 .sidebar-nav::-webkit-scrollbar{width:4px;height:4px}

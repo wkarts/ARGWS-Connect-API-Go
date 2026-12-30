@@ -231,3 +231,45 @@ test('test media is a single instance-scoped multipart send, no history and no a
   }
   assert.ok(!requests.some(r=>/findMessages|findChats/.test(r.target.pathname)))
 })
+
+test('disabled communication adapters make no history or contact requests', async () => {
+  const { current, requests } = currentSession(defaultFeatures);
+  for (const run of [() => current.conversations('i1'), () => current.messages('i1'), () => current.contacts('i1')]) {
+    await assert.rejects(run, /desabilitada/);
+  }
+  assert.equal(requests.length, 0);
+});
+test('Status remains a reachable menu and uses independent published-status endpoint', async () => {
+  const r = router(defaultFeatures);
+  assert.equal(await r.check('/status'), true);
+  const shell = read('src/layouts/AppShell.vue');
+  assert.ok(shell.split('\n').some(line => line.includes("to:'/status'") && !line.includes('feature:')));
+  const { current, requests } = currentSession(defaultFeatures);
+  await current.loginAccess('fixture-global');
+  await current.statuses('i1');
+  assert.equal(requests.at(-1).target.pathname, '/chat/findPublishedStatuses/Atendimento%20A');
+  assert.ok(!requests.some(r => /findMessages|findChats|findContacts/.test(r.target.pathname)));
+  const instance = read('src/views/InstanceView.vue');
+  assert.match(instance, /WhatsAppStatusModal/);
+  assert.match(instance, /connect\.deleteStatus/);
+});
+
+test('desktop sidebar collapse is independent of mobile overlay and persists only appearance', () => {
+  const storage = new Map();
+  const {useUiStore} = load('src/stores/ui.ts', {pinia: {defineStore: (_id, def) => () => {
+    const store = def.state(); for (const [name, callback] of Object.entries(def.actions)) store[name] = callback.bind(store);
+    return store;
+  }}}, {localStorage: {getItem: key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)}});
+  const ui=useUiStore(); assert.equal(ui.sidebarCollapsed,false);
+  ui.toggleSidebarCollapsed(); assert.equal(ui.sidebarCollapsed,true);
+  assert.equal(ui.sidebarOpen,false); assert.equal(useUiStore().sidebarCollapsed,true);
+  ui.toggleSidebar(); assert.equal(ui.sidebarOpen,true); assert.equal(ui.sidebarCollapsed,true);
+  ui.closeSidebar(); assert.equal(ui.sidebarOpen,false); assert.equal(ui.sidebarCollapsed,true);
+  ui.toggleSidebarCollapsed(); assert.equal(useUiStore().sidebarCollapsed,false);
+  const shell=read('src/layouts/AppShell.vue');
+  assert.match(shell,/sidebar-brand\{height:var\(--topbar\)/);
+  assert.match(shell,/sidebar-toggle-desktop[^\n]*@click="ui.toggleSidebarCollapsed"/);
+  assert.match(shell,/sidebar-toggle-mobile[^\n]*@click="ui.toggleSidebar"/);
+  assert.match(shell,/\.app-shell\.sidebar-collapsed\{--sidebar-width:72px\}/);
+  assert.match(shell,/:aria-label="item.label"/);
+});

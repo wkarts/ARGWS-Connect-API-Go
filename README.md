@@ -6,6 +6,17 @@ Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, R
 
 O fluxo de chamadas trata o encerramento remoto e a recusa explícita como terminais; o Manager fecha câmera, áudio e modal ao receber o estado atualizado. Recuperação de vídeo remoto usa candidatos verificados do interlocutor, parametrização H.264 por fluxo e diagnóstico técnico local sem mídia. O receptor H.264 também admite uma fronteira de timestamp RTP contígua quando o NAL está completo, como no Node, sem relaxar autenticação ou proteção contra perdas. A homologação real de vídeo bidirecional segue necessária.
 
+Por padrão, Conversas, Mensagens e Contatos ficam ocultos e suas rotas no Manager são desabilitadas. Para optar por algum recurso, edite `manager.conf` no diretório de dados (Windows: pasta de dados configurada; Docker: `./data/manager.conf`). O arquivo é criado automaticamente sem sobrescrever uma instalação existente:
+
+```ini
+SHOW_CONVERSATIONS=false
+SHOW_MESSAGES=false
+SHOW_CONTACTS=false
+CONSENT=
+```
+
+Altere apenas as chaves desejadas para `true` e preencha `CONSENT=CONCORDO EM HABILITAR A VISUALIZACAO DE DADOS PRIVADOS`. Em seguida recarregue o Manager. Conversas inclui as mensagens da conversa; o menu Mensagens é independente. Contatos habilita também a seleção de contatos nos testes. Não há opção no Configurador visual. O menu Status e os controles de publicar/remover status na instância não dependem desses parâmetros. A configuração não revoga acesso REST/Graph autorizado nem altera armazenamento ou integrações.
+
 A documentação REST, Graph interna, templates e eventos fica disponível em `/manager/docs/` no próprio binário, também no Docker. Não exige CDN nem outro processo. A restauração de sessões, chamadas (com o codec incluído), Socket.IO, transcrição e ditado iniciam habilitados por padrão; transcrição exige credenciais configuradas e desativações explícitas são respeitadas.
 
 Recursos nativos disponíveis na inicialização: REST e Graph interna simultâneas, chamadas quando o binário inclui codec, Socket.IO por instância, catálogo Find Hub, transcrição e ditado quando houver credenciais. O nome padrão do dispositivo é `Connect|API`; a personalização é opcional. O Manager usa as capacidades reais do WhatsMeow para chamadas, sem o bloqueio estático legado. Nenhuma integração externa é acionada automaticamente. Para destinatários novos, o envio consulta somente o número solicitado no WhatsApp e valida o PN exato e confirma o vínculo PN/LID gravado pelo WhatsMeow, sem substituir o número, adicionar dígitos ou reenviar automaticamente. A sessão só é pronta depois do evento Connected e socket autenticado, conforme CLI 0.4.2. A API distingue falhas de sessão, destinatário, limite, timeout e protocolo sem expor dados sensíveis.

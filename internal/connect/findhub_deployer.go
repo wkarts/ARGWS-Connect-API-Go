@@ -41,8 +41,10 @@ func (s *Server) findHubDeployerDownload(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	raw, err := os.ReadFile(checkPath)
+	// GNU sha256sum marks binary mode with * before the exact filename
+	// (notably MSYS2 on Windows); also accept the text-mode marker.
 	fields := strings.Fields(string(raw))
-	if err != nil || len(fields) != 2 || fields[1] != findHubDeployerFilename || len(fields[0]) != 64 {
+	if err != nil || len(fields) != 2 || (fields[1] != findHubDeployerFilename && fields[1] != "*"+findHubDeployerFilename) || len(fields[0]) != 64 {
 		writeError(w, &ResponseError{503, "Checksum do assistente inválido."})
 		return
 	}

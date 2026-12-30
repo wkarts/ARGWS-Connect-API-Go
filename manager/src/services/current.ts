@@ -398,12 +398,14 @@ export const current = {
   },
 
   async conversations(id: string): Promise<Conversation[]> {
+    if (!featureEnabled('conversations', false)) throw new CurrentApiError('Visualização de conversas desabilitada.', 403)
     return withInstance(id, async (_item, name, token) => normalize.conversations(await api(`/chat/findChats/${encodeURIComponent(name)}`, {
       method: 'POST', token, data: { where: {}, sort: 'desc', page: 1, offset: 200 },
     })))
   },
 
   async messages(id: string, ref = ''): Promise<Message[]> {
+    if (!featureEnabled('messages', false) && !featureEnabled('conversations', false)) throw new CurrentApiError('Visualização de mensagens desabilitada.', 403)
     return withInstance(id, async (_item, name, token) => {
       const where = ref ? { key: { remoteJid: ref } } : {}
       return normalize.messages(await api(`/chat/findMessages/${encodeURIComponent(name)}`, {
@@ -492,6 +494,7 @@ export const current = {
   },
 
   async contacts(id: string): Promise<ContactItem[]> {
+    if (!featureEnabled('contacts', false)) throw new CurrentApiError('Visualização de contatos desabilitada.', 403)
     return withInstance(id, async (_item, name, token) => normalize.contacts(await api(`/chat/findContacts/${encodeURIComponent(name)}`, {
       method: 'POST', token, data: { where: {}, sort: 'asc', page: 1, offset: 500 },
     })))

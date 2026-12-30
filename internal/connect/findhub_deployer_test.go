@@ -35,6 +35,20 @@ func TestFindHubDeployerDownloadIntegrityAndAdmin(t *testing.T) {
 	if !bytes.Equal(b, data) {
 		t.Fatal("installer bytes differ")
 	}
+	// Windows MSYS2 sha256sum uses the binary mode marker.
+	if e := os.WriteFile(file+".sha256", []byte(fmt.Sprintf("%x *%s\r\n", sum, findHubDeployerFilename)), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if b := want(t, s, "GET", route, adminKey, "", 200); !bytes.Equal(b, data) {
+		t.Fatal("binary checksum rejected")
+	}
+	if e := os.WriteFile(file+".sha256", []byte(fmt.Sprintf("%x *other.exe\n", sum)), 0600); e != nil {
+		t.Fatal(e)
+	}
+	want(t, s, "GET", route, adminKey, "", 503)
+	if e := os.WriteFile(file+".sha256", []byte(fmt.Sprintf("%x *%s\n", sum, findHubDeployerFilename)), 0600); e != nil {
+		t.Fatal(e)
+	}
 	want(t, s, "GET", "/manager/downloads/"+findHubDeployerFilename, adminKey, "", 404)
 	if e := os.WriteFile(file, []byte("MZcorrupted"), 0600); e != nil {
 		t.Fatal(e)

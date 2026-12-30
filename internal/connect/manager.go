@@ -277,9 +277,11 @@ func (s *Server) managerView(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/manager/assets/runtime-config.js" {
 		speech, _, _, _ := speechConfig()
-		features := Object{"voice": true, "pairingSnapshot": true, "voiceExtensions": false, "voiceQueues": false, "flows": false, "automations": false, "docs": true, "conversations": true, "contacts": true, "messages": true, "instanceTestMessage": true, "testMessageContacts": true, "users": false, "permissions": false, "audit": false, "security": false, "updates": false, "settings": true, "storage": true, "transcription": speech, "dictation": speech && nativeDefaultEnabled("DICTATION_ENABLED"), "pusher": externalEnabled("pusher"), "sqs": externalEnabled("sqs"), "findhub": os.Getenv("FINDHUB_UPSTREAM_URL") != "" || nativeFindHubEnabled(), "findhubExternal": os.Getenv("FINDHUB_UPSTREAM_URL") != "", "findhubNative": nativeFindHubEnabled(), "metaBusiness": false, "metaCompat": s.graphEnabled()}
+		menu := readManagerMenuConfig(s.dataDir)
+		features := Object{"voice": true, "pairingSnapshot": true, "voiceExtensions": false, "voiceQueues": false, "flows": false, "automations": false, "docs": true, "conversations": menu.Conversations, "contacts": menu.Contacts, "messages": menu.Messages, "instanceTestMessage": true, "testMessageContacts": menu.Contacts, "users": false, "permissions": false, "audit": false, "security": false, "updates": false, "settings": true, "storage": true, "transcription": speech, "dictation": speech && nativeDefaultEnabled("DICTATION_ENABLED"), "pusher": externalEnabled("pusher"), "sqs": externalEnabled("sqs"), "findhub": os.Getenv("FINDHUB_UPSTREAM_URL") != "" || nativeFindHubEnabled(), "findhubExternal": os.Getenv("FINDHUB_UPSTREAM_URL") != "", "findhubNative": nativeFindHubEnabled(), "metaBusiness": false, "metaCompat": s.graphEnabled()}
 		config, _ := json.Marshal(Object{"appVersion": Version, "compatibility": "current", "authMode": "access-code", "features": features})
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte("window.__CONNECT_WEB__ = " + string(config) + ";\n"))
 		return
 	}
