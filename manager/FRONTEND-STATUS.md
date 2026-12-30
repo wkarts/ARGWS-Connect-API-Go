@@ -46,13 +46,13 @@ A nova interface recupera os recursos presentes no frontend anterior, usando os 
 - SQS;
 - Kafka;
 - Pusher;
-- Chatwoot;
+- Connect HUB;
 - Proxy;
 - comportamento da instância.
 
 Integrações sem configuração aparecem como **Desativado**, mas continuam acessíveis para configuração. Novas configurações também nascem inativas por padrão; nada externo é acionado sem o usuário habilitar explicitamente.
 
-Os exemplos de ambiente desta entrega deixam habilitados os módulos opcionais do backend (`TYPEBOT_ENABLED`, `CHATWOOT_ENABLED`, `OPENAI_ENABLED`, `DIFY_ENABLED`, `N8N_ENABLED`, `CONNECT_AI_ENABLED`, `FLOWISE_ENABLED`) para que a interface consiga configurá-los. Isso não cria contas nem ativa uma integração em uma instância.
+Os exemplos de ambiente desta entrega deixam habilitados os módulos opcionais do backend (`TYPEBOT_ENABLED`, `CONNECT_HUB_ENABLED`, `OPENAI_ENABLED`, `DIFY_ENABLED`, `N8N_ENABLED`, `CONNECT_AI_ENABLED`, `FLOWISE_ENABLED`) para que a interface consiga configurá-los. Isso não cria contas nem ativa uma integração em uma instância.
 
 ## Chamadas WhatsApp — validação
 

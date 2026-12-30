@@ -10,7 +10,7 @@ Referência pública develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249
 - `npm test` Manager: testes originais, TypeScript e bundle Vite, sem alterações de marca/atribuição.
 - Build binário e smoke: health, criação instância isolada sem login, SQLite/WhatsMeow, estado escopado e Manager HTML/runtime config.
 - v0.3: 26 testes anteriores preservados (webhooks, templates, mídia, proxy, speech com FFmpeg e providers fixtures, diagnóstico/armazenamento).
-- v0.4: Find Hub adapter com fixture HTTP escopado, credencial cifrada, SSE e binário, remoção apenas local; n8n automática em fixture fakeEngine, dedupe/pausa e isolamento; payloads dos seis demais chatbots; Chatwoot ida e volta com autenticação e deduplicação; S3 PUT/HEAD/presign com SDK AWS e fixture local; SQS SendMessage com assinatura e URL FIFO; Pusher assinatura HTTP sem envio pago.
+- v0.4: Find Hub adapter com fixture HTTP escopado, credencial cifrada, SSE e binário, remoção apenas local; n8n automática em fixture fakeEngine, dedupe/pausa e isolamento; payloads dos seis demais chatbots; Connect HUB ida e volta com autenticação e deduplicação; S3 PUT/HEAD/presign com SDK AWS e fixture local; SQS SendMessage com assinatura e URL FIFO; Pusher assinatura HTTP sem envio pago.
 - RabbitMQ usa cliente AMQP oficial compatível, mandatory/confirm e URI externa, compilado. Não há broker local para homologar publish real.
 
 - v0.5: Socket.IO v4/Engine.IO polling real com teste de escopo e entrega; Meta Graph via fixture de transporte, credencial isolada, envio e HMAC/deduplicação; facade Graph com teste de bearer, envio e outbox. Nenhuma conta Meta real.
@@ -18,8 +18,8 @@ Referência pública develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249
 - v0.6.0 (incremento inicial): rotas generateMessageTag, getAuthState e assertSessions nativas, identidade pública sanitizada e isolamento. Primitivas RTP/SRTP/SRTCP, STUN, H.264, Go WebRTC/DTLS/SCTP e sinalização portadas; testes de protocolo e rede virtual, sem chamada real.
 
 ## Limites e pendências
-Nenhum login WhatsApp/Google, mídia real, mensagem real, serviço OpenAI/Google/pago, Pusher, SQS, RabbitMQ, S3 ou Chatwoot de produção foi utilizado. Fixtures são locais/sintéticas. Find Hub depende de serviço compatível autorizado; permanece sem protocolo Google nativo. Não foram executados Docker/GHCR/buildx, deploy, Manager visual em sessão autenticada real. Nenhuma alteração no Connect API original.
-Ainda não existe suporte às 10 rotas listadas em 501: três internos Baileys, seis mídia VoIP, uma migração de sessão. Facade Graph é parcial e suas opções adicionais não estão contabilizadas no inventário original. Em rotas disponíveis, opções avançadas não homologadas (mídia/fluxos do chatbot, triggers avançados, transcrição streaming, importação Chatwoot, armazenamento externo cleanup Manager) são limitadas explicitamente.
+Nenhum login WhatsApp/Google, mídia real, mensagem real, serviço OpenAI/Google/pago, Pusher, SQS, RabbitMQ, S3 ou Connect HUB de produção foi utilizado. Fixtures são locais/sintéticas. Find Hub depende de serviço compatível autorizado; permanece sem protocolo Google nativo. Não foram executados Docker/GHCR/buildx, deploy, Manager visual em sessão autenticada real. Nenhuma alteração no Connect API original.
+Ainda não existe suporte às 10 rotas listadas em 501: três internos Baileys, seis mídia VoIP, uma migração de sessão. Facade Graph é parcial e suas opções adicionais não estão contabilizadas no inventário original. Em rotas disponíveis, opções avançadas não homologadas (mídia/fluxos do chatbot, triggers avançados, transcrição streaming, importação Connect HUB, armazenamento externo cleanup Manager) são limitadas explicitamente.
 
 ## Publicação
 Mesma PR inicial do projeto independente; branch feat/connect-api-go-whatsmeow develop. PR valida Go/Manager, builds amd64/arm64; publicação GHCR pré-release develop, main stable somente após merge autorizado. Não há merge/deploy automático.
@@ -114,3 +114,9 @@ Testes sintéticos: duração e destino, concorrência/duplicidade, ACK correto/
 - Documentação REST, Graph interna, templates e eventos servida pelo Go a partir dos contratos OpenAPI embarcados, inclusive sem diretório do Manager; sem CDN, coleta, execução automática ou token persistido pelo visualizador. O iframe é permitido somente na própria origem e as demais rotas mantêm a política anterior.
 - Restauração de sessões, chamadas, transcrição/dictado e Socket.IO habilitados por padrão em Windows e Docker. Configuração explícita de desativação permanece válida; transcrição depende das credenciais do provedor escolhido e voz/vídeo depende do build com codec.
 - A documentação não altera as capacidades reais de Find Hub ou VoIP, nem comprova homologação de chamadas reais.
+
+## Candidato 0.6.17 — Connect HUB
+
+- Menus, OpenAPI e rotas novas utilizam Connect HUB, sem URL de código-fonte do HUB, sem domínio fixo ou integração externa da Meta.
+- Canal WhatsApp nativo usa o contrato REST/Graph interno e webhooks; a ponte de texto de caixa API é separada, opt-in, com token cifrado, segredo de webhook e validação de conta/caixa/conversa. A configuração de caixas WhatsApp nativas como caixa API é rejeitada para prevenir duplicações. Caminhos, variáveis e tabelas antigos continuam internamente para compatibilidade e migração de instalações.
+- Testes sintéticos: rotas canônicas e anteriores compartilham configuração e deduplicação; token de outra instância é rejeitado; caixa WhatsApp não é aceita na ponte; contrato de identidade native Graph usa WHATSAPP-WHATSMEOW. Nenhum HUB real recebeu eventos e nenhuma conta WhatsApp real foi utilizada.

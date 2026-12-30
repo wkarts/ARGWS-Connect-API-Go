@@ -17,7 +17,14 @@ import (
 	"time"
 )
 
-func chatwootEnabled() bool { return strings.EqualFold(os.Getenv("CHATWOOT_ENABLED"), "true") }
+// Canonical flag takes precedence, including an explicit false. The old
+// flag and physical tables remain readable for installed versions.
+func connectHubEnabled() bool {
+	if raw, ok := os.LookupEnv("CONNECT_HUB_ENABLED"); ok {
+		return strings.EqualFold(strings.TrimSpace(raw), "true")
+	}
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("CHATWOOT_ENABLED")), "true")
+}
 func (s *Server) cwConfig(id string) (Object, error) {
 	var raw string
 	e := s.store.db.QueryRow("SELECT cipher FROM chatwoot_config WHERE instance_id=?", id).Scan(&raw)
@@ -81,6 +88,9 @@ func (s *Server) cwInbox(ctx context.Context, cfg Object) (string, error) {
 		r := asObject(item)
 		rid := cwNumeric(r["id"])
 		if rid != "" && (id != "" && rid == id || id == "" && name == str(r, "name")) {
+			if kind := str(r, "channel_type"); kind != "" && kind != "Channel::Api" {
+				return "", errors.New("Connect HUB: use an API inbox for the bridge; WhatsApp channels use native integration")
+			}
 			if found != "" {
 				return "", errors.New("ambiguous inbox")
 			}
@@ -88,12 +98,12 @@ func (s *Server) cwInbox(ctx context.Context, cfg Object) (string, error) {
 		}
 	}
 	if found == "" {
-		return "", errors.New("Chatwoot inbox not found")
+		return "", errors.New("Connect HUB inbox not found")
 	}
 	return found, nil
 }
 func (s *Server) cwAction(w http.ResponseWriter, r *http.Request) {
-	if strings.HasPrefix(r.URL.Path, "/chatwoot/webhook/") {
+	if strings.HasPrefix(r.URL.Path, "/connecthub/webhook/") || strings.HasPrefix(r.URL.Path, "/chatwoot/webhook/") {
 		s.cwWebhook(w, r)
 		return
 	}
@@ -127,10 +137,13 @@ func (s *Server) cwAction(w http.ResponseWriter, r *http.Request) {
 		if str(b, "webhookSecret") == "" {
 			delete(b, "webhookSecret")
 		}
+		for _, key := range []string{"tokenConfigured", "webhookSecretConfigured", "webhook_url", "nativeWebhookConfigured"} {
+			delete(b, key)
+		}
 		v = botMerge(v, b)
 		if boolv(v, "enabled") {
-			if !chatwootEnabled() {
-				writeError(w, &ResponseError{409, "Chatwoot disabled by operator"})
+			if !connectHubEnabled() {
+				writeError(w, &ResponseError{409, "Connect HUB disabled by operator"})
 				return
 			}
 			if !approvedBotEndpoint(str(v, "url")) || cwNumeric(v["accountId"]) == "" || str(v, "token") == "" || len(str(v, "webhookSecret")) < 16 {
@@ -148,7 +161,7 @@ func (s *Server) cwAction(w http.ResponseWriter, r *http.Request) {
 			inbox, e := s.cwInbox(ctx, v)
 			cancel()
 			if e != nil {
-				writeError(w, &ResponseError{502, "Chatwoot inbox verification failed"})
+				writeError(w, &ResponseError{502, "Connect HUB inbox verification failed"})
 				return
 			}
 			v["inboxId"] = inbox
@@ -165,19 +178,28 @@ func (s *Server) cwAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out := cwPublic(v)
-		out["webhook_url"] = strings.TrimRight(s.serverURL, "/") + "/chatwoot/webhook/" + url.PathEscape(i.Name)
+		out["nativeWebhookConfigured"] = s.graphWebhookURL(i) != ""
+		out["webhook_url"] = s.hubCallbackURL(r, i)
 		write(w, 201, out)
 		return
 	}
 	out := cwPublic(v)
+	out["nativeWebhookConfigured"] = s.graphWebhookURL(i) != ""
 	if boolv(v, "enabled") {
-		out["webhook_url"] = strings.TrimRight(s.serverURL, "/") + "/chatwoot/webhook/" + url.PathEscape(i.Name)
+		out["webhook_url"] = s.hubCallbackURL(r, i)
 	}
 	write(w, 200, out)
 }
+func (s *Server) hubCallbackURL(r *http.Request, i Instance) string {
+	prefix := "/connecthub/webhook/"
+	if strings.HasPrefix(r.URL.Path, "/chatwoot/") {
+		prefix = "/chatwoot/webhook/"
+	}
+	return strings.TrimRight(s.serverURL, "/") + prefix + url.PathEscape(i.Name)
+}
 func (s *Server) cwWebhook(w http.ResponseWriter, r *http.Request) {
-	if !chatwootEnabled() {
-		writeError(w, &ResponseError{409, "Chatwoot disabled"})
+	if !connectHubEnabled() {
+		writeError(w, &ResponseError{409, "Connect HUB disabled"})
 		return
 	}
 	i, e := s.store.Get(r.PathValue("instanceName"))
@@ -192,7 +214,7 @@ func (s *Server) cwWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 	if e != nil {
-		writeError(w, bad("Invalid Chatwoot webhook"))
+		writeError(w, bad("Invalid Connect HUB webhook"))
 		return
 	}
 	secret := str(cfg, "webhookSecret")
@@ -203,7 +225,11 @@ func (s *Server) cwWebhook(w http.ResponseWriter, r *http.Request) {
 	mac := hmac.New(sha256.New, []byte(secret))
 	_, _ = mac.Write(raw)
 	expected := hex.EncodeToString(mac.Sum(nil))
-	sig := strings.TrimPrefix(r.Header.Get("X-Chatwoot-Signature"), "sha256=")
+	signature := r.Header.Get("X-Connect-Hub-Signature")
+	if signature == "" {
+		signature = r.Header.Get("X-Chatwoot-Signature")
+	}
+	sig := strings.TrimPrefix(signature, "sha256=")
 	// Secret header can be injected by the operator's authenticated gateway. Native signatures require exact raw-body HMAC.
 	if !hmac.Equal([]byte(expected), []byte(sig)) && !hmac.Equal([]byte(secret), []byte(r.Header.Get("X-Connect-Webhook-Secret"))) {
 		writeError(w, unauthorized())
@@ -211,7 +237,7 @@ func (s *Server) cwWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	var v Object
 	if json.Unmarshal(raw, &v) != nil {
-		writeError(w, bad("Invalid Chatwoot JSON"))
+		writeError(w, bad("Invalid Connect HUB JSON"))
 		return
 	}
 	if str(v, "event") != "message_created" || str(v, "message_type") != "outgoing" || boolv(v, "private") || strings.HasPrefix(str(v, "source_id"), "WAID:") {
@@ -223,7 +249,7 @@ func (s *Server) cwWebhook(w http.ResponseWriter, r *http.Request) {
 	inbox := asObject(v["inbox"])
 	cid, id := cwNumeric(conversation["id"]), cwNumeric(v["id"])
 	if cid == "" || id == "" || cwNumeric(account["id"]) != cwNumeric(cfg["accountId"]) || cwNumeric(inbox["id"]) != cwNumeric(cfg["inboxId"]) {
-		writeError(w, &ResponseError{403, "Chatwoot account/inbox mismatch"})
+		writeError(w, &ResponseError{403, "Connect HUB account/inbox mismatch"})
 		return
 	}
 	var jid string
@@ -232,7 +258,7 @@ func (s *Server) cwWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(objectArray(v["attachments"])) > 0 {
-		writeError(w, &ResponseError{501, "Chatwoot attachment delivery is not implemented"})
+		writeError(w, &ResponseError{501, "Connect HUB attachment delivery is not implemented"})
 		return
 	}
 	text := str(v, "content")
@@ -241,7 +267,7 @@ func (s *Server) cwWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(text) > 32768 {
-		writeError(w, bad("Chatwoot message exceeds limit"))
+		writeError(w, bad("Connect HUB message exceeds limit"))
 		return
 	}
 	if boolv(cfg, "signMsg") {
@@ -267,7 +293,7 @@ func (s *Server) cwWebhook(w http.ResponseWriter, r *http.Request) {
 			write(w, 200, Object{"duplicate": true})
 			return
 		}
-		writeError(w, &ResponseError{409, "Chatwoot delivery requires verification before retry"})
+		writeError(w, &ResponseError{409, "Connect HUB delivery requires verification before retry"})
 		return
 	}
 	engine, e := s.engine(i)
@@ -290,7 +316,7 @@ func (s *Server) cwWebhook(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, Object{"sent": true, "messageId": str(m.Key, "id")})
 }
 func (s *Server) cwQueue(i Instance, m Message) {
-	if !chatwootEnabled() || !phoneJID.MatchString(str(m.Key, "remoteJid")) || messageText(m) == "" || time.Since(time.Unix(m.Timestamp, 0)) > 5*time.Minute {
+	if !connectHubEnabled() || !phoneJID.MatchString(str(m.Key, "remoteJid")) || messageText(m) == "" || time.Since(time.Unix(m.Timestamp, 0)) > 5*time.Minute {
 		return
 	}
 	cfg, e := s.cwConfig(i.ID)
@@ -324,7 +350,7 @@ func (s *Server) cwDeliver(ctx context.Context, i Instance, m Message) error {
 		if str(v, "phone_number") == "+"+phone || str(v, "identifier") == jid {
 			id := cwNumeric(v["id"])
 			if contactID != "" && contactID != id {
-				return errors.New("Ambiguous Chatwoot contact")
+				return errors.New("Ambiguous Connect HUB contact")
 			}
 			contactID = id
 		}
@@ -348,7 +374,7 @@ func (s *Server) cwDeliver(ctx context.Context, i Instance, m Message) error {
 		}
 	}
 	if contactID == "" {
-		return errors.New("Chatwoot contact unconfirmed")
+		return errors.New("Connect HUB contact unconfirmed")
 	}
 	convs, e := s.cwRequest(ctx, cfg, "GET", "/contacts/"+contactID+"/conversations", nil)
 	if e != nil {
@@ -379,7 +405,7 @@ func (s *Server) cwDeliver(ctx context.Context, i Instance, m Message) error {
 		}
 	}
 	if cid == "" {
-		return errors.New("Chatwoot conversation unconfirmed")
+		return errors.New("Connect HUB conversation unconfirmed")
 	}
 	_, e = s.store.db.Exec("INSERT INTO chatwoot_conversations(instance_id,jid,conversation_id) VALUES(?,?,?) ON CONFLICT(instance_id,jid) DO UPDATE SET conversation_id=excluded.conversation_id", i.ID, jid, cid)
 	if e != nil {
@@ -402,7 +428,7 @@ func (s *Server) cwWorker() {
 		case <-s.ctx.Done():
 			return
 		case <-tick.C:
-			if !chatwootEnabled() {
+			if !connectHubEnabled() {
 				continue
 			}
 			var instance, jid, id string

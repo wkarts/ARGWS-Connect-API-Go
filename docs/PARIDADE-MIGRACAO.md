@@ -100,7 +100,7 @@ Nas 292 operações comuns não foram observadas diferenças estruturais em par�
 
 ## Ordem de homologação
 
-1. Matriz de operações e eventos por fonte, implementação e teste diferencial: sucesso, entradas inválidas, autenticação, erro upstream, persistência e isolamento por instância. Incluir Chatwoot, chatbots, webhooks por envio, status, preview, mídias e provedores; registrar cada lacuna.
+1. Matriz de operações e eventos por fonte, implementação e teste diferencial: sucesso, entradas inválidas, autenticação, erro upstream, persistência e isolamento por instância. Incluir Connect HUB, chatbots, webhooks por envio, status, preview, mídias e provedores; registrar cada lacuna.
 2. Fechar chamadas de áudio/vídeo usando motor nativo e driver original; demonstrar integração real do ciclo de vida e mídia. Não confundir teste isolado de codec/relay com chamada WhatsApp operacional.
 3. Testar contratos REST/Cloud/eventos e Manager integralmente; portar documentação oficial, exemplos, deploy e configuração, sem anunciar recursos não comprovados.
 4. Ensaiar portabilidade e rollback em cópia com registros e sessões autorizados; comparar contagens, chaves de integração e comportamento; identificar explicitamente formato de sessão não migrável e necessidade eventual de novo pareamento. Nenhum tráfego real ou mudança de produção sem autorização.

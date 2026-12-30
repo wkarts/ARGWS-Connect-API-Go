@@ -40,7 +40,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `GET /chat/findChatByRemoteJid/{instanceName}` | native-core | Consulta escopada, mesma projeção de findChats; homologação real pendente |
 | `GET /chat/findPublishedStatusViews/{instanceName}/{statusId}` | native-core | Go nativo; homologação real pendente |
 | `GET /chat/findPublishedStatuses/{instanceName}` | native-core | Go nativo; homologação real pendente |
-| `GET /chatwoot/find/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
+| `GET /connecthub/find/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
 | `GET /compat/meta/{instanceName}` | native-core | Facade Graph parcial opcional: identidade, webhook texto, envio básico e habilitação por instância (migração exige ativação explícita); não equivale à extensão Graph completa |
 | `GET /connectAI/fetch/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `GET /connectAI/fetchSessions/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
@@ -176,8 +176,8 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /chat/updateProfilePicture/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/updateProfileStatus/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /chat/whatsappNumbers/{instanceName}` | native-core | Go nativo; homologação real pendente |
-| `POST /chatwoot/set/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
-| `POST /chatwoot/webhook/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
+| `POST /connecthub/set/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
+| `POST /connecthub/webhook/{instanceName}` | native-optional-provider | Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos |
 | `POST /connectAI/changeStatus/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `POST /connectAI/create/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `POST /connectAI/ignoreJid/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |

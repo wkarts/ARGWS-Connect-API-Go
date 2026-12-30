@@ -199,7 +199,7 @@ export const instanceConfigDefinitions: Record<InstanceConfigKey, { label: strin
   rabbitmq: { label: 'RabbitMQ', description: 'Publicação de eventos em filas RabbitMQ.' },
   sqs: { label: 'SQS', description: 'Publicação de eventos em filas SQS.' },
   pusher: { label: 'Pusher', description: 'Distribuição de eventos por canais Pusher.' },
-  chatwoot: { label: 'Chatwoot', description: 'Sincronização de conversas com uma caixa de atendimento.' },
+  connecthub: { label: 'Connect HUB', description: 'Sincronização de conversas com uma caixa de atendimento.' },
 }
 
 export const eventOptions = [

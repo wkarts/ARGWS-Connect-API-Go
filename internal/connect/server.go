@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.16"
+const Version = "0.6.17"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
@@ -672,6 +672,9 @@ func (s *Server) routes() {
 			s.mux.HandleFunc(route, s.cwAction)
 		}
 	}
+	for _, route := range []string{"GET /connecthub/find/{instanceName}", "POST /connecthub/set/{instanceName}", "POST /connecthub/webhook/{instanceName}"} {
+		s.mux.HandleFunc(route, s.cwAction)
+	}
 	for _, p := range []string{"pusher", "rabbitmq", "sqs"} {
 		s.mux.HandleFunc("GET /"+p+"/find/{instanceName}", s.externalEventAction)
 		s.mux.HandleFunc("POST /"+p+"/set/{instanceName}", s.externalEventAction)
@@ -790,7 +793,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, bad("invalid pairing number"))
 		return
 	}
-	for _, k := range []string{"typebot_url", "typebot", "websocket", "rabbitmq", "nats", "sqs", "proxyHost", "chatwootAccountId", "businessId"} {
+	for _, k := range []string{"typebot_url", "typebot", "websocket", "rabbitmq", "nats", "sqs", "proxyHost", "chatwootAccountId", "connectHubAccountId", "businessId"} {
 		if v := raw[k]; v != nil && v != false && v != "" {
 			writeError(w, ErrUnsupported)
 			return

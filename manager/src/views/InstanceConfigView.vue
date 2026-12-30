@@ -42,7 +42,7 @@ const missingRequirement = computed(() => {
   }
   if (selected.value === 'proxy' && (!String(v.host || '').trim() || !String(v.port || '').trim() || !String(v.protocol || '').trim())) return 'Informe servidor, porta e protocolo antes de salvar o Proxy.'
   if (selected.value === 'pusher' && (!String(v.appId || '').trim() || !String(v.key || '').trim() || !String(v.secret || '').trim() || !String(v.cluster || '').trim())) return 'Informe App ID, chave, segredo e cluster antes de salvar o Pusher.'
-  if (selected.value === 'chatwoot' && (!String(v.url || '').trim() || !String(v.accountId || '').trim() || !String(v.token || '').trim())) return 'Informe URL, Account ID e token antes de salvar o Chatwoot.'
+  if (selected.value === 'connecthub' && v.enabled && (!validWebhookUrl(v.url) || !String(v.accountId || '').trim() || (!String(v.token || '').trim() && !v.tokenConfigured) || (!v.webhookSecretConfigured && String(v.webhookSecret || '').length < 16))) return 'Informe URL, ID da conta, token e segredo do webhook (mínimo 16 caracteres) do Connect HUB.'
   return ''
 })
 
@@ -52,7 +52,7 @@ function defaults(key: InstanceConfigKey) {
   if (key === 'webhook') return { enabled:false, url:'', headers:{}, byEvents:false, base64:false, events:[], phoneNumbers:[], additionalTargets:[] }
   if (['websocket','rabbitmq','sqs'].includes(key)) return { enabled:false, events:[] }
   if (key === 'pusher') return { enabled:false, appId:'', key:'', secret:'', cluster:'', useTLS:true, events:[] }
-  if (key === 'chatwoot') return { enabled:false, url:'', accountId:'', token:'', nameInbox:'', signMsg:false, signDelimiter:'', reopenConversation:false, conversationPending:false, autoCreate:false, importContacts:false, mergeBrazilContacts:false, importMessages:false, daysLimitImportMessages:0, ignoreJids:[] }
+  if (key === 'connecthub') return { enabled:false, url:'', accountId:'', token:'', webhookSecret:'', inboxId:'', nameInbox:'', signMsg:false, signDelimiter:'', reopenConversation:false, conversationPending:false, autoCreate:false, importContacts:false, mergeBrazilContacts:false, importMessages:false, daysLimitImportMessages:0, ignoreJids:[] }
   return {}
 }
 
@@ -107,7 +107,7 @@ async function load() {
       phoneNumbersText.value = (Array.isArray(value.value.phoneNumbers) ? value.value.phoneNumbers : []).join('\n')
       targetPhoneNumbers.value = value.value.additionalTargets.map((target:any)=>(Array.isArray(target.phoneNumbers) ? target.phoneNumbers : []).join('\n'))
     }
-    if (selected.value === 'chatwoot') ignoreText.value = Array.isArray(value.value.ignoreJids) ? value.value.ignoreJids.join('\n') : ''
+    if (selected.value === 'connecthub') ignoreText.value = Array.isArray(value.value.ignoreJids) ? value.value.ignoreJids.join('\n') : ''
   } catch (e) { error.value = friendlyError(e) }
   finally { loading.value = false }
 }
@@ -148,11 +148,14 @@ async function save() {
         return { name:target.name, enabled:target.enabled, url:target.url.trim(), headers, byEvents:target.byEvents, events:target.events, phoneNumbers:parsePhoneNumbers(targetPhoneNumbers.value[index] || '') }
       })
     }
-    if (selected.value === 'chatwoot') value.value.ignoreJids = ignoreText.value.split(/\r?\n|,/).map((entry) => entry.trim()).filter(Boolean)
+    if (selected.value === 'connecthub') value.value.ignoreJids = ignoreText.value.split(/\r?\n|,/).map((entry) => entry.trim()).filter(Boolean)
     const payload: Record<string, any> = selected.value === 'webhook'
       ? { enabled:value.value.enabled, url:value.value.url, headers:value.value.headers, byEvents:value.value.byEvents, base64:value.value.base64, events:value.value.events, phoneNumbers:parsePhoneNumbers(phoneNumbersText.value), additionalTargets:value.value.additionalTargets }
       : { ...value.value }
     delete payload.voipMaxConcurrentCallsLimit
+    if (selected.value === 'connecthub') {
+      for (const key of ['tokenConfigured','webhookSecretConfigured','webhook_url','nativeWebhookConfigured']) delete payload[key]
+    }
     if (selected.value === 'settings') {
       if (
         payload.voipMaxConcurrentCalls === '' ||
@@ -184,7 +187,7 @@ onMounted(load)
     <div class="config-layout">
       <aside class="config-nav">
         <button v-for="key in keys" :key="key" :class="['config-nav-item', {active:selected===key}]" @click="choose(key)">
-          <span><AppIcon :name="key==='webhook' ? 'workflow' : key==='chatwoot' ? 'chat' : key==='proxy' ? 'channels' : 'settings'" :size="17"/></span>
+          <span><AppIcon :name="key==='webhook' ? 'workflow' : key==='connecthub' ? 'chat' : key==='proxy' ? 'channels' : 'settings'" :size="17"/></span>
           <div><strong>{{ instanceConfigDefinitions[key].label }}</strong><small>{{ instanceConfigDefinitions[key].description }}</small></div>
         </button>
       </aside>
@@ -257,21 +260,20 @@ onMounted(load)
               <label class="toggle-field"><input v-model="value.enabled" type="checkbox"/><span><strong>Ativar {{ selectedDefinition.label }}</strong><small>Os eventos selecionados serão encaminhados quando a integração estiver ativa.</small></span></label>
             </template>
 
-            <template v-else-if="selected==='chatwoot'">
-              <label class="toggle-field"><input v-model="value.enabled" type="checkbox"/><span><strong>Ativar Chatwoot</strong><small>Cadastre os dados abaixo e ative quando estiver pronto.</small></span></label>
+            <template v-else-if="selected==='connecthub'">
+              <div class="notice"><strong>Connect HUB nativo</strong><p>Para o canal WhatsApp Connect|API no HUB, vincule esta instância pelo endereço da API e token da instância. A compatibilidade Graph interna e os webhooks nativos já estão disponíveis, sem integração externa Meta. Não habilite a ponte abaixo para o mesmo canal.</p><small>{{ value.nativeWebhookConfigured ? 'Webhook Graph interno configurado.' : 'Nenhum webhook Graph configurado nesta instância.' }}</small></div>
+              <label class="toggle-field"><input v-model="value.enabled" type="checkbox"/><span><strong>Ativar ponte de caixa API do Connect HUB</strong><small>Use somente uma caixa API existente, com webhook autenticado por gateway autorizado.</small></span></label>
               <label class="field"><span>URL</span><input v-model="value.url" type="url" placeholder="https://..."/></label>
-              <div class="field-grid two"><label class="field"><span>Account ID</span><input v-model="value.accountId"/></label><label class="field"><span>Token</span><input v-model="value.token" type="password"/></label></div>
-              <label class="field"><span>Nome da caixa</span><input v-model="value.nameInbox"/></label>
+              <div class="field-grid two"><label class="field"><span>Account ID</span><input v-model="value.accountId"/></label><label class="field"><span>Token da conta</span><input v-model="value.token" type="password" :placeholder="value.tokenConfigured ? 'Configurado; deixe vazio para manter' : 'Token do HUB'"/></label></div>
+              <div class="field-grid two"><label class="field"><span>ID da caixa API</span><input v-model="value.inboxId"/></label><label class="field"><span>Nome da caixa API (alternativo ao ID)</span><input v-model="value.nameInbox"/></label></div>
+              <label class="field"><span>Segredo do webhook</span><input v-model="value.webhookSecret" type="password" :placeholder="value.webhookSecretConfigured ? 'Configurado; deixe vazio para manter' : 'Mínimo 16 caracteres'"/></label>
+              <label v-if="value.webhook_url" class="field"><span>URL de retorno do webhook</span><input :value="value.webhook_url" readonly/></label>
               <div class="toggle-grid">
                 <label class="toggle-field"><input v-model="value.signMsg" type="checkbox"/><span><strong>Assinar mensagens</strong></span></label>
                 <label class="toggle-field"><input v-model="value.reopenConversation" type="checkbox"/><span><strong>Reabrir conversa</strong></span></label>
                 <label class="toggle-field"><input v-model="value.conversationPending" type="checkbox"/><span><strong>Criar como pendente</strong></span></label>
-                <label class="toggle-field"><input v-model="value.autoCreate" type="checkbox"/><span><strong>Criar automaticamente</strong></span></label>
-                <label class="toggle-field"><input v-model="value.importContacts" type="checkbox"/><span><strong>Importar contatos</strong></span></label>
-                <label class="toggle-field"><input v-model="value.mergeBrazilContacts" type="checkbox"/><span><strong>Mesclar contatos do Brasil</strong></span></label>
-                <label class="toggle-field"><input v-model="value.importMessages" type="checkbox"/><span><strong>Importar mensagens</strong></span></label>
               </div>
-              <div class="field-grid two"><label class="field"><span>Delimitador da assinatura</span><input v-model="value.signDelimiter"/></label><label class="field"><span>Dias para importar mensagens</span><input v-model.number="value.daysLimitImportMessages" type="number" min="0"/></label></div>
+              <div class="field-grid two"><label class="field"><span>Delimitador da assinatura</span><input v-model="value.signDelimiter"/></label></div>
               <label class="field"><span>Contatos ignorados</span><textarea v-model="ignoreText" rows="5" placeholder="Um identificador por linha"></textarea></label>
             </template>
 

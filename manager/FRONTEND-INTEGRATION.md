@@ -32,7 +32,7 @@ Os módulos opcionais são habilitados globalmente nos `env.example` para que su
 
 ```env
 TYPEBOT_ENABLED=true
-CHATWOOT_ENABLED=true
+CONNECT_HUB_ENABLED=true
 OPENAI_ENABLED=true
 DIFY_ENABLED=true
 N8N_ENABLED=true

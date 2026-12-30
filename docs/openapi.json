@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go",
-    "version": "0.6.16",
+    "version": "0.6.17",
     "description": "Contrato de referência: 290 de 302 operações implementadas ou adaptadas, 4 pendentes, 8 operações externas Meta desativadas (501). Cloud API interna usa WhatsMeow e token local; VoIP experimental habilitado com codec MLow, sem homologação real. Find Hub nativo experimental permite apenas catálogo autorizado; as 44 rotas externas de compatibilidade permanecem separadas."
   },
   "servers": [
@@ -106,6 +106,10 @@
     {
       "name": "Manager",
       "description": "Recursos administrativos globais do Manager, incluindo a allowlist persistida de origens de iframe e a observabilidade protegida do armazenamento MinIO."
+    },
+    {
+      "name": "Connect HUB",
+      "description": "Integração com o HUB da instalação do operador. Canal WhatsApp usa Graph interna e webhooks nativos. Ponte de caixa API opcional com autenticação própria."
     }
   ],
   "paths": {
@@ -2693,14 +2697,14 @@
         "x-connect-go-status": "native-core"
       }
     },
-    "/chatwoot/find/{instanceName}": {
+    "/connecthub/find/{instanceName}": {
       "get": {
         "tags": [
-          "Chatbots"
+          "Connect HUB"
         ],
-        "summary": "Find",
-        "operationId": "get_chatwoot_find_instancename",
-        "description": "Endpoint descoberto do código em `src/api/integrations/chatbot/chatwoot/routes/chatwoot.router.ts`.\n\nConnect API Go: Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos",
+        "summary": "Consultar integração Connect HUB",
+        "operationId": "get_connecthub_find_instancename",
+        "description": "Endpoint descoberto do código em `internal/connect/connect_hub.go`.\n\nConnect API Go: Connect HUB: ponte de texto com caixa API existente; webhook autenticado, sem importação/merge/anexos. Canal WhatsApp nativo usa Graph interna e webhooks, sem a ponte.",
         "parameters": [
           {
             "name": "instanceName",
@@ -2729,16 +2733,6 @@
               }
             }
           },
-          "201": {
-            "description": "Operação concluída com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -2749,18 +2743,18 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "x-source-file": "src/api/integrations/chatbot/chatwoot/routes/chatwoot.router.ts",
+        "x-source-file": "internal/connect/connect_hub.go",
         "x-connect-go-status": "native-optional-provider"
       }
     },
-    "/chatwoot/set/{instanceName}": {
+    "/connecthub/set/{instanceName}": {
       "post": {
         "tags": [
-          "Chatbots"
+          "Connect HUB"
         ],
-        "summary": "Set",
-        "operationId": "post_chatwoot_set_instancename",
-        "description": "Endpoint descoberto do código em `src/api/integrations/chatbot/chatwoot/routes/chatwoot.router.ts`.\n\nConnect API Go: Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos",
+        "summary": "Configurar ponte de caixa API do Connect HUB",
+        "operationId": "post_connecthub_set_instancename",
+        "description": "Endpoint descoberto do código em `internal/connect/connect_hub.go`.\n\nConnect API Go: Connect HUB: ponte de texto com caixa API existente; webhook autenticado, sem importação/merge/anexos. Canal WhatsApp nativo usa Graph interna e webhooks, sem a ponte.",
         "parameters": [
           {
             "name": "instanceName",
@@ -2779,16 +2773,6 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
           "201": {
             "description": "Operação aceita/criada com sucesso.",
             "content": {
@@ -2807,16 +2791,76 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Ponte desabilitada pelo operador ou instância incompatível."
+          },
+          "502": {
+            "description": "Não foi possível confirmar a caixa API."
           }
         },
-        "x-source-file": "src/api/integrations/chatbot/chatwoot/routes/chatwoot.router.ts",
+        "x-source-file": "internal/connect/connect_hub.go",
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": true
+                "required": [
+                  "enabled"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "example": "https://hub.exemplo.invalid"
+                  },
+                  "accountId": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "inboxId": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "nameInbox": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "webhookSecret": {
+                    "type": "string",
+                    "minLength": 16,
+                    "writeOnly": true
+                  },
+                  "signMsg": {
+                    "type": "boolean"
+                  },
+                  "signDelimiter": {
+                    "type": "string"
+                  },
+                  "conversationPending": {
+                    "type": "boolean"
+                  },
+                  "reopenConversation": {
+                    "type": "boolean"
+                  },
+                  "ignoreJids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           }
@@ -2824,14 +2868,14 @@
         "x-connect-go-status": "native-optional-provider"
       }
     },
-    "/chatwoot/webhook/{instanceName}": {
+    "/connecthub/webhook/{instanceName}": {
       "post": {
         "tags": [
-          "Chatbots"
+          "Connect HUB"
         ],
-        "summary": "Webhook",
-        "operationId": "post_chatwoot_webhook_instancename",
-        "description": "Endpoint descoberto do código em `src/api/integrations/chatbot/chatwoot/routes/chatwoot.router.ts`.\n\nConnect API Go: Go nativo: integração texto com inbox existente; webhook autenticado, sem importação/merge/anexos",
+        "summary": "Receber evento autenticado de caixa API",
+        "operationId": "post_connecthub_webhook_instancename",
+        "description": "Endpoint descoberto do código em `internal/connect/connect_hub.go`.\n\nConnect API Go: Connect HUB: ponte de texto com caixa API existente; webhook autenticado, sem importação/merge/anexos. Canal WhatsApp nativo usa Graph interna e webhooks, sem a ponte.",
         "parameters": [
           {
             "name": "instanceName",
@@ -2846,21 +2890,14 @@
         ],
         "security": [
           {
-            "apiKey": []
+            "connectHubSignature": []
+          },
+          {
+            "connectHubGatewaySecret": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Operação aceita/criada com sucesso.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericResponse"
-                }
-              }
-            }
-          },
-          "201": {
             "description": "Operação aceita/criada com sucesso.",
             "content": {
               "application/json": {
@@ -2878,9 +2915,18 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "description": "Conta, caixa ou conversa não pertencem ao vínculo."
+          },
+          "409": {
+            "description": "Ponte desabilitada ou entrega anterior não confirmada."
+          },
+          "501": {
+            "description": "Anexos não suportados pela ponte de texto."
           }
         },
-        "x-source-file": "src/api/integrations/chatbot/chatwoot/routes/chatwoot.router.ts",
+        "x-source-file": "internal/connect/connect_hub.go",
         "requestBody": {
           "required": false,
           "content": {
@@ -22769,6 +22815,18 @@
         "in": "header",
         "name": "apikey",
         "description": "Chave global da API ou token autorizado da instância."
+      },
+      "connectHubSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Connect-Hub-Signature",
+        "description": "HMAC SHA-256 em hexadecimal do corpo bruto, com prefixo sha256= opcional. Não é o segredo em texto."
+      },
+      "connectHubGatewaySecret": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Connect-Webhook-Secret",
+        "description": "Segredo dedicado apenas quando o gateway autenticado do operador injeta o cabeçalho."
       }
     },
     "schemas": {

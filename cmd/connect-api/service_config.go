@@ -22,7 +22,7 @@ var serviceKeys = map[string]bool{
 	"SPEECH_ENABLED": true, "DICTATION_ENABLED": true, "SPEECH_PROVIDER": true, "SPEECH_MODEL": true, "SPEECH_OPENAI_API_KEY": true, "SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON": true, "SPEECH_LANGUAGE": true,
 	"OPERATIONS_AGENT_URL": true, "OPERATIONS_AGENT_TOKEN": true, "MANAGER_IFRAME_ENABLED": true, "MANAGER_FRAME_ANCESTORS": true,
 	"FINDHUB_NATIVE_ENABLED": true, "FINDHUB_UPSTREAM_URL": true, "FINDHUB_UPSTREAM_INSTANCES_JSON": true,
-	"CHATBOT_ENABLED": true, "CHATBOT_ALLOWED_HOSTS": true, "CHATBOT_ALLOW_HTTP": true, "CHATWOOT_ENABLED": true,
+	"CHATBOT_ENABLED": true, "CHATBOT_ALLOWED_HOSTS": true, "CHATBOT_ALLOW_HTTP": true, "CHATWOOT_ENABLED": true, "CONNECT_HUB_ENABLED": true,
 	"PUSHER_ENABLED": true, "RABBITMQ_ENABLED": true, "RABBITMQ_URI": true, "RABBITMQ_AUTO_DECLARE": true,
 	"SQS_ENABLED": true, "SQS_ACCESS_KEY_ID": true, "SQS_SECRET_ACCESS_KEY": true, "SQS_SESSION_TOKEN": true, "SQS_ACCOUNT_ID": true, "SQS_REGION": true, "SQS_ENDPOINT": true,
 	"S3_ENABLED": true, "S3_ACCESS_KEY": true, "S3_SECRET_KEY": true, "S3_SESSION_TOKEN": true, "S3_BUCKET": true, "S3_ENDPOINT": true, "S3_PUBLIC_ENDPOINT": true, "S3_REGION": true, "S3_USE_SSL": true, "S3_PORT": true, "S3_SAVE_VIDEO": true,
@@ -80,7 +80,7 @@ func decodeServiceFields(r io.Reader) (map[string]string, error) {
 }
 
 func validateServiceConfig(values map[string]string) error {
-	for _, key := range []string{"AUTO_CONNECT", "CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "META_COMPAT_ENABLED", "FINDHUB_NATIVE_ENABLED"} {
+	for _, key := range []string{"AUTO_CONNECT", "CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "META_COMPAT_ENABLED", "FINDHUB_NATIVE_ENABLED", "CONNECT_HUB_ENABLED", "CHATWOOT_ENABLED"} {
 		if v := values[key]; v != "" && v != "true" && v != "false" {
 			return errors.New("invalid feature enablement")
 		}

@@ -196,8 +196,9 @@ func TestBotProviderWireFixtures(t *testing.T) {
 	}
 }
 
-func TestChatwootScopedTextBridge(t *testing.T) {
-	t.Setenv("CHATWOOT_ENABLED", "true")
+func TestConnectHubScopedTextBridge(t *testing.T) {
+	t.Setenv("CONNECT_HUB_ENABLED", "true")
+	t.Setenv("CHATWOOT_ENABLED", "false")
 	t.Setenv("CHATBOT_ALLOWED_HOSTS", "127.0.0.1")
 	t.Setenv("CHATBOT_ALLOW_HTTP", "true")
 	s, engines := setup(t)
@@ -207,12 +208,12 @@ func TestChatwootScopedTextBridge(t *testing.T) {
 	engines["one"].mu.Unlock()
 	var delivered atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("api_access_token") != "fixture-chatwoot-token" {
+		if r.Header.Get("api_access_token") != "fixture-hub-token" {
 			t.Error("missing scoped external token")
 		}
 		switch r.URL.Path {
 		case "/api/v1/accounts/1/inboxes":
-			write(w, 200, Object{"payload": []Object{{"id": 2, "name": "inbox"}}})
+			write(w, 200, Object{"payload": []Object{{"id": 2, "name": "inbox", "channel_type": "Channel::Api"}}})
 		case "/api/v1/accounts/1/contacts/search":
 			write(w, 200, Object{"payload": []Object{{"id": 3, "identifier": "5511999990000@s.whatsapp.net", "phone_number": "+5511999990000"}}})
 		case "/api/v1/accounts/1/contacts/3/conversations":
@@ -231,11 +232,19 @@ func TestChatwootScopedTextBridge(t *testing.T) {
 	}))
 	defer up.Close()
 	s.network = NewNetwork([]string{"127.0.0.1"})
-	body := `{"enabled":true,"url":"` + up.URL + `","accountId":"1","token":"fixture-chatwoot-token","nameInbox":"inbox","webhookSecret":"synthetic-webhook-secret"}`
-	raw := want(t, s, "POST", "/chatwoot/set/one", "one-token", body, 201)
-	if bytes.Contains(raw, []byte("fixture-chatwoot-token")) || bytes.Contains(raw, []byte("synthetic-webhook-secret")) {
+	body := `{"enabled":true,"url":"` + up.URL + `","accountId":"1","token":"fixture-hub-token","nameInbox":"inbox","webhookSecret":"synthetic-webhook-secret"}`
+	raw := want(t, s, "POST", "/connecthub/set/one", "one-token", body, 201)
+	if bytes.Contains(raw, []byte("fixture-hub-token")) || bytes.Contains(raw, []byte("synthetic-webhook-secret")) {
 		t.Fatal("credential leaked")
 	}
+	if !bytes.Contains(raw, []byte("/connecthub/webhook/one")) {
+		t.Fatal("canonical callback missing")
+	}
+	legacy := want(t, s, "GET", "/chatwoot/find/one", "one-token", "", 200)
+	if !bytes.Contains(legacy, []byte("/chatwoot/webhook/one")) {
+		t.Fatal("legacy callback broken")
+	}
+	want(t, s, "GET", "/connecthub/find/one", "wrong-token", "", 401)
 	i, _ := s.store.Get("one")
 	m := Message{Key: Object{"id": "fixture-cw", "remoteJid": "5511999990000@s.whatsapp.net", "fromMe": false}, Timestamp: time.Now().Unix(), Message: json.RawMessage(`{"conversation":"fixture inbound"}`), MessageType: "conversation"}
 	s.event(i, Event{Name: "messages.upsert", Data: m, Message: &m})
@@ -247,9 +256,9 @@ func TestChatwootScopedTextBridge(t *testing.T) {
 		t.Fatal("bridge failed")
 	}
 	payload := `{"event":"message_created","message_type":"outgoing","private":false,"id":6,"content":"fixture outbound","conversation":{"id":4},"account":{"id":1},"inbox":{"id":2}}`
-	want(t, s, "POST", "/chatwoot/webhook/one", "", payload, 401)
-	send := func(expected int) {
-		r := httptest.NewRequest("POST", "/chatwoot/webhook/one", strings.NewReader(payload))
+	want(t, s, "POST", "/connecthub/webhook/one", "", payload, 401)
+	send := func(path string, expected int) {
+		r := httptest.NewRequest("POST", path, strings.NewReader(payload))
 		r.Header.Set("X-Connect-Webhook-Secret", "synthetic-webhook-secret")
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, r)
@@ -257,8 +266,8 @@ func TestChatwootScopedTextBridge(t *testing.T) {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}
-	send(200)
-	send(200)
+	send("/connecthub/webhook/one", 200)
+	send("/chatwoot/webhook/one", 200)
 	engines["one"].mu.Lock()
 	defer engines["one"].mu.Unlock()
 	if len(engines["one"].sent) != 1 || engines["one"].sent[0].Text != "fixture outbound" {

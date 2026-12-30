@@ -1,4 +1,4 @@
-export type InstanceSettingKey = 'settings' | 'proxy' | 'webhook' | 'websocket' | 'rabbitmq' | 'sqs' | 'chatwoot'
+export type InstanceSettingKey = 'settings' | 'proxy' | 'webhook' | 'websocket' | 'rabbitmq' | 'sqs' | 'connecthub'
 
 export const settingTitles: Record<InstanceSettingKey, string> = {
   settings: 'Comportamento',
@@ -7,7 +7,7 @@ export const settingTitles: Record<InstanceSettingKey, string> = {
   websocket: 'WebSocket',
   rabbitmq: 'RabbitMQ',
   sqs: 'SQS',
-  chatwoot: 'Chatwoot',
+  connecthub: 'Connect HUB',
 }
 
 export const settingDescriptions: Record<InstanceSettingKey, string> = {
@@ -17,7 +17,7 @@ export const settingDescriptions: Record<InstanceSettingKey, string> = {
   websocket: 'Distribua eventos em tempo real por conexão persistente.',
   rabbitmq: 'Publique eventos da instância em filas RabbitMQ.',
   sqs: 'Publique eventos da instância em filas SQS.',
-  chatwoot: 'Sincronize atendimentos, contatos e mensagens com o Chatwoot.',
+  connecthub: 'Sincronize atendimentos, contatos e mensagens com o Connect HUB.',
 }
 
 export const eventOptions = [
@@ -55,4 +55,4 @@ export const eventOptions = [
   ['STATUS_INSTANCE', 'Estado da instância alterado'],
 ] as const
 
-export const settingOrder: InstanceSettingKey[] = ['settings', 'proxy', 'webhook', 'websocket', 'rabbitmq', 'sqs', 'chatwoot']
+export const settingOrder: InstanceSettingKey[] = ['settings', 'proxy', 'webhook', 'websocket', 'rabbitmq', 'sqs', 'connecthub']
