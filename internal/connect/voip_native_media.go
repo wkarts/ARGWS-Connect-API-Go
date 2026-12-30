@@ -288,7 +288,7 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 			_ = codec.Close()
 		}
 	}()
-	var relay *voip.RegisteredRelay
+	var relay voip.RegisteredMediaRelay
 	if claim.early != nil {
 		// Prefer the relay already registered while the phone rang. Updates are
 		// scoped to the verified accepted device before media ownership transfers.
@@ -308,7 +308,7 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 		}
 	}
 	if relay == nil {
-		relay, err = voip.DialBestRegisteredRelay(claim.ctx, claim.ack, streams, report)
+		relay, err = voip.DialCallRegisteredRelay(claim.ctx, claim.ack, streams, claim.call.Snapshot().Video, report)
 		if err != nil {
 			return nil, err
 		}
@@ -384,7 +384,7 @@ func (w *WA) watchNativeVideoMedia(id string, session *voip.MediaSession) {
 		defer ticker.Stop()
 		emit := func() {
 			stats := session.Stats()
-			data := Object{"callId": id, "phase": "video-receive", "outcome": "ok", "videoRTP": stats.VideoRTP, "videoAuthenticated": stats.VideoAuthenticated, "videoAuthFailed": stats.VideoAuthFailed, "videoFrames": stats.VideoReceived, "videoFramesQueued": stats.VideoFramesQueued, "videoRTX": stats.VideoRTX, "videoFeedback": stats.VideoFeedback}
+			data := Object{"callId": id, "phase": "video-receive", "outcome": "ok", "videoRTP": stats.VideoRTP, "videoAuthenticated": stats.VideoAuthenticated, "videoAuthFailed": stats.VideoAuthFailed, "videoFrames": stats.VideoReceived, "videoFramesQueued": stats.VideoFramesQueued, "videoRTX": stats.VideoRTX, "videoFeedback": stats.VideoFeedback, "videoReplay": stats.VideoReplay, "registeredRelays": stats.RegisteredRelays}
 			e := Event{Name: "internal.call.diagnostic", Data: data}
 			if w.callEvents != nil {
 				w.callEvents.diagnostic(e)

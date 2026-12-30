@@ -181,7 +181,7 @@ func openNativeIncomingMedia(client *whatsmeow.Client, tracker *waCallTracker, c
 			}
 		}
 	}()
-	relay, err := voip.DialBestRegisteredRelay(claim.ctx, claim.ack, streams, report)
+	relay, err := voip.DialCallRegisteredRelay(claim.ctx, claim.ack, streams, video, report)
 	if err != nil {
 		return nil, err
 	}

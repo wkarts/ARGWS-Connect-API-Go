@@ -17,7 +17,7 @@ type outgoingEarlyRelay struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	ready  chan struct{}
-	relay  *voip.RegisteredRelay // written once before ready is closed
+	relay  voip.RegisteredMediaRelay // written once before ready is closed
 }
 
 func (t *waCallTracker) reserveEarly(ctx context.Context, id string) (*outgoingEarlyRelay, []types.JID) {
@@ -134,7 +134,7 @@ func (w *WA) startOutgoingEarly(client *whatsmeow.Client, t *waCallTracker, sign
 			w.callPhase(signal.Call, "relay-plan", e)
 			return
 		}
-		relay, e := voip.DialBestRegisteredRelay(job.ctx, ack, streams, func(mode, phase string, err error) { w.callRelayPhase(signal.Call, mode, phase, err) })
+		relay, e := voip.DialCallRegisteredRelay(job.ctx, ack, streams, video, func(mode, phase string, err error) { w.callRelayPhase(signal.Call, mode, phase, err) })
 		if e != nil {
 			return
 		}

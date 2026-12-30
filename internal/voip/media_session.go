@@ -53,8 +53,8 @@ func mediaDevice(j types.JID) (string, error) {
 }
 
 type MediaStats struct {
-	AudioSent, AudioReceived, VideoSent, VideoReceived, Rejected, Dropped                     uint64
-	VideoRTP, VideoAuthenticated, VideoAuthFailed, VideoFramesQueued, VideoRTX, VideoFeedback uint64
+	AudioSent, AudioReceived, VideoSent, VideoReceived, Rejected, Dropped                                                    uint64
+	VideoRTP, VideoAuthenticated, VideoAuthFailed, VideoFramesQueued, VideoRTX, VideoFeedback, VideoReplay, RegisteredRelays uint64
 }
 type MediaSession struct {
 	call     *Call
@@ -84,33 +84,45 @@ type MediaSession struct {
 	// Receive-loop owned assemblers/subscriptions. The active video target
 	// is published only after a complete authenticated IDR; send-side RTCP
 	// reads it atomically without exposing unauthenticated SSRCs.
-	videoReceivers                                                                            map[uint32]*H264Receiver
-	peerVideoCandidates                                                                       []uint32
-	peerRTXPrimary                                                                            map[uint32]uint32
-	videoTarget                                                                               atomic.Uint32
-	feedbackTarget                                                                            atomic.Uint32
-	videoTimestampOwners                                                                      map[uint32]uint32
-	videoTimestampOrder                                                                       []uint32
-	videoStreams                                                                              RelayStreams
-	selfStreams                                                                               map[uint32]bool
-	videoCNAME                                                                                []byte
-	videoPackets, videoOctets, lastVideoRTP                                                   uint32
-	lastVideoSent                                                                             time.Time
-	initialFeedbackSent                                                                       bool
-	startupFeedbackAttempts                                                                   uint8
-	pliAttempts, firSequence                                                                  uint8
-	feedbackAt                                                                                time.Time
-	requestAt                                                                                 time.Time
-	audioSent, audioReceived, videoSent, videoReceived, rejected, dropped                     atomic.Uint64
-	videoRTP, videoAuthenticated, videoAuthFailed, videoFramesQueued, videoRTX, videoFeedback atomic.Uint64
+	videoReceivers                                                                                         map[uint32]*H264Receiver
+	peerVideoCandidates                                                                                    []uint32
+	peerRTXPrimary                                                                                         map[uint32]uint32
+	videoTarget                                                                                            atomic.Uint32
+	feedbackTarget                                                                                         atomic.Uint32
+	videoTimestampOwners                                                                                   map[uint32]uint32
+	videoTimestampOrder                                                                                    []uint32
+	videoStreams                                                                                           RelayStreams
+	selfStreams                                                                                            map[uint32]bool
+	videoCNAME                                                                                             []byte
+	videoPackets, videoOctets, lastVideoRTP                                                                uint32
+	lastVideoSent                                                                                          time.Time
+	initialFeedbackSent                                                                                    bool
+	startupFeedbackAttempts                                                                                uint8
+	pliAttempts, firSequence                                                                               uint8
+	feedbackAt                                                                                             time.Time
+	requestAt                                                                                              time.Time
+	audioSent, audioReceived, videoSent, videoReceived, rejected, dropped                                  atomic.Uint64
+	videoRTP, videoAuthenticated, videoAuthFailed, videoFramesQueued, videoRTX, videoFeedback, videoReplay atomic.Uint64
 }
 
 // StartRegisteredMedia establishes the media driver only for an already
 // accepted call with an authenticated relay registration. Neither acceptance
 // nor registration itself makes the call Active. It takes ownership of the
 // relay and codec on success; caller retains them on error.
-func StartRegisteredMedia(ctx context.Context, call *Call, relay *registeredRelay, cfg MediaConfig, codec voipAudio.Codec) (*MediaSession, error) {
-	if relay == nil || !relay.Registration().Authenticated {
+func StartRegisteredMedia(ctx context.Context, call *Call, relay RegisteredMediaRelay, cfg MediaConfig, codec voipAudio.Codec) (*MediaSession, error) {
+	switch r := relay.(type) {
+	case *registeredRelay:
+		if r == nil {
+			return nil, ErrMediaNotReady
+		}
+	case *videoRelayGroup:
+		if r == nil {
+			return nil, ErrMediaNotReady
+		}
+	default:
+		return nil, ErrMediaNotReady
+	}
+	if !relay.Registration().Authenticated {
 		return nil, ErrMediaNotReady
 	}
 	return newMediaSession(ctx, call, relay, cfg, codec)
@@ -252,6 +264,7 @@ func (s *MediaSession) run() {
 	defer timer.Stop()
 	var feedback <-chan time.Time
 	var subscription <-chan time.Time
+	var lastVerifiedRouteCount uint64
 	if s.videoEnabled {
 		t := time.NewTicker(time.Second)
 		defer t.Stop()
@@ -274,7 +287,15 @@ func (s *MediaSession) run() {
 		case now := <-feedback:
 			if s.call.Snapshot().State == Active {
 				_ = s.sendVideoSenderReport(now)
-				if !s.initialFeedbackSent || (s.videoReceived.Load() == 0 && s.startupFeedbackAttempts < 3) {
+				routes := uint64(0)
+				if r, ok := s.relay.(interface{ RegisteredRouteCount() uint64 }); ok {
+					routes = r.RegisteredRouteCount()
+				}
+				newRoute := routes > lastVerifiedRouteCount
+				if routes > lastVerifiedRouteCount {
+					lastVerifiedRouteCount = routes
+				}
+				if !s.initialFeedbackSent || (s.videoReceived.Load() == 0 && (s.startupFeedbackAttempts < 3 || newRoute)) {
 					s.initialFeedbackSent = true
 					s.startupFeedbackAttempts++
 					_ = s.RequestKeyFrame()
@@ -369,7 +390,11 @@ func (s *MediaSession) acceptPacket(packet []byte) {
 	plain, err := s.rtp.Unprotect(packet)
 	if err != nil {
 		if h.PayloadType == videoPT || h.PayloadType == videoRTX {
-			s.videoAuthFailed.Add(1)
+			if errors.Is(err, ErrReplay) {
+				s.videoReplay.Add(1)
+			} else {
+				s.videoAuthFailed.Add(1)
+			}
 		}
 		s.rejected.Add(1)
 		return
@@ -816,5 +841,11 @@ func (s *MediaSession) KeyFrameRequests() <-chan struct{} { return s.keyframe }
 func (s *MediaSession) Done() <-chan struct{}             { return s.done }
 func (s *MediaSession) Close() error                      { s.cancel(); <-s.done; return nil }
 func (s *MediaSession) Stats() MediaStats {
-	return MediaStats{AudioSent: s.audioSent.Load(), AudioReceived: s.audioReceived.Load(), VideoSent: s.videoSent.Load(), VideoReceived: s.videoReceived.Load(), Rejected: s.rejected.Load(), Dropped: s.dropped.Load(), VideoRTP: s.videoRTP.Load(), VideoAuthenticated: s.videoAuthenticated.Load(), VideoAuthFailed: s.videoAuthFailed.Load(), VideoFramesQueued: s.videoFramesQueued.Load(), VideoRTX: s.videoRTX.Load(), VideoFeedback: s.videoFeedback.Load()}
+	routes := uint64(0)
+	if g, ok := s.relay.(interface{ RegisteredRouteCount() uint64 }); ok {
+		routes = g.RegisteredRouteCount()
+	} else if r, ok := s.relay.(interface{ Registration() RegistrationView }); ok && r.Registration().Authenticated {
+		routes = 1
+	}
+	return MediaStats{RegisteredRelays: routes, VideoReplay: s.videoReplay.Load(), AudioSent: s.audioSent.Load(), AudioReceived: s.audioReceived.Load(), VideoSent: s.videoSent.Load(), VideoReceived: s.videoReceived.Load(), Rejected: s.rejected.Load(), Dropped: s.dropped.Load(), VideoRTP: s.videoRTP.Load(), VideoAuthenticated: s.videoAuthenticated.Load(), VideoAuthFailed: s.videoAuthFailed.Load(), VideoFramesQueued: s.videoFramesQueued.Load(), VideoRTX: s.videoRTX.Load(), VideoFeedback: s.videoFeedback.Load()}
 }
