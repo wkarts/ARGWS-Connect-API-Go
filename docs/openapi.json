@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go",
-    "version": "0.6.8",
+    "version": "0.6.9",
     "description": "Contrato de referência: 290 de 302 operações implementadas ou adaptadas, 4 pendentes, 8 operações externas Meta desativadas (501). Cloud API interna usa WhatsMeow e token local; VoIP experimental habilitado com codec MLow, sem homologação real. Find Hub nativo experimental permite apenas catálogo autorizado; as 44 rotas externas de compatibilidade permanecem separadas."
   },
   "servers": [

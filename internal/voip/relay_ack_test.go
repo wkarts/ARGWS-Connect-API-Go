@@ -3,6 +3,7 @@ package voip
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
@@ -121,5 +122,20 @@ func TestIncomingRelayEnvelopeRequiresExactCompleteMaterial(t *testing.T) {
 	n.Tag = "relaylatency"
 	if _, e = ParseIncomingRelayEnvelope(n, "call1", creator); e == nil {
 		t.Fatal("latency only treated as credentials")
+	}
+}
+
+func TestOfferAckReportsOnlyBoundedProviderRejection(t *testing.T) {
+	a := ackFixture()
+	a.Attrs["error"] = "401"
+	_, err := ParseOfferRelayAck(a, "request1", "call1")
+	var rejected *OfferRejected
+	if !errors.As(err, &rejected) || rejected.Code != 401 || !errors.Is(err, ErrRelayAck) {
+		t.Fatal("provider rejection was not classified")
+	}
+	a.Attrs["error"] = "fixture-private-token"
+	_, err = ParseOfferRelayAck(a, "request1", "call1")
+	if !errors.As(err, &rejected) || rejected.Code != 0 || strings.Contains(err.Error(), "fixture-private-token") {
+		t.Fatal("raw provider data exposed")
 	}
 }

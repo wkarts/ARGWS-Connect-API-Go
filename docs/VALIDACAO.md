@@ -61,3 +61,11 @@ Modo opt-in isolado por instância, desafio de vinculação único e consentimen
 ## Candidato 0.6.6 — autenticação local por código de cópia
 
 Definição OTP COPY_CODE, aviso de segurança e validade informativa em pt/en, validação de igualdade do código do BODY e botão. Testes REST/Cloud local e protobuf NativeFlow CTA_COPY com código fictício, rejeição de ONE_TAP e prazo inválido. Nenhuma credencial, mensagem real ou integração Meta externa.
+
+## Candidato 0.6.9 — oferta de chamada em LID confirmado
+
+A comparação com WaCallManager.js original evidenciou a resolução do LID antes da oferta no Node. O Go enviava a oferta ao PN bruto. Agora a chamada confirma o PN exato, usa o LID do próprio registro WhatsMeow e exige que os dispositivos consultados pertençam ao mesmo destinatário. Não troca dígitos, não envia segunda oferta e não utiliza estado aberto antes da conexão autenticada. Falhas antes do envio distinguem destinatário, dispositivos, sessão de criptografia, identidade, privacidade e formato; confirmações inválidas, rejeições com código numérico, ausência de relay e timeout têm diagnóstico separado, sem dados brutos.
+
+Testes com identidades fictícias e ACK sintéticos: LID confirmado, PN divergente, dispositivo estrangeiro, ausência de dispositivo, erro de preparação, rejeição sanitizada e ausência de confirmação. O resultado real de áudio e vídeo permanece dependente da homologação entre dispositivos autorizados.
+
+Find Hub: chamadas de inscrição no Manager selecionam a credencial administrativa em memória apenas após confirmar o adaptador de catálogo nativo; modo externo permanece com token da instância. Não há repetição automática. Isso não cria fluxo de autorização Google nem habilita localização, som ou rastreamento.

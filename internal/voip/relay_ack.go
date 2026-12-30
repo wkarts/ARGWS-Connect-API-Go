@@ -22,6 +22,13 @@ import (
 var ErrRelayAck = errors.New("voip: invalid or uncorrelated offer acknowledgement")
 var ErrRelayUnavailable = errors.New("voip: no usable relay candidate in acknowledgement")
 
+// OfferRejected conveys only a bounded numerical provider status. A raw
+// protocol node or textual error is never included in the returned error.
+type OfferRejected struct{ Code int }
+
+func (e *OfferRejected) Error() string { return "voip: provider rejected call offer" }
+func (e *OfferRejected) Unwrap() error { return ErrRelayAck }
+
 type RelayCandidate struct {
 	Address                netip.AddrPort
 	RelayID                uint32
@@ -232,8 +239,14 @@ func ParseOfferRelayAck(ack waBinary.Node, requestID, callID string) (RelayAck, 
 	if v, exists := ack.Attrs["call-id"]; exists && v != callID {
 		return result, ErrRelayAck
 	}
-	if _, exists := ack.Attrs["error"]; exists {
-		return result, ErrRelayAck
+	if value, exists := ack.Attrs["error"]; exists {
+		code := 0
+		if raw, ok := value.(string); ok {
+			if n, err := strconv.Atoi(raw); err == nil && n >= 100 && n <= 999 {
+				code = n
+			}
+		}
+		return result, &OfferRejected{Code: code}
 	}
 	return parseRelayEnvelope(ack.GetChildren())
 }

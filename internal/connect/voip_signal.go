@@ -46,18 +46,11 @@ func (v waVoIPSignal) BuildOffer(ctx context.Context, peer types.JID, video bool
 	signal = voip.SignalID{Call: id, Creator: creator, Peer: peer.ToNonAD()}
 	devices, e := c.GetUserDevices(ctx, []types.JID{peer.ToNonAD()})
 	if e != nil {
-		return signal, waBinary.Node{}, e
+		return signal, waBinary.Node{}, safeCallPreparationError("devices", e)
 	}
-	unique := map[types.JID]bool{}
-	filtered := make([]types.JID, 0, len(devices))
-	for _, d := range devices {
-		if d != own && d != ownLID && !unique[d] {
-			unique[d] = true
-			filtered = append(filtered, d)
-		}
-	}
-	if len(filtered) == 0 || len(filtered) > 100 {
-		return signal, waBinary.Node{}, errors.New("voip: device resolution unavailable")
+	filtered, e := selectCallDevices(peer, own, ownLID, devices)
+	if e != nil {
+		return signal, waBinary.Node{}, safeCallPreparationError("devices", e)
 	}
 	// The native Signal method applies its own protocol padding and persists
 	// ratchet progress. Do not pre-pad or emit keys/ciphertext in logs.
@@ -68,19 +61,19 @@ func (v waVoIPSignal) BuildOffer(ctx context.Context, peer types.JID, video bool
 	defer clear(plaintext)
 	nodes, identityNeeded, e := c.DangerousInternals().EncryptMessageForDevices(ctx, filtered, id, plaintext, nil, waBinary.Attrs{"count": "0"})
 	if e != nil {
-		return signal, waBinary.Node{}, e
+		return signal, waBinary.Node{}, safeCallPreparationError("encryption", e)
 	}
 	if len(nodes) != len(filtered) {
-		return signal, waBinary.Node{}, errors.New("voip: not all peer devices could be encrypted")
+		return signal, waBinary.Node{}, safeCallPreparationError("encryption", errors.New("incomplete call encryption"))
 	}
 	var identity []byte
 	if identityNeeded {
 		if c.Store.Account == nil {
-			return signal, waBinary.Node{}, errors.New("voip: public device identity unavailable")
+			return signal, waBinary.Node{}, safeCallPreparationError("identity", errors.New("device identity unavailable"))
 		}
 		identity, e = proto.Marshal(c.Store.Account)
 		if e != nil {
-			return signal, waBinary.Node{}, e
+			return signal, waBinary.Node{}, safeCallPreparationError("identity", e)
 		}
 	}
 	// WhatsMeow has the privacy token in the native device store. A missing
@@ -88,13 +81,16 @@ func (v waVoIPSignal) BuildOffer(ctx context.Context, peer types.JID, video bool
 	var privacy []byte
 	token, e := c.Store.PrivacyTokens.GetPrivacyToken(ctx, peer.ToNonAD())
 	if e != nil {
-		return signal, waBinary.Node{}, e
+		return signal, waBinary.Node{}, safeCallPreparationError("privacy", e)
 	}
 	if token != nil {
 		privacy = token.Token
 	}
 	frame, e := voip.BuildOffer(signal, video, nodes, identity, privacy)
-	return signal, frame, e
+	if e != nil {
+		return signal, waBinary.Node{}, safeCallPreparationError("offer", e)
+	}
+	return signal, frame, nil
 }
 
 func (v waVoIPSignal) Send(ctx context.Context, frame waBinary.Node) error {
@@ -221,8 +217,15 @@ func (w *WA) prepareNativeOffer(ctx context.Context, peer types.JID, video bool,
 	if closed || client == nil || gate == nil || tracker == nil {
 		return signal, ack, ErrDisconnected
 	}
+	if client.Store == nil || client.Store.LIDs == nil {
+		return signal, ack, ErrDisconnected
+	}
+	resolved, err := resolveCallRecipient(ctx, peer, client.Store.LIDs.GetLIDForPN, client.IsOnWhatsApp, client.GetUserInfo)
+	if err != nil {
+		return signal, ack, err
+	}
 	adapter := waVoIPSignal{client: client}
-	signal, frame, err := adapter.BuildOffer(ctx, peer, video, key)
+	signal, frame, err := adapter.BuildOffer(ctx, resolved, video, key)
 	if err != nil {
 		return signal, ack, err
 	}

@@ -215,7 +215,24 @@ func sanitizedCallError(err error) error {
 		return bad("Invalid or unsupported call format")
 	}
 	if errors.Is(err, voip.ErrRelayUnavailable) {
-		return &ResponseError{503, "Validated call relay unavailable"}
+		return &ResponseError{503, "O provedor não forneceu um relay de chamada utilizável. Confira o estado antes de tentar novamente."}
+	}
+	var rejected *voip.OfferRejected
+	if errors.As(err, &rejected) {
+		msg := "O WhatsApp rejeitou a oferta de chamada."
+		if rejected.Code != 0 {
+			msg += " Código do provedor: " + strconv.Itoa(rejected.Code) + "."
+		}
+		return &ResponseError{502, msg + " Confira o estado antes de tentar novamente."}
+	}
+	if errors.Is(err, voip.ErrRelayAck) {
+		return &ResponseError{502, "A confirmação da oferta de chamada não correspondeu ao protocolo esperado. Confira o estado antes de tentar novamente."}
+	}
+	if errors.Is(err, errOfferCapacity) {
+		return &ResponseError{429, "Há confirmações de chamadas pendentes. Aguarde ou verifique o estado da instância."}
+	}
+	if errors.Is(err, errOfferUncertain) {
+		return &ResponseError{504, "Não foi recebida a confirmação da oferta de chamada. Confira o estado antes de tentar novamente."}
 	}
 	// Do not reflect raw Signal errors, node contents, tokens or keys.
 	return &ResponseError{502, "Call operation could not be confirmed; check call state before retrying"}
@@ -246,7 +263,7 @@ func (w *WA) CallVoIP(ctx context.Context, op string, b Object) (any, error) {
 		}
 		return out, nil
 	}
-	if !client.IsConnected() || !client.IsLoggedIn() {
+	if w.State() != "open" || !client.IsConnected() || !client.IsLoggedIn() {
 		return nil, ErrDisconnected
 	}
 	if op == "offer" {

@@ -58,3 +58,7 @@ Manager mostra o catálogo experimental e não oferece ações de rastreamento i
 ## Portabilidade incremental — núcleo de transporte
 
 Além do catálogo, o candidato local porta a requisição SPOT de envelope de chave do proprietário, verifica a chave de desbloqueio autorizada com AES-GCM, e implementa framing, login, heartbeat, confirmação persistida e decriptografia WebPush do receptor MCS em Go. Fixtures sintéticas de wire, fragmentação, corrupção, chave incorreta, duplicidade e cancelamento são testadas sem tráfego Google real. O receptor ainda não é ativado pelo servidor: a vinculação original precisa de inscrição legítima do dispositivo e autorização/desbloqueio do proprietário da conta, sem contornar desafios Google. Não se anuncia localização, som ou tracking nativo a partir dessa camada isolada.
+
+### Correção de escopo de autorização no Manager
+
+As operações de início e importação consultam o estado da própria instância antes de escolher a credencial. O modo native_catalogue exige a chave administrativa validada, mantida apenas em memória; o modo externo preserva seu token e contrato. Falha de status ou ausência de chave administrativa impede a inscrição, sem retentativa. O fluxo real de autorização Google continua pendente, e nenhum dispositivo ou conta real foi utilizado nos testes.

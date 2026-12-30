@@ -211,6 +211,17 @@ async function withInstance<T>(ref: string, fn: (item: any, name: string, token:
   return fn(item, name, token)
 }
 
+// Native enrollment is an administrator-only operation. Read the scoped
+// adapter status first; legacy integrations keep their own instance token.
+// Never retry an enrollment with a different credential.
+async function findHubEnrollmentToken(name: string, token: string) {
+  const state = await api<{ adapter?: string }>(`/findhub/auth/status/${encodeURIComponent(name)}`, { token })
+  if (state?.adapter !== 'native_catalogue') return token
+  const admin = getCurrentAccessCode()
+  if (!admin) throw new CurrentApiError('A vinculação nativa exige acesso administrativo.', 403)
+  return admin
+}
+
 // Native WhatsMeow readiness is negotiated with the running Go service, not
 // the legacy Node provider table. Keep the backend authoritative for call state.
 async function requireNativeCallCapability(name: string, token: string, video = false) {
@@ -672,7 +683,7 @@ export const current = {
 
   async findHubAuthStart(id: string, email: string) {
     return withInstance(id, async (_item, name, token) => api(`/findhub/auth/start/${encodeURIComponent(name)}`, {
-      method: 'POST', token, data: { email },
+      method: 'POST', token: await findHubEnrollmentToken(name, token), data: { email },
     }))
   },
 
@@ -682,7 +693,7 @@ export const current = {
 
   async findHubImportCredentials(id: string, data: any) {
     return withInstance(id, async (_item, name, token) => api(`/findhub/auth/import/${encodeURIComponent(name)}`, {
-      method: 'POST', token, data,
+      method: 'POST', token: await findHubEnrollmentToken(name, token), data,
     }))
   },
 
