@@ -179,5 +179,5 @@ func serviceConfigInfo(cfg map[string]string) map[string]any {
 	fields["META_COMPAT_ENABLED"] = "true"
 	fields["FINDHUB_NATIVE_ENABLED"] = "true"
 	fields["WHATSAPP_DEVICE_NAME"] = connect.DeviceName(cfg["WHATSAPP_DEVICE_NAME"])
-	return map[string]any{"configured": cfg != nil, "fields": fields, "api_key_configured": len(cfg["AUTHENTICATION_API_KEY"]) >= 16}
+	return map[string]any{"configured": cfg != nil, "fields": fields, "api_key_configured": len(cfg["AUTHENTICATION_API_KEY"]) >= 16, "speech_openai_key_configured": strings.TrimSpace(cfg["SPEECH_OPENAI_API_KEY"]) != "", "speech_google_json_configured": strings.TrimSpace(cfg["SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON"]) != ""}
 }

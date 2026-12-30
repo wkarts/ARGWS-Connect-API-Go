@@ -967,6 +967,7 @@ export const current = {
     return api<TranscriptionJob>(`/v1/speech/dictation/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', timeout: 10000 })
   },
   async speechHealth(): Promise<any> { return api<any>('/v1/speech/health') },
+  async speechCatalog(): Promise<any> { return api<any>('/v1/speech/catalog', { timeout: 35000 }) },
   async transcribeMessage(messageId: string, instanceId: string, language = 'pt-BR', idempotencyKey = crypto.randomUUID()): Promise<TranscriptionJob> {
     return api<TranscriptionJob>('/v1/speech/transcriptions', {
       method: 'POST',

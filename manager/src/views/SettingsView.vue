@@ -6,7 +6,8 @@ import PanelCard from '@/components/PanelCard.vue'
 import ManagerEmbeddingSettings from '@/components/ManagerEmbeddingSettings.vue'
 import { connect } from '@/services/connect'
 import { friendlyError } from '@/services/errors'
-import { speechWorkerLabel } from '@/services/speech-status'
+import type { SpeechCatalog } from '@/types/domain'
+import { speechWorkerLabel, speechPoolLabel } from '@/services/speech-status'
 import { useSessionStore } from '@/stores/session'
 import { useUiStore } from '@/stores/ui'
 import { useRouter } from 'vue-router'
@@ -14,6 +15,19 @@ import { featureEnabled, runtime } from '@/config/runtime'
 
 const current=ref(''),next=ref(''),confirm=ref(''),message=ref(''),error=ref(''),busy=ref(false)
 const speechHealth=ref<any>(null),speechError=ref(''),speechLoading=ref(false)
+const speechCatalog=ref<SpeechCatalog|null>(null),catalogError=ref(''),catalogLoading=ref(false),catalogModel=ref(''),catalogLanguage=ref('')
+const cloudSpeech = computed(() => String(speechHealth.value?.engine || '').startsWith('cloud:'))
+const catalogLanguages = computed(() => speechCatalog.value?.models.find(m=>m.id===catalogModel.value)?.languages || [])
+async function loadSpeechCatalog() {
+  if (catalogLoading.value) return
+  catalogLoading.value=true;catalogError.value=''
+  try {
+    speechCatalog.value=await connect.speechCatalog()
+    catalogModel.value=speechCatalog.value.models.some(m=>m.id===speechHealth.value?.model) ? speechHealth.value.model : speechCatalog.value.recommendedModel
+    catalogLanguage.value=speechHealth.value?.language || 'pt-BR'
+  } catch(e) { catalogError.value=friendlyError(e) }
+  finally { catalogLoading.value=false }
+}
 const session=useSessionStore(),ui=useUiStore(),router=useRouter()
 const accountMode = computed(() => runtime.authMode === 'account')
 const speechAvailable = computed(() => featureEnabled('transcription', false))
@@ -53,19 +67,30 @@ onMounted(() => { if (speechAvailable.value) void loadSpeechHealth() })
         </div>
       </PanelCard>
       <ManagerEmbeddingSettings />
-      <PanelCard v-if="speechAvailable" title="Voz" description="Ditado nos campos e transcrição de áudio com processamento local.">
+      <PanelCard v-if="speechAvailable" title="Voz" :description="cloudSpeech ? 'Ditado e transcrição por provedor em nuvem, com fila integrada.' : 'Ditado nos campos e transcrição de áudio.'">
         <template #actions><button type="button" class="btn ghost compact" :disabled="speechLoading" @click="loadSpeechHealth">{{ speechLoading ? 'Atualizando…' : 'Atualizar estado' }}</button></template>
         <div v-if="speechError" class="alert error">{{ speechError }}</div>
         <div v-else-if="!speechHealth" class="muted-block">Consultando o serviço de voz...</div>
         <div v-else class="speech-settings">
           <div><span>Serviço</span><strong :class="speechHealth.enabled ? 'speech-ready' : 'speech-unavailable'">{{ speechHealth.enabled ? 'Habilitado' : 'Desabilitado' }}</strong></div>
-          <div><span>Modelo local</span><strong>{{ speechHealth.model || 'Não configurado' }}</strong></div>
+          <div><span>{{ cloudSpeech ? 'Modelo configurado' : 'Modelo local' }}</span><strong>{{ speechHealth.model || 'Não configurado' }}</strong></div>
           <div><span>Worker de transcrição</span><strong>{{ speechWorkerLabel(speechHealth, 'transcription') }}</strong></div>
           <div><span>Worker de ditado</span><strong>{{ speechWorkerLabel(speechHealth, 'dictation') }}</strong></div>
           <div><span>Áudios simultâneos</span><strong>{{ Number(speechHealth.globalConcurrency || 1) }}</strong></div>
           <div><span>Fila de transcrição</span><strong>{{ Number(speechHealth.queuedJobs || 0) }}</strong></div>
           <div><span>Fila de ditado</span><strong>{{ Number(speechHealth.dictationQueuedJobs || 0) }}</strong></div>
-          <small>O modelo instalado é reutilizado. Quando o worker está disponível sob demanda, ele carrega o motor ao receber um áudio.</small>
+          <small v-if="cloudSpeech">{{ speechPoolLabel(speechHealth) }} Nenhum áudio é enviado ao consultar o catálogo. Para alterar o modelo, use o Configurador Windows ou as variáveis SPEECH_MODEL e SPEECH_LANGUAGE no Docker.</small>
+          <small v-else>O modelo instalado é reutilizado. Quando disponível sob demanda, o serviço processa o áudio recebido.</small>
+        </div>
+        <div v-if="cloudSpeech" class="speech-catalog-form">
+          <button type="button" class="btn ghost compact" :disabled="catalogLoading" @click="loadSpeechCatalog">{{ catalogLoading ? 'Consultando…' : 'Carregar modelos e idiomas' }}</button>
+          <div v-if="catalogError" class="alert error">{{ catalogError }}</div>
+          <template v-if="speechCatalog">
+            <small>{{ speechCatalog.notice }}</small>
+            <label class="field"><span>Modelo (consulta)</span><select v-model="catalogModel" @change="catalogLanguage=''"><option v-for="item in speechCatalog.models" :key="item.id" :value="item.id">{{ item.id }}{{ item.deprecated ? ' (legado)' : '' }}</option></select></label>
+            <label class="field"><span>Idioma (consulta)</span><select v-model="catalogLanguage"><option value="">Selecione um idioma</option><option v-for="item in catalogLanguages" :key="item.code" :value="item.code">{{ item.label }} ({{ item.code }})</option></select></label>
+            <small v-if="catalogModel">SPEECH_MODEL={{ catalogModel }}<br/>SPEECH_LANGUAGE={{ catalogLanguage }}</small>
+          </template>
         </div>
       </PanelCard>
       <PanelCard v-if="accountMode" title="Alterar senha">
@@ -77,5 +102,5 @@ onMounted(() => { if (speechAvailable.value) void loadSpeechHealth() })
 </template>
 
 <style scoped>
-.speech-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.speech-settings>div{display:grid;gap:4px}.speech-settings span,.speech-settings small{color:var(--muted);font-size:11px}.speech-settings strong{font-size:13px}.speech-settings .speech-ready{color:#16803c}.speech-settings .speech-unavailable{color:#a16207}.speech-settings small{grid-column:1/-1;line-height:1.5}@media(max-width:600px){.speech-settings{grid-template-columns:1fr}.speech-settings small{grid-column:auto}}
+.speech-catalog-form{display:grid;gap:10px;margin-top:14px}.speech-catalog-form>small{color:var(--muted);font-size:11px}.speech-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.speech-settings>div{display:grid;gap:4px}.speech-settings span,.speech-settings small{color:var(--muted);font-size:11px}.speech-settings strong{font-size:13px}.speech-settings .speech-ready{color:#16803c}.speech-settings .speech-unavailable{color:#a16207}.speech-settings small{grid-column:1/-1;line-height:1.5}@media(max-width:600px){.speech-settings{grid-template-columns:1fr}.speech-settings small{grid-column:auto}}
 </style>

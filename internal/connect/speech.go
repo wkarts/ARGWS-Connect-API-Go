@@ -54,44 +54,158 @@ type SpeechJob struct {
 	Revision       string `json:"modelRevision"`
 }
 type SpeechService struct {
-	s           *Server
-	recognize   recognizer
-	mu          sync.Mutex
-	cancel      map[string]context.CancelFunc
-	admit       chan struct{}
-	lastSuccess string
+	s             *Server
+	recognize     recognizer
+	mu            sync.Mutex
+	cancel        map[string]context.CancelFunc
+	admit         chan struct{}
+	lastSuccess   string
+	lastFailure   string
+	lastReadiness string
+	catalogMu     sync.Mutex
+	catalogLast   time.Time
+	catalogCached *SpeechCatalog
 }
 
 func newSpeech(s *Server) *SpeechService {
 	return &SpeechService{s: s, recognize: cloudRecognize, cancel: map[string]context.CancelFunc{}, admit: make(chan struct{}, 2)}
 }
 func nowISO() string { return time.Now().UTC().Format(time.RFC3339Nano) }
-func speechConfig() (bool, string, string, bool) {
+
+type speechReadiness struct {
+	enabled, credential, ffmpeg bool
+	provider, model, reason     string
+}
+
+func inspectSpeechConfig() speechReadiness {
 	flag := os.Getenv("SPEECH_ENABLED")
 	if flag == "" {
 		flag = os.Getenv("TRANSCRIPTION_ENABLED")
 	}
-	enabled := strings.TrimSpace(flag) == "" || strings.EqualFold(strings.TrimSpace(flag), "true")
-	p, m := os.Getenv("SPEECH_PROVIDER"), os.Getenv("SPEECH_MODEL")
-	if p == "" {
-		p = "openai"
+	c := speechReadiness{enabled: strings.TrimSpace(flag) == "" || strings.EqualFold(strings.TrimSpace(flag), "true")}
+	c.provider = strings.ToLower(strings.TrimSpace(os.Getenv("SPEECH_PROVIDER")))
+	c.model = strings.TrimSpace(os.Getenv("SPEECH_MODEL"))
+	if c.provider == "" {
+		c.provider = "openai"
 	}
-	if m == "" {
-		if p == "google" {
-			m = "latest_long"
+	if c.model == "" {
+		if c.provider == "google" {
+			c.model = "latest_long"
 		} else {
-			m = "whisper-1"
+			c.model = "gpt-transcribe"
 		}
 	}
 	_, ff := exec.LookPath(ffmpegExecutable())
-	ready := false
-	if p == "openai" {
-		ready = os.Getenv("SPEECH_OPENAI_API_KEY") != ""
-	} else if p == "google" {
-		_, e := googleCredentials()
-		ready = e == nil
+	c.ffmpeg = ff == nil
+	switch c.provider {
+	case "openai":
+		c.credential = strings.TrimSpace(os.Getenv("SPEECH_OPENAI_API_KEY")) != ""
+	case "google":
+		creds, e := googleCredentials()
+		if e == nil {
+			_, e = googleSigningKey(creds)
+		}
+		c.credential = e == nil
 	}
-	return enabled, p, m, enabled && ready && ff == nil
+	switch {
+	case !c.enabled:
+		c.reason = "SPEECH_DISABLED"
+	case c.provider != "openai" && c.provider != "google":
+		c.reason = "SPEECH_PROVIDER_INVALID"
+	case !c.credential && c.provider == "openai":
+		c.reason = "SPEECH_OPENAI_CREDENTIAL_MISSING"
+	case !c.credential && c.provider == "google":
+		c.reason = "SPEECH_GOOGLE_CREDENTIAL_INVALID"
+	case !c.ffmpeg:
+		c.reason = "SPEECH_FFMPEG_MISSING"
+	}
+	return c
+}
+func speechDefaultLanguage() string {
+	v := strings.TrimSpace(os.Getenv("SPEECH_LANGUAGE"))
+	if v == "" {
+		return "pt-BR"
+	}
+	return v
+}
+func speechConfig() (bool, string, string, bool) {
+	c := inspectSpeechConfig()
+	return c.enabled, c.provider, c.model, c.reason == ""
+}
+func speechReadinessMessage(code string) string {
+	switch code {
+	case "SPEECH_DISABLED":
+		return "Transcrição desativada nesta instalação."
+	case "SPEECH_PROVIDER_INVALID":
+		return "Selecione OpenAI ou Google no configurador."
+	case "SPEECH_OPENAI_CREDENTIAL_MISSING":
+		return "Configure a chave OpenAI no configurador ou SPEECH_OPENAI_API_KEY e reinicie o serviço."
+	case "SPEECH_GOOGLE_CREDENTIAL_INVALID":
+		return "Configure o JSON válido da conta de serviço Google e reinicie o serviço."
+	case "SPEECH_FFMPEG_MISSING":
+		return "FFmpeg não foi encontrado. Verifique a instalação e reinicie o serviço."
+	}
+	return "Transcrição disponível sob demanda; a conexão com o provedor só é confirmada durante um trabalho."
+}
+
+// Only emit fixed technical codes. Never include arbitrary errors, names, audio,
+// text or credential material. Deduplicate repeated health polls.
+func (s *SpeechService) recordSpeechReadiness(c speechReadiness) {
+	provider := c.provider
+	if provider != "openai" && provider != "google" {
+		provider = "unknown"
+	}
+	code := c.reason
+	if code == "" {
+		code = "CONFIGURED"
+	}
+	key := provider + ":" + code
+	s.mu.Lock()
+	changed := s.lastReadiness != key
+	if changed {
+		s.lastReadiness = key
+	}
+	s.mu.Unlock()
+	if changed && s.s.diagnostics != nil {
+		level := "info"
+		if c.reason != "" && c.enabled {
+			level = "warn"
+		}
+		s.s.diagnostics.record(level, "speech", "speech.configuration", "Estado da configuração de transcrição", Object{"details": Object{"provider": provider, "reason": code, "ffmpegAvailable": c.ffmpeg, "credentialConfigured": c.credential, "enabled": c.enabled}})
+	}
+}
+func speechFailureReason(e error) (string, string) {
+	if errors.Is(e, context.DeadlineExceeded) {
+		return "SPEECH_TIMEOUT", "Tempo de processamento esgotado. Confira o trabalho antes de tentar novamente."
+	}
+	if errors.Is(e, context.Canceled) {
+		return "SPEECH_INTERRUPTED", "Processamento interrompido."
+	}
+	switch e.Error() {
+	case "CLOUD_CREDENTIALS":
+		return "CLOUD_CREDENTIALS", "Credencial do provedor ausente ou inválida."
+	case "CLOUD_HTTP_401", "CLOUD_HTTP_403":
+		return e.Error(), "Credencial rejeitada ou sem permissão no provedor."
+	case "CLOUD_HTTP_429":
+		return "CLOUD_HTTP_429", "O provedor limitou as solicitações ou a cota. Confira a conta antes de tentar novamente."
+	case "CLOUD_HTTP_400", "CLOUD_HTTP_404", "CLOUD_HTTP_422":
+		return e.Error(), "O provedor rejeitou o modelo, idioma ou formato do áudio. Confira a configuração."
+	case "CLOUD_NETWORK":
+		return "CLOUD_NETWORK", "Não foi possível comunicar com o provedor de transcrição."
+	case "CLOUD_RESPONSE":
+		return "CLOUD_RESPONSE", "Resposta de transcrição inválida do provedor."
+	case "INVALID_AUDIO":
+		return "INVALID_AUDIO", "FFmpeg não conseguiu normalizar este áudio."
+	case "AUDIO_DURATION_LIMIT":
+		return "AUDIO_DURATION_LIMIT", "Áudio vazio ou duração acima do limite."
+	case "CLOUD_PROVIDER":
+		return "CLOUD_PROVIDER", "Provedor de transcrição inválido."
+	}
+	// A numeric HTTP status is safe, but arbitrary provider errors are not.
+	if e.Error() == "CLOUD_HTTP_500" || e.Error() == "CLOUD_HTTP_502" || e.Error() == "CLOUD_HTTP_503" || e.Error() == "CLOUD_HTTP_504" {
+		return e.Error(), "O provedor está temporariamente indisponível."
+	}
+	return "TRANSCRIPTION_FAILED", "Falha no processamento do áudio. Confira o diagnóstico e a configuração."
 }
 func (s *SpeechService) scope(r *http.Request) (string, error) {
 	if r.PathValue("instanceName") != "" {
@@ -104,17 +218,23 @@ func (s *SpeechService) scope(r *http.Request) (string, error) {
 	return "", nil
 }
 func (s *SpeechService) health(scope string) Object {
-	enabled, p, m, configured := speechConfig()
+	c := inspectSpeechConfig()
+	s.recordSpeechReadiness(c)
+	enabled, p, m, configured := c.enabled, c.provider, c.model, c.reason == ""
+	dictation := nativeDefaultEnabled("DICTATION_ENABLED")
 	var queued, processing, dq, dp int
 	_ = s.s.store.db.QueryRow("SELECT count(*) FROM speech_jobs WHERE status='queued' AND mode='transcription' AND (?='' OR instance_id=?)", scope, scope).Scan(&queued)
 	_ = s.s.store.db.QueryRow("SELECT count(*) FROM speech_jobs WHERE status='processing' AND mode='transcription' AND (?='' OR instance_id=?)", scope, scope).Scan(&processing)
 	_ = s.s.store.db.QueryRow("SELECT count(*) FROM speech_jobs WHERE status='queued' AND mode='dictation' AND (?='' OR instance_id=?)", scope, scope).Scan(&dq)
 	_ = s.s.store.db.QueryRow("SELECT count(*) FROM speech_jobs WHERE status='processing' AND mode='dictation' AND (?='' OR instance_id=?)", scope, scope).Scan(&dp)
 	s.mu.Lock()
-	success := s.lastSuccess
+	success, failure := s.lastSuccess, s.lastFailure
 	s.mu.Unlock()
-	ready := configured && success != ""
+	ready := configured && success != "" && failure == ""
 	state := "offline"
+	if !enabled {
+		state = "disabled"
+	}
 	if configured {
 		state = "warming"
 		if ready {
@@ -122,9 +242,11 @@ func (s *SpeechService) health(scope string) Object {
 		}
 		if processing+dp > 0 {
 			state = "busy"
+		} else if queued+processing+dq+dp >= 50 {
+			state = "capacity_exhausted"
 		}
 	}
-	return Object{"enabled": enabled, "provider": p, "model": m, "engine": "cloud:" + p, "modelRevision": "cloud:" + p + ":" + m, "processAlive": true, "connected": configured, "brokerConnected": false, "queueBackend": s.s.store.db.provider(), "modelVerified": configured, "engineReady": ready, "workerReady": ready, "dictationWorkerReady": ready, "acceptingJobs": configured && queued+processing+dq+dp < 50, "capabilities": Object{"dictation": configured, "transcription": configured}, "state": state, "queuedJobs": queued, "processingJobs": processing, "dictationQueuedJobs": dq, "dictationProcessingJobs": dp, "pendingLimit": 50, "instancePendingLimit": 5, "maxUploadBytes": 25 << 20, "maxDictationBytes": 5 << 20, "lastSuccessfulInferenceAt": success, "allowRemoteModels": false, "modelDownload": Object{"available": false, "installed": false, "status": "unavailable"}}
+	return Object{"enabled": enabled, "dictationEnabled": dictation, "provider": p, "model": m, "language": speechDefaultLanguage(), "configurationReason": c.reason, "configurationMessage": speechReadinessMessage(c.reason), "credentialConfigured": c.credential, "ffmpegAvailable": c.ffmpeg, "brokerRequired": false, "lastFailureCode": failure, "recognitionVerified": ready, "engine": "cloud:" + p, "modelRevision": "cloud:" + p + ":" + m, "processAlive": true, "connected": configured, "brokerConnected": false, "queueBackend": s.s.store.db.provider(), "modelVerified": configured, "engineReady": ready, "workerReady": ready, "dictationWorkerReady": ready && dictation, "acceptingJobs": configured && queued+processing+dq+dp < 50, "capabilities": Object{"dictation": configured && dictation, "transcription": configured}, "state": state, "queuedJobs": queued, "processingJobs": processing, "dictationQueuedJobs": dq, "dictationProcessingJobs": dp, "pendingLimit": 50, "instancePendingLimit": 5, "maxUploadBytes": 25 << 20, "maxDictationBytes": 5 << 20, "lastSuccessfulInferenceAt": success, "allowRemoteModels": false, "modelDownload": Object{"available": false, "installed": false, "status": "unavailable"}}
 }
 func (s *SpeechService) instanceID(id string) (string, error) {
 	if id == "" {
@@ -224,13 +346,15 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 		writeError(w, &ResponseError{409, "Dictation disabled"})
 		return
 	}
-	enabled, p, m, configured := speechConfig()
+	c := inspectSpeechConfig()
+	s.recordSpeechReadiness(c)
+	enabled, p, m, configured := c.enabled, c.provider, c.model, c.reason == ""
 	if !enabled {
 		writeError(w, &ResponseError{409, "Speech disabled"})
 		return
 	}
 	if !configured {
-		writeError(w, &ResponseError{503, "Speech provider unavailable"})
+		writeError(w, &ResponseError{503, speechReadinessMessage(c.reason)})
 		return
 	}
 	select {
@@ -354,10 +478,11 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 		return
 	}
 	if language == "" {
-		language = os.Getenv("SPEECH_LANGUAGE")
-		if language == "" {
-			language = "pt-BR"
-		}
+		language = speechDefaultLanguage()
+	}
+	if p == "google" && strings.EqualFold(language, "auto") {
+		writeError(w, bad("Google Speech V1 requer um idioma; selecione um código de idioma compatível."))
+		return
 	}
 	j.Language = language
 	if j.SourceType == "message" {
@@ -470,6 +595,9 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 	if e = tx.Commit(); e != nil {
 		writeError(w, e)
 		return
+	}
+	if s.s.diagnostics != nil {
+		s.s.diagnostics.record("info", "speech", "speech.queued", "Trabalho de voz aceito", Object{"instanceId": j.InstanceID, "details": Object{"provider": j.Provider, "mode": j.Mode, "sourceType": j.SourceType}})
 	}
 	if mode == "dictation" {
 		write(w, 202, Object{"id": j.ID, "status": j.Status, "mode": mode})
@@ -584,14 +712,25 @@ func (s *SpeechService) worker() {
 			} else {
 				j.Status = "failed"
 				j.Stage = "failed"
-				j.ErrorCode = "TRANSCRIPTION_FAILED"
-				j.ErrorMessage = "Audio recognition failed; check provider configuration and source"
+				j.ErrorCode, j.ErrorMessage = speechFailureReason(e)
 			}
 			ok, _ = s.save(j, "processing")
-			if ok && e == nil {
+			if ok {
 				s.mu.Lock()
-				s.lastSuccess = j.Completed
+				if e == nil {
+					s.lastSuccess = j.Completed
+					s.lastFailure = ""
+				} else {
+					s.lastFailure = j.ErrorCode
+				}
 				s.mu.Unlock()
+				if s.s.diagnostics != nil {
+					level, code := "info", "speech.completed"
+					if e != nil {
+						level, code = "warn", "speech.failed"
+					}
+					s.s.diagnostics.record(level, "speech", code, "Resultado técnico de voz", Object{"instanceId": j.InstanceID, "details": Object{"provider": j.Provider, "mode": j.Mode, "reason": j.ErrorCode, "durationMs": j.Duration}})
+				}
 			}
 			// Dictation sources are short-lived; result remains readable.
 			if ok && j.Mode == "dictation" {

@@ -14,7 +14,7 @@ import { reportedSpeechProgress, speechPollDelay, speechPoolLabel, speechProgres
 const jobs = ref<TranscriptionJob[]>([])
 const workerHealth = ref<SpeechHealth | null>(null)
 const selectedFile = ref<File | null>(null)
-const language = ref('pt')
+const language = ref('')
 const busy = ref(false)
 const loading = ref(true)
 const error = ref('')
@@ -50,6 +50,7 @@ let unchangedPolls = 0
 let lastJobsToken = ''
 let retryAfterUntil = 0
 const poolLabel = computed(() => speechPoolLabel(workerHealth.value))
+const cloudOpenAI = computed(() => workerHealth.value?.engine === 'cloud:openai')
 const acceptingJobs = computed(() => workerHealth.value?.enabled !== false && workerHealth.value?.acceptingJobs !== false)
 
 const selected = computed(() => jobs.value.find((job) => job.id === selectedId.value) || jobs.value[0] || null)
@@ -458,7 +459,7 @@ onBeforeUnmount(() => {
           </div>
           <audio v-if="previewUrl && !recording" class="audio-preview" controls preload="metadata" :src="previewUrl"></audio>
           <div class="upload-options">
-            <label class="field"><span>Idioma do áudio</span><select v-model="language"><option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="">Detecção automática</option></select></label>
+            <label class="field"><span>Idioma do áudio</span><select v-model="language"><option value="">Padrão da instalação{{ workerHealth?.language ? ' ('+workerHealth.language+')' : '' }}</option><option value="pt-BR">Português (Brasil)</option><option value="pt-PT">Português (Portugal)</option><option value="en-US">Inglês</option><option value="es-ES">Espanhol</option><option v-if="cloudOpenAI" value="auto">Detecção automática</option></select></label>
             <button class="btn primary upload-button" :disabled="busy || !selectedFile || !acceptingJobs" @click="upload"><AppIcon name="arrow" :size="16" />{{ busy ? 'Enviando…' : 'Transcrever áudio' }}</button>
           </div>
           <p v-if="!recordingSupported" class="recording-support"><AppIcon name="warning" :size="13" /> A gravação exige HTTPS ou localhost e permissão para o microfone.</p>

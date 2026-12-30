@@ -79,6 +79,14 @@ export type TranscriptionJob = {
 
 export type DictationAccepted = { id: string; mode: 'dictation'; status: string; deadlineAt?: string | null }
 
+export type SpeechCatalog = {
+  provider: string
+  source: string
+  credentialVerified: boolean
+  recommendedModel: string
+  models: { id: string; deprecated?: boolean; languages: {code: string;label: string}[] }[]
+  notice: string
+}
 export type SpeechHealth = {
   enabled?: boolean
   dictationEnabled?: boolean
@@ -88,6 +96,14 @@ export type SpeechHealth = {
   state?: 'disabled' | 'offline' | 'warming' | 'ready' | 'busy' | 'capacity_exhausted' | 'degraded'
   processAlive?: boolean
   brokerConnected?: boolean
+  brokerRequired?: boolean
+  language?: string
+  configurationReason?: string
+  configurationMessage?: string
+  credentialConfigured?: boolean
+  ffmpegAvailable?: boolean
+  recognitionVerified?: boolean
+  lastFailureCode?: string
   modelVerified?: boolean
   engineReady?: boolean
   acceptingJobs?: boolean

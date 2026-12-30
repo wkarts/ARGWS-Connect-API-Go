@@ -33,11 +33,16 @@ func cloudRequest(ctx context.Context, endpoint, content, token string, body io.
 	return cloudRequestWith(cli, ctx, endpoint, content, token, body)
 }
 func cloudRequestWith(cli *http.Client, ctx context.Context, endpoint, content, token string, body io.Reader) (Object, error) {
-	req, e := http.NewRequestWithContext(ctx, "POST", endpoint, body)
+	return cloudJSONRequestWith(cli, ctx, http.MethodPost, endpoint, content, token, body)
+}
+func cloudJSONRequestWith(cli *http.Client, ctx context.Context, method, endpoint, content, token string, body io.Reader) (Object, error) {
+	req, e := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if e != nil {
 		return nil, e
 	}
-	req.Header.Set("Content-Type", content)
+	if content != "" {
+		req.Header.Set("Content-Type", content)
+	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -74,16 +79,13 @@ func googleCredentials() (Object, error) {
 	}
 	return c, nil
 }
-func googleToken(ctx context.Context, request cloudRequester) (string, error) {
-	c, e := googleCredentials()
-	if e != nil {
-		return "", e
-	}
+func googleSigningKey(c Object) (*rsa.PrivateKey, error) {
 	block, _ := pem.Decode([]byte(str(c, "private_key")))
 	if block == nil {
-		return "", errors.New("CLOUD_CREDENTIALS")
+		return nil, errors.New("CLOUD_CREDENTIALS")
 	}
 	var key *rsa.PrivateKey
+	var e error
 	switch block.Type {
 	case "RSA PRIVATE KEY":
 		key, e = x509.ParsePKCS1PrivateKey(block.Bytes)
@@ -93,8 +95,20 @@ func googleToken(ctx context.Context, request cloudRequester) (string, error) {
 		key, _ = k.(*rsa.PrivateKey)
 	}
 	if e != nil || key == nil {
-		return "", errors.New("CLOUD_CREDENTIALS")
+		return nil, errors.New("CLOUD_CREDENTIALS")
 	}
+	return key, nil
+}
+func googleToken(ctx context.Context, request cloudRequester) (string, error) {
+	c, e := googleCredentials()
+	if e != nil {
+		return "", e
+	}
+	key, e := googleSigningKey(c)
+	if e != nil {
+		return "", e
+	}
+
 	enc := func(v Object) string { b, _ := json.Marshal(v); return base64.RawURLEncoding.EncodeToString(b) }
 	now := time.Now().Unix()
 	const endpoint = "https://oauth2.googleapis.com/token"
@@ -120,7 +134,7 @@ func cloudRecognize(ctx context.Context, wav []byte, provider, model, language s
 }
 func cloudRecognizeWith(ctx context.Context, wav []byte, provider, model, language string, request cloudRequester) (string, error) {
 	if provider == "openai" {
-		key := os.Getenv("SPEECH_OPENAI_API_KEY")
+		key := strings.TrimSpace(os.Getenv("SPEECH_OPENAI_API_KEY"))
 		if key == "" {
 			return "", errors.New("CLOUD_CREDENTIALS")
 		}
@@ -133,8 +147,19 @@ func cloudRecognizeWith(ctx context.Context, wav []byte, provider, model, langua
 		_, _ = file.Write(wav)
 		_ = mp.WriteField("model", model)
 		_ = mp.WriteField("response_format", "json")
-		if language != "" {
-			_ = mp.WriteField("language", strings.Split(language, "-")[0])
+		if strings.HasPrefix(model, "gpt-4o-transcribe-diarize") {
+			_ = mp.WriteField("chunking_strategy", "auto")
+		}
+		if language != "" && language != "auto" {
+			hint := strings.ToLower(strings.TrimSpace(language))
+			if currentOpenAITranscriptionModel(model) {
+				if !strings.HasPrefix(hint, "zh-") {
+					hint = strings.Split(hint, "-")[0]
+				}
+				_ = mp.WriteField("languages[]", hint)
+			} else {
+				_ = mp.WriteField("language", strings.Split(hint, "-")[0])
+			}
 		}
 		_ = mp.Close()
 		out, e := request(ctx, "https://api.openai.com/v1/audio/transcriptions", mp.FormDataContentType(), key, &buf)
@@ -152,13 +177,8 @@ func cloudRecognizeWith(ctx context.Context, wav []byte, provider, model, langua
 		if e != nil {
 			return "", e
 		}
-		if language == "pt" || language == "" {
-			language = "pt-BR"
-		}
-		if language == "en" {
-			language = "en-US"
-		}
-		b, _ := json.Marshal(Object{"config": Object{"encoding": "LINEAR16", "sampleRateHertz": 16000, "languageCode": language, "model": model, "enableAutomaticPunctuation": true}, "audio": Object{"content": base64.StdEncoding.EncodeToString(wav)}})
+		language = googleSpeechLanguage(model, language)
+		b, _ := json.Marshal(Object{"config": Object{"encoding": "LINEAR16", "sampleRateHertz": 16000, "languageCode": language, "model": model, "enableAutomaticPunctuation": googleSpeechPunctuation(model, language)}, "audio": Object{"content": base64.StdEncoding.EncodeToString(wav)}})
 		out, e := request(ctx, "https://speech.googleapis.com/v1/speech:recognize", "application/json", token, bytes.NewReader(b))
 		if e != nil {
 			return "", e
@@ -213,6 +233,9 @@ func transcribeAudio(ctx context.Context, data []byte, mode, provider, model, la
 	cmd.Stdout = f
 	cmd.Stderr = io.Discard
 	if e = cmd.Run(); e != nil {
+		if ctx.Err() != nil {
+			return "", 0, ctx.Err()
+		}
 		return "", 0, errors.New("INVALID_AUDIO")
 	}
 	stat, e := f.Stat()

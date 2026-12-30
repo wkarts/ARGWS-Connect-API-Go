@@ -99,6 +99,15 @@ namespace ConnectApiGo.Windows {
         readonly TableLayoutPanel table=new TableLayoutPanel();
         readonly Dictionary<string,TextBox> edits=new Dictionary<string,TextBox>();
         readonly ComboBox database=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},speechProvider=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+        readonly ComboBox speechModel=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown},speechLanguage=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown};
+        readonly Label speechCatalogStatus=new Label{AutoSize=true,MaximumSize=new Size(600,0)};
+        readonly Dictionary<string,List<CatalogChoice>> speechLanguages=new Dictionary<string,List<CatalogChoice>>();
+        bool loadingSpeechConfig;
+        sealed class CatalogChoice {
+            public readonly string Code,Label;
+            public CatalogChoice(string code,string label){Code=code;Label=label;}
+            public override string ToString(){return Label==Code?Code:Label+" ("+Code+")";}
+        }
         readonly CheckBox s3=new CheckBox(),rabbit=new CheckBox(),auto=new CheckBox(),showKey=new CheckBox(),voip=new CheckBox(),speech=new CheckBox(),dictation=new CheckBox(),websocket=new CheckBox();
         readonly Label status=new Label(),note=new Label();
         readonly FlowLayoutPanel actions=new FlowLayoutPanel();
@@ -133,10 +142,38 @@ namespace ConnectApiGo.Windows {
             speech.Text="Transcrição por API de IA (requer credencial)";speech.AutoSize=true;AddText("Transcrição",speech);
             dictation.Text="Habilitar ditado (usa a transcrição)";dictation.AutoSize=true;AddText("",dictation);
             speechProvider.Items.AddRange(new object[]{"openai","google"});speechProvider.SelectedIndex=0;AddText("Provedor de transcrição",speechProvider);
-            AddEdit("SPEECH_MODEL","Modelo de transcrição (opcional)","");
-            AddEdit("SPEECH_LANGUAGE","Idioma de transcrição (opcional)","");
+            speechModel.Anchor=AnchorStyles.Left|AnchorStyles.Right;
+            speechLanguage.Anchor=AnchorStyles.Left|AnchorStyles.Right;
+            AddText("Modelo de transcrição (opcional)",speechModel);
+            AddText("Idioma de transcrição (opcional)",speechLanguage);
             AddEdit("SPEECH_OPENAI_API_KEY","Chave OpenAI (secreta)","").UseSystemPasswordChar=true;
             AddEdit("SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON","Conta Google JSON (secreta)","").UseSystemPasswordChar=true;
+            var catalogActions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill};
+            var loadCatalog=new Button{Text="Carregar modelos e idiomas",AutoSize=true};loadCatalog.Click+=(o,e)=>LoadSpeechCatalog();
+            catalogActions.Controls.Add(loadCatalog);
+            var importGoogle=new Button{Text="Carregar arquivo JSON Google",AutoSize=true};importGoogle.Click+=(o,e)=>{
+                using(var dialog=new OpenFileDialog{Filter="Conta de serviço JSON (*.json)|*.json",CheckFileExists=true}) {
+                    if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+                    try {
+                        var info=new FileInfo(dialog.FileName);
+                        if(info.Length>1024*1024)throw new InvalidOperationException("Arquivo JSON muito grande.");
+                        var credential=Native.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(dialog.FileName,Encoding.UTF8));
+                        if(!credential.ContainsKey("type") || Convert.ToString(credential["type"])!="service_account" || !credential.ContainsKey("private_key"))throw new InvalidOperationException("Conta Google inválida.");
+                        edits["SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON"].Text=Native.Json.Serialize(credential);
+                        speechProvider.SelectedIndex=1;
+                    } catch { MessageBox.Show(this,"Não foi possível ler o JSON escolhido.",Text,MessageBoxButtons.OK,MessageBoxIcon.Warning); }
+                }
+            };
+            catalogActions.Controls.Add(importGoogle);
+            AddText("",catalogActions);
+            AddText("",speechCatalogStatus);
+            speechModel.SelectedIndexChanged+=(o,e)=>{if(!loadingSpeechConfig)RefreshSpeechLanguages(ComboValue(speechLanguage));};
+            speechProvider.SelectedIndexChanged+=(o,e)=>{
+                if(loadingSpeechConfig)return;
+                speechLanguages.Clear();speechModel.Items.Clear();speechLanguage.Items.Clear();
+                speechModel.Text="";speechLanguage.Text="";
+                speechCatalogStatus.Text="Informe a credencial e carregue os modelos do provedor selecionado.";
+            };
             websocket.Text="Habilitar eventos Socket.IO";websocket.AutoSize=true;AddText("Eventos",websocket);
             AddText("WhatsApp Cloud",new Label{Text="API Graph interna nativa, disponível junto à API REST",AutoSize=true});
             AddText("Google Find Hub",new Label{Text="Módulo nativo integrado; requer vínculo autorizado da conta",AutoSize=true});
@@ -210,7 +247,15 @@ namespace ConnectApiGo.Windows {
             voip.Checked=EnabledDefault("CONNECT_NATIVE_VOIP_ENABLED") && EnabledDefault("ZAPO_VOIP_ENABLED");
             speech.Checked=EnabledDefault("SPEECH_ENABLED");
             dictation.Checked=EnabledDefault("DICTATION_ENABLED");
+            loadingSpeechConfig=true;
+            speechLanguages.Clear();speechModel.Items.Clear();speechLanguage.Items.Clear();
             speechProvider.SelectedIndex=Value("SPEECH_PROVIDER")=="google"?1:0;
+            speechModel.Text=Value("SPEECH_MODEL");speechLanguage.Text=Value("SPEECH_LANGUAGE");
+            loadingSpeechConfig=false;
+            object secretState; string secretFlag=speechProvider.SelectedIndex==1?"speech_google_json_configured":"speech_openai_key_configured";
+            speechCatalogStatus.Text=info.TryGetValue(secretFlag,out secretState) && Convert.ToBoolean(secretState)
+                ?"Credencial armazenada. Carregue modelos e idiomas sem reenviar a chave."
+                :"Informe a credencial do provedor. Campos secretos vazios mantêm os valores anteriores.";
             websocket.Checked=EnabledDefault("WEBSOCKET_ENABLED");
             RefreshStatus();
         }
@@ -241,11 +286,95 @@ namespace ConnectApiGo.Windows {
             result["SPEECH_ENABLED"]=speech.Checked?"true":"false";
             result["DICTATION_ENABLED"]=dictation.Checked?"true":"false";
             result["SPEECH_PROVIDER"]=speechProvider.SelectedIndex==1?"google":"openai";
+            result["SPEECH_MODEL"]=ComboValue(speechModel);
+            result["SPEECH_LANGUAGE"]=ComboValue(speechLanguage);
             result["WEBSOCKET_ENABLED"]=websocket.Checked?"true":"false";
             result["FINDHUB_NATIVE_ENABLED"]="true";
             result["S3_ENABLED"]=s3.Checked?"true":"false";
             result["RABBITMQ_ENABLED"]=rabbit.Checked?"true":"false";
             return result;
+        }
+        string ComboValue(ComboBox box) {
+            var option=box.SelectedItem as CatalogChoice;
+            return option!=null && box.Text==option.ToString()?option.Code:box.Text.Trim();
+        }
+        void RefreshSpeechLanguages(string preferred) {
+            bool wasLoading=loadingSpeechConfig;loadingSpeechConfig=true;
+            try {
+                speechLanguage.Items.Clear();
+                List<CatalogChoice> list;
+                if(speechLanguages.TryGetValue(ComboValue(speechModel),out list))
+                    foreach(var option in list)speechLanguage.Items.Add(option);
+                var selected=speechLanguage.Items.Cast<CatalogChoice>().FirstOrDefault(x=>x.Code==preferred);
+                if(selected!=null)speechLanguage.SelectedItem=selected;
+                else speechLanguage.Text=preferred;
+            } finally {loadingSpeechConfig=wasLoading;}
+        }
+        void ApplySpeechCatalog(Dictionary<string,object> result,string provider,string model,string lang) {
+            loadingSpeechConfig=true;
+            try {
+                speechLanguages.Clear();
+                speechModel.Items.Clear();speechLanguage.Items.Clear();
+                foreach(var item in (System.Collections.IEnumerable)result["models"]) {
+                    var m=(Dictionary<string,object>)item;
+                    string id=Convert.ToString(m["id"]);
+                    var options=new List<CatalogChoice>();
+                    foreach(var pair in (System.Collections.IEnumerable)m["languages"]) {
+                        var row=(Dictionary<string,object>)pair;
+                        options.Add(new CatalogChoice(Convert.ToString(row["code"]),Convert.ToString(row["label"])));
+                    }
+                    speechLanguages[id]=options;
+                    object deprecated;
+                    bool legacy=m.TryGetValue("deprecated",out deprecated) && Convert.ToBoolean(deprecated);
+                    speechModel.Items.Add(new CatalogChoice(id,legacy?id+" — legado":id));
+                }
+                string recommended=Convert.ToString(result["recommendedModel"]);
+                // A typed, existing model is never silently replaced.
+                string chosen=model.Length==0?recommended:model;
+                var known=speechModel.Items.Cast<CatalogChoice>().FirstOrDefault(x=>x.Code==chosen);
+                if(known!=null)speechModel.SelectedItem=known;
+                else speechModel.Text=chosen;
+                if(lang.Length==0)lang=provider=="google"?"pt-BR":"pt";
+                RefreshSpeechLanguages(lang);
+                speechCatalogStatus.Text=speechModel.Items.Count+" modelo(s). "+Convert.ToString(result["notice"]);
+            } finally { loadingSpeechConfig=false; }
+        }
+        public bool TestSpeechCatalogSelection() {
+            // Local-only fixture: no network, no credential, no save.
+            var fixture=Native.Json.Deserialize<Dictionary<string,object>>(
+                "{\"recommendedModel\":\"current\",\"notice\":\"fixture\",\"models\":[{\"id\":\"current\",\"languages\":[{\"code\":\"pt-BR\",\"label\":\"Português\"}]},{\"id\":\"legacy\",\"deprecated\":true,\"languages\":[{\"code\":\"en-US\",\"label\":\"Inglês\"}]}]}");
+            ApplySpeechCatalog(fixture,"google","","");
+            if(ComboValue(speechModel)!="current" || ComboValue(speechLanguage)!="pt-BR")return false;
+            speechModel.SelectedIndex=1;
+            if(ComboValue(speechModel)!="legacy" || speechLanguage.Items.Count!=1)return false;
+            speechLanguage.SelectedIndex=0;
+            var patch=Snapshot();
+            if(patch["SPEECH_MODEL"]!="legacy" || patch["SPEECH_LANGUAGE"]!="en-US")return false;
+            ApplySpeechCatalog(fixture,"google","custom-model","custom-language");
+            return ComboValue(speechModel)=="custom-model" && ComboValue(speechLanguage)=="custom-language";
+        }
+        void LoadSpeechCatalog() {
+            string provider=speechProvider.SelectedIndex==1?"google":"openai";
+            string model=ComboValue(speechModel),lang=ComboValue(speechLanguage);
+            var fields=new Dictionary<string,string>{{"SPEECH_PROVIDER",provider},{"SPEECH_MODEL",model},{"SPEECH_LANGUAGE",lang}};
+            string secret=provider=="google"?"SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON":"SPEECH_OPENAI_API_KEY";
+            if(edits[secret].Text.Trim().Length>0)fields[secret]=edits[secret].Text.Trim();
+            table.Enabled=false;actions.Enabled=false;UseWaitCursor=true;
+            speechCatalogStatus.Text="Consultando o catálogo do provedor. Nenhum áudio será enviado.";
+            ThreadPool.QueueUserWorkItem(_=>{
+                Dictionary<string,object> result=null; string failure="";
+                try { result=Native.Json.Deserialize<Dictionary<string,object>>(Native.Run("--speech-catalog-config",fields)); }
+                catch(Exception ex){failure=ex.Message;}
+                finally {fields.Clear();}
+                if(IsDisposed || Disposing)return;
+                BeginInvoke((Action)(()=>{
+                    table.Enabled=true;actions.Enabled=true;UseWaitCursor=false;
+                    if(result==null){speechCatalogStatus.Text="Não foi possível carregar o catálogo. "+failure;return;}
+                    try { ApplySpeechCatalog(result,provider,model,lang);
+                    } catch {speechCatalogStatus.Text="Resposta do catálogo inválida. As opções podem ser informadas manualmente.";}
+                    finally {loadingSpeechConfig=false;}
+                }));
+            });
         }
         void RefreshStatus(){status.Text=Native.StatusText();}
         void ButtonAction(string title,Func<string> action) {
@@ -311,7 +440,7 @@ namespace ConnectApiGo.Windows {
             if(args.Length==1 && args[0]=="--self-test") {
                 // Native CI test: instantiate the exact configurator and
                 // exercise its protected, read-only configuration transport.
-                try {using(var form=new ConfigWindow()) {if(!Native.Elevated || !Convert.ToBoolean(Native.Info()["configured"]))Environment.ExitCode=1;}}
+                try {using(var form=new ConfigWindow()) {if(!Native.Elevated || !Convert.ToBoolean(Native.Info()["configured"]) || !form.TestSpeechCatalogSelection())Environment.ExitCode=1;}}
                 catch {Environment.ExitCode=1;}
                 return;
             }

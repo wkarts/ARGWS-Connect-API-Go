@@ -18504,6 +18504,22 @@
         "x-connect-go-status": "native-optional-provider"
       }
     },
+    "/v1/speech/catalog": {
+      "get": {
+        "tags": ["Speech"],
+        "summary": "Consultar modelos e idiomas do provedor de transcrição",
+        "operationId": "get_v1_speech_catalog",
+        "description": "Extensão nativa administrativa, sem upload de áudio. OpenAI: consulta autenticada de modelos visíveis compatíveis com transcrição de arquivos, idiomas sugeridos. Google: autenticação OAuth da conta de serviço e catálogo documentado V1; não prova acesso à inferência. A chave administrativa não é encaminhada ao provedor.",
+        "security": [{"apiKey": []}],
+        "responses": {
+          "200": {"description": "Catálogo do provedor", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SpeechProviderCatalog"}}}},
+          "403": {"description": "Acesso administrativo exigido"},
+          "429": {"description": "Consulta em andamento ou limite temporário"},
+          "503": {"description": "Credencial, provedor ou consulta indisponível"}
+        },
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
     "/v1/speech/health": {
       "get": {
         "tags": [
@@ -26766,10 +26782,33 @@
           }
         }
       },
+      "SpeechProviderCatalog": {
+        "type": "object",
+        "properties": {
+          "provider": {"type": "string"},
+          "source": {"type": "string"},
+          "credentialVerified": {"type": "boolean", "description": "Confirma apenas a consulta de modelos ou autenticação OAuth, não inferência."},
+          "recommendedModel": {"type": "string"},
+          "notice": {"type": "string"},
+          "models": {"type": "array", "items": {"type": "object", "properties": {
+            "id": {"type": "string"},
+            "deprecated": {"type": "boolean"},
+            "languages": {"type": "array", "items": {"type": "object", "properties": {"code": {"type": "string"}, "label": {"type": "string"}}}}
+          }}}
+        }
+      },
       "SpeechHealth": {
         "type": "object",
         "additionalProperties": true,
         "properties": {
+          "brokerRequired": {"type": "boolean"},
+          "configurationReason": {"type": "string"},
+          "configurationMessage": {"type": "string"},
+          "credentialConfigured": {"type": "boolean"},
+          "ffmpegAvailable": {"type": "boolean"},
+          "recognitionVerified": {"type": "boolean"},
+          "lastFailureCode": {"type": "string"},
+          "language": {"type": "string"},
           "enabled": {
             "type": "boolean"
           },

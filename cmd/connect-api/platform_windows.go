@@ -45,6 +45,46 @@ func platformCommand(args []string) (bool, error) {
 			return true, err
 		}
 		return true, json.NewEncoder(os.Stdout).Encode(serviceConfigInfo(cfg))
+	case "--speech-catalog-config":
+		// Read a draft credential from stdin, never command arguments or logs.
+		// Retain the installed credential when blank; do not save this draft.
+		if len(args) != 1 || !windows.GetCurrentProcessToken().IsElevated() {
+			return true, errors.New("administrator elevation is required")
+		}
+		fields, err := decodeServiceFields(os.Stdin)
+		if err != nil {
+			return true, err
+		}
+		for key := range fields {
+			switch key {
+			case "SPEECH_PROVIDER", "SPEECH_MODEL", "SPEECH_LANGUAGE", "SPEECH_OPENAI_API_KEY", "SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON":
+			default:
+				return true, errors.New("unsupported speech configuration field")
+			}
+		}
+		old, err := readServiceConfig()
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return true, err
+		}
+		if old == nil {
+			old = map[string]string{}
+		}
+		for key, v := range fields {
+			if (key == "SPEECH_OPENAI_API_KEY" || key == "SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON") && len(v) == 0 {
+				continue
+			}
+			old[key] = v
+		}
+		if err = applyServiceEnvironment(old); err != nil {
+			return true, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		cat, err := connect.DiscoverSpeechCatalog(ctx)
+		if err != nil {
+			return true, err
+		}
+		return true, json.NewEncoder(os.Stdout).Encode(cat)
 	case "--test-service-config":
 		if len(args) != 1 || !windows.GetCurrentProcessToken().IsElevated() {
 			return true, errors.New("administrator elevation is required")

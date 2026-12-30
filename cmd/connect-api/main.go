@@ -3,6 +3,7 @@ package main
 import (
 	"connect-api-go/internal/connect"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -15,6 +16,19 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--speech-catalog" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		catalog, err := connect.DiscoverSpeechCatalog(ctx)
+		if err == nil {
+			err = json.NewEncoder(os.Stdout).Encode(catalog)
+		}
+		if err != nil {
+			slog.Error("speech catalog unavailable", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if handled, err := storageMigrationCommand(os.Args[1:]); handled {
 		if err != nil {
 			slog.Error("storage migration failed", "error", err)

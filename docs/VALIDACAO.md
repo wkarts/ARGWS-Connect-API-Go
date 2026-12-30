@@ -133,3 +133,8 @@ Testes sintéticos: duração e destino, concorrência/duplicidade, ACK correto/
 
 - Destinos numerados em uma única seção, navegação horizontal/teclado e seleção rápida, painel único, inclusão e remoção de destinos adicionais com persistência somente ao salvar. O principal permanece compatível com clientes existentes e pode ser desabilitado.
 - Até 512 destinos por instância, incluindo o principal; limites de payload, filtros, autorização, regras de fila e mídia global preservados. Teste de persistência cobre destino 444, fronteira 512, rejeição do excesso, atualização legada e remoção. Nenhuma entrega real foi disparada. A capacidade configurável não representa uma promessa de vazão de entregas simultâneas.
+
+### Transcrição em nuvem e catálogo
+
+- Diagnóstico real recebido da versão 0.6.17 não continha tentativa de transcrição. Corrigida interpretação incorreta de RabbitMQ ausente na integração com fila nativa: configuração local, credencial, FFmpeg, resultado de reconhecimento e falha são estados distintos. Sem envio de áudio ou chave real em testes.
+- Catálogo OpenAI consulta apenas /v1/models com filtro para transcrição de arquivo; Google valida credencial por OAuth e usa tabela oficial V1 de 30/12/2026, sem simular disponibilidade V2. Novo parâmetro languages[] para gpt-transcribe e compatibilidade language nos modelos anteriores. Idiomas BCP-47 no Google; pontuação apenas onde documentada. Windows permite selecionar modelo e idioma, importar JSON indicado pelo operador ou digitar códigos válidos; Docker usa ambiente e consulta administrativa.

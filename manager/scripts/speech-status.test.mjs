@@ -153,3 +153,14 @@ test('settings refresh replaces the startup snapshot and prevents overlapping re
   assert.equal(speechHealth.value, null)
   assert.equal(speechError.value, 'Consulta indisponível')
 })
+
+test('native cloud speech never requires RabbitMQ; readiness remains unverified until recognized', () => {
+  const cloud={...coldHealth,engine:'cloud:openai',brokerRequired:false,brokerConnected:false,recognitionVerified:false}
+  assert.equal(status.speechWorkerLabel(cloud,'transcription'),'Disponível sob demanda')
+  assert.match(status.speechPoolLabel(cloud),/nuvem disponível sob demanda/)
+  assert.equal(status.speechWorkerLabel({...cloud,lastFailureCode:'CLOUD_HTTP_429'},'transcription'),'Última transcrição falhou')
+  assert.match(status.speechPoolLabel({...cloud,lastFailureCode:'CLOUD_HTTP_429'}),/última transcrição falhou/)
+  assert.equal(status.speechWorkerLabel({...cloud,dictationEnabled:false},'dictation'),'Desativado')
+  assert.equal(status.speechWorkerLabel({...cloud,configurationReason:'SPEECH_OPENAI_CREDENTIAL_MISSING',state:'offline'},'transcription'),'Chave OpenAI não configurada')
+  assert.match(status.speechPoolLabel({...cloud,configurationReason:'SPEECH_FFMPEG_MISSING',configurationMessage:'FFmpeg não foi encontrado.',state:'offline'}),/FFmpeg/)
+})
