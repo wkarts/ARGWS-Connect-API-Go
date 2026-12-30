@@ -11,36 +11,51 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-func TestSendRecipientCanonicalPhone(t *testing.T) {
+func TestSendRecipientExactPhone(t *testing.T) {
 	ctx := context.Background()
 	requested := types.NewJID("5511999990000", types.DefaultUserServer)
-	canonical := types.NewJID("551199990000", types.DefaultUserServer)
+	other := types.NewJID("551199990000", types.DefaultUserServer)
 	lid := types.NewJID("1234567890", types.HiddenUserServer)
-	noCache := func(context.Context, types.JID) (types.JID, error) { return types.EmptyJID, nil }
-	tests := []struct {
-		name string
-		rows []types.IsOnWhatsAppResponse
-		want types.JID
+	cases := []struct {
+		name   string
+		rows   []types.IsOnWhatsAppResponse
+		stored types.JID
+		info   types.JID
+		ok     bool
 	}{
-		{"canonical phone from provider", []types.IsOnWhatsAppResponse{{Query: "+" + requested.User, JID: lid, PhoneNumber: canonical, IsIn: true}}, canonical},
-		{"exact canonical LID", []types.IsOnWhatsAppResponse{{Query: requested.User, JID: lid, IsIn: true}}, lid},
-		{"exact phone with omitted query", []types.IsOnWhatsAppResponse{{JID: requested, IsIn: true}}, requested},
-		{"not registered", []types.IsOnWhatsAppResponse{{Query: requested.User, JID: requested}}, types.EmptyJID},
-		{"unrelated response", []types.IsOnWhatsAppResponse{{Query: canonical.User, JID: lid, PhoneNumber: canonical, IsIn: true}}, types.EmptyJID},
-		{"ambiguous response", []types.IsOnWhatsAppResponse{{Query: requested.User, JID: canonical, IsIn: true}, {Query: requested.User, JID: requested, IsIn: true}}, types.EmptyJID},
+		{"exact PN/LID", []types.IsOnWhatsAppResponse{{Query: "+" + requested.User, JID: lid, PhoneNumber: requested, IsIn: true}}, lid, types.EmptyJID, true},
+		{"exact PN fallback GetUserInfo", []types.IsOnWhatsAppResponse{{Query: requested.User, JID: requested, IsIn: true}}, lid, lid, true},
+		{"canonical PN differs", []types.IsOnWhatsAppResponse{{Query: requested.User, JID: lid, PhoneNumber: other, IsIn: true}}, lid, types.EmptyJID, false},
+		{"PN not confirmed", []types.IsOnWhatsAppResponse{{Query: requested.User, JID: lid, IsIn: true}}, lid, types.EmptyJID, false},
+		{"stored mapping mismatch", []types.IsOnWhatsAppResponse{{Query: requested.User, JID: lid, PhoneNumber: requested, IsIn: true}}, types.EmptyJID, types.EmptyJID, false},
+		{"query mismatch", []types.IsOnWhatsAppResponse{{Query: other.User, JID: lid, PhoneNumber: requested, IsIn: true}}, lid, types.EmptyJID, false},
+		{"not registered", []types.IsOnWhatsAppResponse{{Query: requested.User, JID: requested}}, types.EmptyJID, types.EmptyJID, false},
 	}
-	for _, tt := range tests {
+	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			n := 0
-			got, err := resolveSendRecipient(ctx, requested, noCache, func(_ context.Context, nums []string) ([]types.IsOnWhatsAppResponse, error) {
+			got, err := resolveSendRecipient(ctx, requested, func(_ context.Context, pn types.JID) (types.JID, error) {
+				if pn != requested {
+					t.Fatal("PN changed")
+				}
 				n++
+				if n == 1 {
+					return types.EmptyJID, nil
+				}
+				return tt.stored, nil
+			}, func(_ context.Context, nums []string) ([]types.IsOnWhatsAppResponse, error) {
 				if len(nums) != 1 || nums[0] != "+"+requested.User {
-					t.Fatalf("must query exact requested number only")
+					t.Fatal("lookup changed PN")
 				}
 				return tt.rows, nil
+			}, func(_ context.Context, jids []types.JID) (map[types.JID]types.UserInfo, error) {
+				if len(jids) != 1 || jids[0] != requested {
+					t.Fatal("userInfo changed PN")
+				}
+				return map[types.JID]types.UserInfo{requested: {LID: tt.info}}, nil
 			})
-			if got != tt.want || (err != nil) != tt.want.IsEmpty() || n != 1 {
-				t.Fatalf("recipient resolution mismatch: %v %v", got, err)
+			if tt.ok && (err != nil || got != requested) || !tt.ok && (err == nil || !got.IsEmpty()) {
+				t.Fatalf("unexpected resolution: %v %v", got, err)
 			}
 		})
 	}
@@ -48,12 +63,19 @@ func TestSendRecipientCanonicalPhone(t *testing.T) {
 		t.Fatal("unnecessary lookup")
 		return nil, nil
 	}
-	got, err := resolveSendRecipient(ctx, requested, func(context.Context, types.JID) (types.JID, error) { return lid, nil }, neverLookup)
+	neverInfo := func(context.Context, []types.JID) (map[types.JID]types.UserInfo, error) {
+		t.Fatal("unnecessary user info")
+		return nil, nil
+	}
+	got, err := resolveSendRecipient(ctx, requested, func(context.Context, types.JID) (types.JID, error) { return lid, nil }, neverLookup, neverInfo)
 	if got != requested || err != nil {
-		t.Fatal("cached direct identity changed")
+		t.Fatal("cached identity changed")
 	}
 	group := types.NewJID("1234567890", types.GroupServer)
-	got, err = resolveSendRecipient(ctx, group, noCache, neverLookup)
+	got, err = resolveSendRecipient(ctx, group, func(context.Context, types.JID) (types.JID, error) {
+		t.Fatal("unexpected cache")
+		return types.EmptyJID, nil
+	}, neverLookup, neverInfo)
 	if got != group || err != nil {
 		t.Fatal("group identity changed")
 	}

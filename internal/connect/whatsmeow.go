@@ -143,6 +143,8 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		w.setConnectionFailure("pairing-failed")
 	case *events.ClientOutdated:
 		w.setConnectionFailure("client-outdated")
+	case *events.StreamReplaced:
+		w.setConnectionFailure("stream-replaced")
 	case *events.ConnectFailure:
 		w.setConnectionFailure("connect-failed")
 	case *events.TemporaryBan:
@@ -375,7 +377,7 @@ func (w *WA) cancelConnection() {
 func (w *WA) State() string {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	if w.client != nil && w.client.IsLoggedIn() && w.client.IsConnected() {
+	if w.state == "open" && w.client != nil && w.client.IsLoggedIn() && w.client.IsConnected() {
 		return "open"
 	}
 	if w.state == "open" {
@@ -605,7 +607,7 @@ func (w *WA) Close() error {
 func (w *WA) clientOpen() (*whatsmeow.Client, error) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	if w.closed || w.client == nil || !w.client.IsLoggedIn() || !w.client.IsConnected() {
+	if w.closed || w.state != "open" || w.client == nil || !w.client.IsLoggedIn() || !w.client.IsConnected() {
 		return nil, ErrDisconnected
 	}
 	return w.client, nil
@@ -745,7 +747,7 @@ func (w *WA) Send(ctx context.Context, op string, r Request) (Message, error) {
 		return Message{}, e
 	}
 	if op != "sendReaction" && op != "sendStatus" {
-		j, e = resolveSendRecipient(ctx, j, c.Store.LIDs.GetLIDForPN, c.IsOnWhatsApp)
+		j, e = resolveSendRecipient(ctx, j, c.Store.LIDs.GetLIDForPN, c.IsOnWhatsApp, c.GetUserInfo)
 		if e != nil {
 			return Message{}, e
 		}
