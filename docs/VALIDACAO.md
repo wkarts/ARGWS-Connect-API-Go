@@ -128,3 +128,8 @@ Testes sintéticos: duração e destino, concorrência/duplicidade, ACK correto/
 - Recusa remota explícita de dispositivo verificado é terminal; apenas ocupado/indisponível são agregados entre dispositivos ofertados, conforme referência anterior. A confirmação e o escopo do dispositivo selecionado permanecem exigidos.
 - Recepção de vídeo: assinaturas de SSRC primário/RTX para candidatos do interlocutor previamente verificados, feedback de quadro-chave limitado antes de IDR autenticado, cache SPS/PPS por SSRC limitado e correspondência dos identificadores do slice. Sem reinicializar antirreplay ou relaxar SRTP. Contadores técnicos locais de RTP, autenticação, quadros/filas, RTX e feedback, sem payloads ou credenciais.
 - A causa externa específica do vídeo remoto ainda não foi demonstrada; novos testes isolados e diagnóstico permitem homologação discriminada. Não foi efetuada chamada real neste ambiente.
+
+## Candidato 0.6.19 — subguias de webhook
+
+- Destinos numerados em uma única seção, navegação horizontal/teclado e seleção rápida, painel único, inclusão e remoção de destinos adicionais com persistência somente ao salvar. O principal permanece compatível com clientes existentes e pode ser desabilitado.
+- Até 512 destinos por instância, incluindo o principal; limites de payload, filtros, autorização, regras de fila e mídia global preservados. Teste de persistência cobre destino 444, fronteira 512, rejeição do excesso, atualização legada e remoção. Nenhuma entrega real foi disparada. A capacidade configurável não representa uma promessa de vazão de entregas simultâneas.

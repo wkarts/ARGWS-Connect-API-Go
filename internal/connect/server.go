@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/google/uuid"
 	"io"
 	"log/slog"
@@ -24,8 +25,11 @@ import (
 	"time"
 )
 
-const Version = "0.6.18"
+const Version = "0.6.19"
 const maxBody = 30 << 20
+
+// Keep an explicit fan-out bound; the primary is part of this total.
+const maxWebhooksPerInstance = 512
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
@@ -1377,8 +1381,8 @@ func webhookConfig(old Webhook, b WebhookInput) (Webhook, error) {
 		v.Events = []string{}
 	}
 	if b.Additional != nil {
-		if len(*b.Additional) > 10 {
-			return old, bad("at most 10 additional targets")
+		if len(*b.Additional) >= maxWebhooksPerInstance {
+			return old, bad(fmt.Sprintf("at most %d additional targets", maxWebhooksPerInstance-1))
 		}
 		v.Additional = append([]Target{}, (*b.Additional)...)
 		hasFilters := false

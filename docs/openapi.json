@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go",
-    "version": "0.6.18",
+    "version": "0.6.19",
     "description": "Contrato de referência: 290 de 302 operações implementadas ou adaptadas, 4 pendentes, 8 operações externas Meta desativadas (501). Cloud API interna usa WhatsMeow e token local; VoIP experimental habilitado com codec MLow, sem homologação real. Find Hub nativo experimental permite apenas catálogo autorizado; as 44 rotas externas de compatibilidade permanecem separadas."
   },
   "servers": [
@@ -22089,7 +22089,7 @@
         ],
         "summary": "Configurar webhook principal e destinos adicionais",
         "operationId": "post_webhook_set_instancename",
-        "description": "Até dez destinos adicionais independentes. Cada destino aceita phoneNumbers (lista vazia sem filtro). Se additionalTargets for omitido, a lista atual permanece; envie [] para removê-la. Requisições HTTP 404 do receptor não são repetidas. Consulte docs/guides/webhooks.md.\n\nConnect API Go: Go nativo; homologação real pendente\n\nDetalhes:  Enriquecimento base64 opcional, até 10 MiB por mídia; queue pelo menos uma vez.",
+        "description": "Até 511 destinos adicionais independentes (512 destinos incluindo o principal). Cada destino aceita phoneNumbers (lista vazia sem filtro). Se additionalTargets for omitido, a lista atual permanece; envie [] para removê-la. Requisições HTTP 404 do receptor não são repetidas. Consulte docs/guides/webhooks.md.\n\nConnect API Go: Go nativo; homologação real pendente\n\nDetalhes:  Enriquecimento base64 opcional, até 10 MiB por mídia; queue pelo menos uma vez.",
         "parameters": [
           {
             "name": "instanceName",
@@ -22925,7 +22925,7 @@
               },
               "additionalTargets": {
                 "type": "array",
-                "maxItems": 10,
+                "maxItems": 511,
                 "items": {
                   "$ref": "#/components/schemas/WebhookAdditionalTarget"
                 }
