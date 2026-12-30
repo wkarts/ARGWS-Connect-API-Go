@@ -79,7 +79,8 @@ test('dedicated account card renders without phone/message counts or send-test a
   const card = component('src/components/FindHubInstanceCard.vue', {
     './AppIcon.vue': Stub, './InstanceToken.vue': Stub, './StatusPill.vue': Stub, './FindHubTrackingModal.vue': Stub, './FindHubPositionDetails.vue': Stub,
     '@/services/findhub-live-state': load('src/services/findhub-live-state.ts'),
-    '@/services/connect': { connect: { findHubStream: () => new Promise(() => {}) } },
+    '@/services/findhub-native-state': load('src/services/findhub-native-state.ts'),
+    '@/services/connect': { connect: { findHubAuthStatus: async () => ({adapter:'native_catalogue'}), findHubStream: () => { throw new Error('native card must not open stream') } } },
     '@/services/findhub-channel': channel,
     'vue-router': { useRouter: () => ({ push() {} }) },
   }, true);

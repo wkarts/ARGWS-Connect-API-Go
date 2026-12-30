@@ -26,12 +26,16 @@ import { connect } from '@/services/connect'
 import { friendlyError } from '@/services/errors'
 import { featureEnabled } from '@/config/runtime'
 import { findHubPath, isFindHub } from '@/services/findhub-channel'
+import { nativeCataloguePresentation, officialFindHubUrl, externalTrackingAllowed } from '@/services/findhub-native-state'
 const route = useRoute(), router = useRouter()
 const id = computed(() => String(route.params.id))
 const section = computed(() => String(route.params.section || 'conta'))
 const instance = ref<any>(null), auth = ref<any>(null), devices = ref<any[]>([]), history = ref<any[]>([])
 const protocolInventory = ref<any>(null)
 const nativeMode = computed(() => auth.value?.adapter === 'native_catalogue')
+const externalMode = computed(() => externalTrackingAllowed(auth.value))
+const nativePresentation = computed(() => nativeCataloguePresentation(auth.value))
+const nativeCatalogueLoaded = ref(false)
 const busy = ref(false), error = ref(''), feedback = ref(''), chosen = ref(''), confirm = ref<'disconnect'|'delete'|null>(null)
 const reconciliationBusy = ref(false), reconciliationResult = ref<any>(null)
 function reconciliationTimestamp(value: any) { return Date.parse(value?.completedAt || value?.startedAt || '') || 0 }
@@ -50,7 +54,7 @@ let stream: AbortController | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 function stopStream() { stream?.abort(); stream=null; if(reconnectTimer) clearTimeout(reconnectTimer); reconnectTimer=null }
 function startStream() {
-  stopStream(); if(nativeMode.value) return
+  stopStream(); if(!externalTrackingAllowed(auth.value)) return
   const currentId = id.value, abort = new AbortController(); stream=abort
   let failures = 0
   const open = async () => {
@@ -69,7 +73,7 @@ function startStream() {
     } catch(e) {
       if(abort.signal.aborted) return
       streamState.value='Realtime interrompido — reconectando'
-      if((e as any)?.status===401 || (e as any)?.status===403) { streamState.value='Acesso ao realtime não autorizado'; return }
+      if([401,403,501].includes((e as any)?.status)) { streamState.value='Acompanhamento em tempo real indisponível'; return }
       failures=Math.min(failures+1,5)
     }
     if(!abort.signal.aborted) reconnectTimer=setTimeout(() => { void open() },Math.min(60000,2000*2**failures))
@@ -145,9 +149,9 @@ const protocolStatusLabel = (value: string) => ({
 const protocolArtifacts = computed<any[]>(() => protocolInventory.value?.artifacts || [])
 const protocolSchemas = computed<any[]>(() => protocolInventory.value?.schemas || [])
 async function load() {
+  const currentId = id.value
   busy.value = true; error.value = ''
   try {
-    const currentId = id.value
     const data = await connect.connection(currentId)
     if (!isFindHub(data)) { await router.replace('/findhub'); return }
     const status = await connect.findHubAuthStatus(currentId)
@@ -155,7 +159,19 @@ async function load() {
     if (status?.adapter === 'native_catalogue') {
       stopStream()
       instance.value=data; auth.value=status; protocolInventory.value=null; snapshot.value=null
-      devices.value = status?.catalogueReady || status?.state === 'CATALOGUE_STALE' ? await connect.findHubDevices(currentId) : []
+      nativeCatalogueLoaded.value=false
+      devices.value=[]
+      if (nativeCataloguePresentation(status).canRead) {
+        const catalogue = await connect.findHubDevices(currentId)
+        if (currentId !== id.value) return
+        devices.value = catalogue
+        nativeCatalogueLoaded.value = true
+      }
+      return
+    }
+    if (!externalTrackingAllowed(status)) {
+      stopStream(); instance.value=data; auth.value=status || {}; devices.value=[]; snapshot.value=null
+      error.value='Modo desta instância não confirmado. Atualize o estado antes de abrir recursos de localização.'
       return
     }
     const [list, protocols] = await Promise.all([
@@ -168,8 +184,8 @@ async function load() {
     await reloadSnapshot()
     await loadSelected()
     startStream()
-  } catch (e) { error.value = friendlyError(e) }
-  finally { busy.value = false }
+  } catch (e) { if(currentId===id.value) error.value = friendlyError(e) }
+  finally { if(currentId===id.value) busy.value = false }
 }
 async function loadSelected() {
   history.value = []
@@ -188,10 +204,22 @@ async function loadSelected() {
   } catch (e) { error.value = friendlyError(e) }
 }
 async function refreshDevices() {
+  if (busy.value || (nativeMode.value && !nativePresentation.value.canRefresh)) return
+  const currentId = id.value, wasNative = nativeMode.value
   busy.value = true; error.value = ''
-  try { devices.value = await connect.findHubRefreshDevices(id.value); if(nativeMode.value) await load() }
-  catch (e) { error.value = friendlyError(e) }
-  finally { busy.value = false }
+  try {
+    const refreshed = await connect.findHubRefreshDevices(currentId)
+    if(currentId!==id.value) return
+    devices.value = refreshed
+    if(wasNative) await load()
+  } catch (e) {
+    if(currentId!==id.value) return
+    const message = friendlyError(e)
+    // A rejected refresh can transition the backend to AUTH_REQUIRED or STALE.
+    // Reload the status/projection only; do not retry the provider operation.
+    if(wasNative) await load()
+    if(currentId===id.value) error.value = message
+  } finally { if(currentId===id.value) busy.value = false }
 }
 async function reconnectStoredAccount() {
   if (busy.value) return
@@ -296,7 +324,7 @@ async function accountAction() {
   } catch (e) { error.value = friendlyError(e) }
   finally { busy.value = false }
 }
-watch(id, () => { stopStream(); auth.value=null;instance.value=null; snapshot.value=null; chosen.value=''; reconciliationResult.value=null; error.value=''; feedback.value=''; void load() })
+watch(id, () => { stopStream(); auth.value=null;instance.value=null; snapshot.value=null; devices.value=[]; nativeCatalogueLoaded.value=false; chosen.value=''; reconciliationResult.value=null; error.value=''; feedback.value=''; void load() })
 watch(section, () => { error.value=''; feedback.value=''; void loadSelected() })
 onMounted(() => { void load() })
 onBeforeUnmount(() => { sequence++; stopStream() })
@@ -304,26 +332,35 @@ onBeforeUnmount(() => { sequence++; stopStream() })
 <template>
   <FindHubShell>
     <template v-if="nativeMode">
-      <PageHeader :title="instance?.name || 'Google Find Hub'" description="Catálogo nativo experimental">
-        <button class="btn ghost" :disabled="busy" @click="load">Atualizar</button>
-        <button class="btn primary" :disabled="busy || !auth?.linked" @click="refreshDevices">Consultar catálogo</button>
-        <button class="btn ghost" :disabled="busy || !auth?.linked" @click="confirm='disconnect'">Desvincular</button>
+      <PageHeader :title="instance?.name || 'Google Find Hub'" description="Catálogo nativo experimental · sem rastreamento integrado">
+        <button class="btn ghost" :disabled="busy" @click="load">Atualizar estado</button>
+        <button class="btn primary" :disabled="busy || !nativePresentation.canRefresh" @click="refreshDevices">Consultar catálogo</button>
+        <button class="btn ghost" :disabled="busy || !nativePresentation.linked" @click="confirm='disconnect'">Desvincular</button>
       </PageHeader>
       <div v-if="error" class="alert error" role="alert">{{ error }}</div>
-      <PanelCard title="Conta autorizada" description="O catálogo não estabelece uma conexão de rastreamento em tempo real.">
-        <p>{{ auth?.email || 'Nenhuma conta vinculada' }}</p>
-        <p>{{ auth?.catalogueReady ? 'Catálogo verificado' : 'Aguardando verificação autorizada' }}</p>
-        <p v-if="auth?.cataloguePartial" class="muted">Catálogo parcial: dispositivos anteriores são preservados.</p>
-        <p v-if="!auth?.linked">O vínculo desta versão é feito por uma integração de credenciais já autorizadas. O navegador, localização, som e rastreamento nativos ainda não estão disponíveis.</p>
+      <PanelCard title="Autorização da conta" description="Este catálogo roda no próprio Connect|API Go, sem serviço adicional no Windows ou Docker.">
+        <div class="detail-list">
+          <div><span>{{ nativePresentation.linked ? 'Conta cadastrada' : 'Conta indicada' }}</span><strong>{{ auth?.email || 'Nenhuma' }}</strong></div>
+          <div><span>Estado</span><strong>{{ nativePresentation.label }}</strong></div>
+          <div><span>Última verificação</span><strong>{{ stamp(auth?.verifiedAt) }}</strong></div>
+        </div>
+        <p v-if="nativePresentation.stale" class="alert">O catálogo local está desatualizado; os dados exibidos não confirmam a disponibilidade atual dos dispositivos.</p>
+        <p v-if="auth?.cataloguePartial && nativePresentation.canRead" class="muted">Catálogo parcial: dispositivos anteriores são preservados.</p>
+        <p v-if="!nativePresentation.canRead" class="muted">Ainda não há autorização verificada disponível para consulta. O login integrado não está implementado: o Google não disponibiliza uma API pública de catálogo pessoal para este tipo de aplicação. Uma integração que já tenha provisionamento legítimo e autorizado pode utilizar o contrato administrativo existente, mas esta tela não coleta senhas, cookies ou tokens Google.</p>
         <InstanceToken :instance-id="id" :instance-name="instance?.name || id" />
       </PanelCard>
+      <PanelCard title="Acessar sua conta no Google" description="Use o serviço oficial para localizar ou tocar seus próprios dispositivos autorizados.">
+        <a class="btn primary" :href="officialFindHubUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Abrir Google Find Hub oficial</a>
+        <p class="muted top-gap">Abre o site Google em outra aba. A autenticação ocorre diretamente com o Google; não vincula esta instância, não transmite credenciais ao Connect|API e não importa dispositivos ou posições. Localização, som e rastreamento nativos permanecem indisponíveis neste modo.</p>
+      </PanelCard>
       <PanelCard title="Dispositivos da conta">
-        <div v-if="devices.length" class="findhub-table"><table><thead><tr><th>Nome</th><th>Tipo</th><th>Modelo</th><th>Bateria</th></tr></thead><tbody><tr v-for="device in devices" :key="device.id"><td>{{ device.name }}</td><td>{{ deviceType(device.deviceType) }}</td><td>{{ device.model || 'Não informado' }}</td><td>{{ batteryTierLabel(device.batteryTier) }}</td></tr></tbody></table></div>
-        <p v-else>Nenhum catálogo verificado disponível.</p>
+        <div v-if="nativeCatalogueLoaded && devices.length" class="findhub-table"><table><thead><tr><th>Nome</th><th>Tipo</th><th>Modelo</th><th>Bateria</th></tr></thead><tbody><tr v-for="device in devices" :key="device.id"><td>{{ device.name }}</td><td>{{ deviceType(device.deviceType) }}</td><td>{{ device.model || 'Não informado' }}</td><td>{{ batteryTierLabel(device.batteryTier) }}</td></tr></tbody></table></div>
+        <p v-else-if="nativeCatalogueLoaded">Nenhum dispositivo retornado no catálogo {{ nativePresentation.stale ? 'local' : 'verificado' }}.</p>
+        <p v-else>Catálogo verificado não disponível para exibição.</p>
       </PanelCard>
       <AppModal :open="confirm==='disconnect'" title="Desvincular conta Google" @close="confirm=null"><p>Remove as credenciais locais e preserva os dados cifrados desta instância.</p><template #footer><button class="btn ghost" @click="confirm=null">Cancelar</button><button class="btn primary" :disabled="busy" @click="accountAction">Desvincular</button></template></AppModal>
     </template>
-    <template v-else>
+    <template v-else-if="externalMode">
     <PageHeader :title="section==='conta' ? instance?.name || 'Google Find Hub' : editableSection ? 'Configurações da instância' : activeNavigation?.label || 'Google Find Hub'" :description="section==='conta' ? 'Conexão, dispositivos, integrações e configurações desta instância.' : `${instance?.name || 'Google Find Hub'} · Google Find Hub`">
       <template v-if="section==='conta'">
         <button class="btn primary" :disabled="!connected" @click="showTracking()"><AppIcon name="location" :size="16"/>Rastrear em tempo real</button>
@@ -461,6 +498,13 @@ onBeforeUnmount(() => { sequence++; stopStream() })
     </div>
     <FindHubTrackingModal :open="trackingOpen" :instance-id="id" :initial-device="trackingDevice" @close="trackingOpen=false" />
     <AppModal :open="confirm!==null" :title="confirm==='delete' ? 'Excluir instância Google Find Hub' : 'Desvincular conta Google'" :subtitle="confirm==='delete' ? 'Esta é a única operação que remove definitivamente os dados locais.' : 'Somente as credenciais Google serão removidas; os dados locais serão preservados.'" @close="confirm=null"><p v-if="confirm==='delete'">A exclusão remove definitivamente credenciais, catálogo de dispositivos, histórico de posições, rastreamento, avatares e vínculos locais desta instância. Nenhum dispositivo físico será apagado no Google. Use o backup da stack se precisar de possibilidade de recuperação.</p><p v-else>Desvincular encerra a conexão e remove somente as credenciais Google. A instância, os dispositivos, o histórico, o rastreamento, as configurações e os vínculos Traccar permanecem armazenados para que a mesma conta possa ser conectada novamente.</p><template #footer><button class="btn ghost" :disabled="busy" @click="confirm=null">Cancelar</button><button :class="['btn',confirm==='delete' ? 'danger' : 'primary']" :disabled="busy" @click="accountAction">{{ confirm==='delete' ? 'Excluir definitivamente' : 'Desvincular preservando dados' }}</button></template></AppModal>
+    </template>
+    <template v-else>
+      <PageHeader title="Google Find Hub" description="Modo da instância ainda não confirmado">
+        <button class="btn ghost" :disabled="busy" @click="load">Atualizar estado</button>
+      </PageHeader>
+      <div v-if="error" class="alert error" role="alert">{{ error }}</div>
+      <p v-else role="status">Verificando o modo da instância. Nenhum acompanhamento em tempo real foi iniciado.</p>
     </template>
   </FindHubShell>
 </template>

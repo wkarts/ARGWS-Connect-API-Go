@@ -648,8 +648,14 @@ export const current = {
     return withInstance(id, async (_item, name, token) => api<any>(`/findhub/traccar/provision/${encodeURIComponent(deviceId)}/${encodeURIComponent(name)}`, { token, method: 'POST', timeout: 125000 }))
   },
   async findHubStream(id: string, signal: AbortSignal, onEvent: (event: any) => void) {
-    const { readFindHubStream } = await import('./findhub-stream')
     return withInstance(id, async (_item, name, token) => {
+      // Backend status is the authority for the external-only realtime transport.
+      // Unknown/native mode never sends a tracking stream request or retries a 501.
+      const status = await api<any>(`/findhub/auth/status/${encodeURIComponent(name)}`, { token })
+      if(signal.aborted) return
+      if(status?.adapter !== 'external-findhub' && status?.adapter !== 'external')
+        throw new CurrentApiError('Acompanhamento em tempo real indisponível neste modo.', 501)
+      const { readFindHubStream } = await import('./findhub-stream')
       const response = await fetch(`${runtime.apiBaseUrl}/findhub/tracking/stream/${encodeURIComponent(name)}`, {
         credentials: 'same-origin', headers: { apikey: token || accessCode, Accept: 'text/event-stream' }, signal,
       })

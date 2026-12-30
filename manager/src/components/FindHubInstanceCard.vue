@@ -9,9 +9,12 @@ import FindHubPositionDetails from './FindHubPositionDetails.vue'
 import { applyFindHubUpdate } from '@/services/findhub-live-state'
 import { connect } from '@/services/connect'
 import { findHubPath } from '@/services/findhub-channel'
+import { externalTrackingAllowed, nativeCataloguePresentation } from '@/services/findhub-native-state'
 import type { ConnectionItem } from '@/types/domain'
 const props = defineProps<{ item: ConnectionItem }>()
-const router = useRouter(), snapshot = ref<any>(null)
+const router = useRouter(), snapshot = ref<any>(null), authStatus = ref<any>(null)
+const nativeStatus = computed(() => nativeCataloguePresentation(authStatus.value))
+const externalMode = computed(() => externalTrackingAllowed(authStatus.value))
 const trackingOpen = ref(false)
 const status = computed(() => snapshot.value ? snapshot.value.connected ? 'connected' : 'disconnected' : 'unknown')
 const selectedDeviceId = ref(''), streamState = ref('Conectando atualizações…')
@@ -21,10 +24,22 @@ function stopStream() { stream?.abort(); stream = null; if (retry) clearTimeout(
 watch(() => [props.item.id, props.item.updatedAt], async () => {
   stopStream()
   const id = props.item.id, controller = new AbortController()
-  stream = controller; snapshot.value = null; selectedDeviceId.value = ''; streamState.value = 'Conectando atualizações…'
+  stream = controller; snapshot.value = null; authStatus.value = null; trackingOpen.value=false; selectedDeviceId.value = ''; streamState.value = 'Verificando modo da instância…'
+  try {
+    const state = await connect.findHubAuthStatus(id)
+    if(controller.signal.aborted || props.item.id !== id) return
+    authStatus.value = state
+    if(!externalTrackingAllowed(state)) {
+      streamState.value = state?.adapter === 'native_catalogue' ? nativeStatus.value.label : 'Modo não confirmado'
+      return
+    }
+  } catch {
+    if(!controller.signal.aborted) streamState.value = 'Modo não confirmado'
+    return
+  }
   let failures = 0
   const open = async () => {
-    if (controller.signal.aborted) return
+    if (controller.signal.aborted || !externalTrackingAllowed(authStatus.value)) return
     try {
       await connect.findHubStream(id, controller.signal, event => {
         if (controller.signal.aborted || props.item.id !== id) return
@@ -33,7 +48,7 @@ watch(() => [props.item.id, props.item.updatedAt], async () => {
       })
     } catch (error) {
       if (controller.signal.aborted) return
-      if ([401, 403].includes((error as any)?.status)) { snapshot.value = null; streamState.value = 'Acesso não autorizado'; return }
+      if ([401, 403, 501].includes((error as any)?.status)) { snapshot.value = null; streamState.value = 'Acompanhamento indisponível'; return }
       failures = Math.min(failures + 1, 5)
     }
     if (!controller.signal.aborted) {
@@ -51,10 +66,10 @@ const count = (key: string) => snapshot.value?.counts?.[key]?.toLocaleString('pt
     <div class="instance-card-head">
       <div class="instance-avatar"><AppIcon name="location" :size="22" /></div>
       <div><strong>{{ item.name }}</strong><span>Conta Google · Canal de localização</span></div>
-      <StatusPill :status="status" :label="!snapshot ? 'Não verificado' : undefined" />
+      <StatusPill :status="status" :label="authStatus?.adapter === 'native_catalogue' ? nativeStatus.label : !snapshot ? 'Não verificado' : undefined" />
     </div>
     <div class="provider-row"><span>Provider</span><strong>Google Find Hub</strong></div>
-    <div class="instance-number">{{ snapshot?.email || 'Conta ainda não vinculada' }}</div>
+    <div class="instance-number">{{ snapshot?.email || authStatus?.email || 'Conta ainda não vinculada' }}</div>
     <InstanceToken :instance-id="item.id" :instance-name="item.name" />
     <div class="instance-stats">
       <div><b>{{ count('devices') }}</b><span>Dispositivos</span></div>
@@ -68,11 +83,12 @@ const count = (key: string) => snapshot.value?.counts?.[key]?.toLocaleString('pt
       <small class="muted" role="status">{{ streamState }}</small>
     </div>
     <footer class="instance-card-actions" @click.stop>
-      <button class="card-link" type="button" @click="trackingOpen=true">Rastrear Real Time</button>
+      <button v-if="externalMode" class="card-link" type="button" @click="trackingOpen=true">Rastrear Real Time</button>
+      <span v-else class="muted">{{ streamState }}</span>
       <button class="card-link" type="button" @click="router.push(findHubPath(item.id))">Abrir <AppIcon name="arrow" :size="15" /></button>
     </footer>
   </article>
-  <FindHubTrackingModal :open="trackingOpen" :instance-id="item.id" :initial-device="selectedDevice?.id" @close="trackingOpen=false" />
+  <FindHubTrackingModal v-if="externalMode" :open="trackingOpen" :instance-id="item.id" :initial-device="selectedDevice?.id" @close="trackingOpen=false" />
 </template>
 <style scoped>
 .card-position{margin-top:12px}.findhub-card{display:flex;flex-direction:column}.instance-card-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:auto;padding-top:13px}.card-link{border:0;background:transparent;padding:0;min-height:24px;line-height:1.4;margin-top:0}.card-link:hover{text-decoration:underline}.card-link:focus-visible{outline:2px solid var(--primary);outline-offset:4px}

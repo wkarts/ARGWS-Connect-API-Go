@@ -51,3 +51,46 @@ test('enrollment failure is not retried with alternate credentials',async()=>{
   await assert.rejects(h.api.findHubAuthStart('own','owner@example.invalid'))
   assert.equal(h.requests.filter(r=>r.path.includes('/auth/start/')).length,1)
 })
+
+const nativeStateSource = stripTypeScriptTypes(readFileSync(new URL('../src/services/findhub-native-state.ts', import.meta.url), 'utf8'), { mode: 'transform' })
+  .replace(/^export /gm, '')
+const nativeStateContext = {}
+vm.runInNewContext(nativeStateSource + '\n globalThis.present = nativeCataloguePresentation; globalThis.url = officialFindHubUrl; globalThis.external = externalTrackingAllowed;', nativeStateContext)
+
+test('only a verified or stale previously authorized native catalogue can be queried', () => {
+  for (const state of ['WAITING_AUTH','AUTH_REQUIRED','VERIFYING','REFRESHING','UNKNOWN']) {
+    const p = nativeStateContext.present({state,linked:true,catalogueReady:false})
+    assert.equal(p.canRead,false,state)
+    assert.equal(p.canRefresh,false,state)
+  }
+  assert.equal(nativeStateContext.present({state:'CATALOGUE_READY',linked:false,catalogueReady:true}).canRefresh,false)
+  assert.equal(nativeStateContext.present({state:'CATALOGUE_READY',linked:true,catalogueReady:false}).canRefresh,false)
+  assert.equal(nativeStateContext.present({state:'CATALOGUE_READY',linked:true,catalogueReady:true}).canRefresh,true)
+  assert.equal(nativeStateContext.present({state:'CATALOGUE_STALE',linked:true}).stale,true)
+  assert.equal(nativeStateContext.present({state:'CATALOGUE_STALE',linked:false}).canRead,false)
+})
+test('native Manager offers direct official Google access without credential or callback handling', () => {
+  const view = readFileSync(new URL('../src/views/FindHubView.vue',import.meta.url),'utf8')
+  const native = view.split('<template v-if="nativeMode">')[1].split('<template v-else>')[0]
+  assert.equal(nativeStateContext.url,'https://android.com/find')
+  assert.match(native, /:href="officialFindHubUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"/)
+  assert.match(native, /não vincula esta instância/)
+  assert.doesNotMatch(native, /FindHubBrowserAuth|findHubAuthStart|findHubImportCredentials|accountToken|androidId|bridgeToken/)
+  assert.match(native, /!nativePresentation\.canRefresh/)
+  assert.match(view, /watch\(id, \(\) => \{[^\n]*devices\.value=\[\]/)
+})
+
+test('realtime streams require the explicitly identified external mode; never native or unknown', () => {
+  for(const status of [undefined,null,{}, {adapter:'native_catalogue'}, {adapter:'untrusted'}, {linked:true}])
+    assert.equal(nativeStateContext.external(status), false)
+  assert.equal(nativeStateContext.external({adapter:'external-findhub'}), true)
+  for(const file of ['views/FindHubView.vue','components/FindHubInstanceCard.vue','components/FindHubTrackingModal.vue']) {
+    const source = readFileSync(new URL('../src/'+file, import.meta.url), 'utf8')
+    assert.match(source, /externalTrackingAllowed/)
+    assert.match(source, /501/)
+  }
+  const current = readFileSync(new URL('../src/services/current.ts', import.meta.url),'utf8')
+  const stream = current.split('async findHubStream(')[1].split('async findHubBrowserAuth(')[0]
+  assert.ok(stream.indexOf('/findhub/auth/status/') < stream.indexOf('/findhub/tracking/stream/'))
+  assert.match(stream, /throw new CurrentApiError\([^\n]+501\)/)
+})

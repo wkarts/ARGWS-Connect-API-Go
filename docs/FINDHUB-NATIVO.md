@@ -62,3 +62,21 @@ Além do catálogo, o candidato local porta a requisição SPOT de envelope de c
 ### Correção de escopo de autorização no Manager
 
 As operações de início e importação consultam o estado da própria instância antes de escolher a credencial. O modo native_catalogue exige a chave administrativa validada, mantida apenas em memória; o modo externo preserva seu token e contrato. Falha de status ou ausência de chave administrativa impede a inscrição, sem retentativa. O fluxo real de autorização Google continua pendente, e nenhum dispositivo ou conta real foi utilizado nos testes.
+
+
+## Acesso Google no Manager e limites do modo nativo
+
+O modo nativo pertence ao mesmo processo e à mesma instalação Connect|API Go, no Windows e no Docker. Não depende de contêiner adicional, Node, Chrome auxiliar ou extensão. Entretanto, a existência do módulo de catálogo não constitui autorização de uma conta pessoal: criar uma instância é somente criar um registro local. O Manager distingue autorização pendente, recusada, em verificação, catálogo verificado, parcial e desatualizado. A atualização do estado lê a projeção local; consultar o provedor continua uma ação explícita somente quando o vínculo já foi legitimamente verificado. Uma falha de atualização não é repetida automaticamente.
+
+O botão **Abrir Google Find Hub oficial** leva a [android.com/find](https://android.com/find) em nova aba, sem identificadores, tokens, parâmetros privados, redirecionamento de autenticação ou callbacks para o Go. O proprietário faz login diretamente no Google e consulta somente dispositivos que possui ou para os quais está autorizado. Isso não vincula a instância Connect|API, não importa dados e não permite rastreamento integrado. Não existe nesta versão um formulário de senha, cookies ou tokens Google nem um exportador de credenciais. O contrato administrativo de catálogo já existente permanece restrito a vínculos legitimamente provisionados; não é um mecanismo público de login.
+
+O código original Node inclui extensão experimental e artefatos de autenticação privada do navegador, descritos em `browser-extensions/findhub-auth/README.md` na referência original. Não foi portado esse mecanismo, nem a coleta de credenciais, o contorno de verificações ou a extração de dados de navegador. Conforme as fontes oficiais:
+
+- [Google Account Help: Find Hub](https://support.google.com/accounts/answer/6160491?hl=en): o fluxo do usuário é autenticar-se no aplicativo ou site oficial.
+- [Partner Integration Guide for Google's Find Hub Network](https://developers.google.com/nearby/fast-pair/landing-page-find-hub): trata da homologação de acessórios/firmware e não fornece SDK/API específica para essa integração. Não é uma API pública de catálogo ou localização de uma conta pessoal.
+- [Android Management API: inscrição de dispositivos](https://developers.google.com/android/management/provision-device) e [Lost Mode](https://developers.google.com/android/management/lost-mode): gerenciamento empresarial de aparelhos explicitamente inscritos; Lost Mode se limita a aparelhos corporativos elegíveis.
+- [Fleet Engine](https://developers.google.com/maps/documentation/mobility/fleet-engine/essentials): serviço de frota, tarefas, viagens e localização fornecida por aplicativos/Driver SDK autorizados. Não lê dispositivos pessoais de uma conta Google.
+
+As opções empresariais são integrações distintas, exigem inscrição e autorização próprias e não estão implementadas por este ajuste. Não foi encontrado um contrato público de OAuth/API que permita a um backend Go de terceiros vincular uma conta pessoal Find Hub e ler sua localização. Não se anuncia paridade de rastreamento com a referência Node. O adaptador externo preexistente permanece separado e somente disponível quando explicitamente configurado pelo administrador.
+
+O fluxo realtime só inicia quando o status autenticado identifica explicitamente o adaptador externo configurado. Catálogo nativo, modo desconhecido e erro de autenticação não abrem SSE, não consultam posições e não repetem respostas 501. Isso evita chamadas inválidas em cartões, popups e telas de instância.

@@ -3,6 +3,7 @@ package connect
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"connect-api-go/internal/voip"
@@ -45,6 +46,80 @@ func inspectAcceptMedia(n waBinary.Node, video bool) (encrypted bool, err error)
 	}
 	if !audioOK || !encoptOK || video && !videoOK {
 		return encrypted, voip.ErrSignal
+	}
+	return encrypted, nil
+}
+
+// A remote answer is correlated to an exact offer by the tracker before
+// this parser runs. The Node reference retains the already offered video
+// type and v2 key derivation even when the accept omits media descriptors.
+// This is NOT used to validate incoming offers, which remain strict.
+// Omission inherits the specific supported offers; explicit incompatible
+// codec/keygen is rejected, and an encrypted answer must still decrypt.
+type mediaStageError struct {
+	code  string
+	cause error
+}
+
+func (e *mediaStageError) Error() string      { return "voip: media stage " + e.code }
+func (e *mediaStageError) Unwrap() error      { return e.cause }
+func mediaStage(code string, err error) error { return &mediaStageError{code: code, cause: err} }
+func callFailureCode(err error) string {
+	var stage *mediaStageError
+	if errors.As(err, &stage) {
+		return stage.code
+	}
+	return voip.RelayFailureCode(err)
+}
+func inspectOutgoingAcceptMedia(n waBinary.Node, video bool) (bool, error) {
+	if n.Tag != "accept" || !boundedOffer(n) {
+		return false, mediaStage("accept-shape", voip.ErrSignal)
+	}
+	var encrypted, audioExplicit, audioOK, videoExplicit, videoOK bool
+	for _, c := range n.GetChildren() {
+		switch c.Tag {
+		case "audio":
+			audioExplicit = true
+			enc, hasEnc := c.Attrs["enc"]
+			rate, hasRate := c.Attrs["rate"]
+			encText, _ := enc.(string)
+			// Absent fields retain the offered 16k Opus path; an explicit
+			// other codec/rate does not silently downgrade the session.
+			codecOK := !hasEnc || enc == "" || strings.EqualFold(encText, "opus")
+			rateOK := !hasRate || rate == "" || rate == "16000"
+			audioOK = audioOK || (codecOK && rateOK)
+		case "video":
+			if !video {
+				continue
+			}
+			// Some answers acknowledge video with a bare tag. It carries
+			// no contrary selection; explicit enc must be H.264.
+			if v, ok := c.Attrs["enc"]; ok && v != "" {
+				videoExplicit = true
+				enc, _ := v.(string)
+				videoOK = videoOK || strings.EqualFold(enc, "h.264") || strings.EqualFold(enc, "h264")
+			}
+		case "encopt":
+			if v, ok := c.Attrs["keygen"]; ok && v != "2" {
+				return false, mediaStage("accept-keygen", voip.ErrSignal)
+			}
+		case "enc":
+			encrypted = true
+		case "destination":
+			for _, d := range c.GetChildren() {
+				for _, x := range d.GetChildren() {
+					if x.Tag == "enc" {
+						encrypted = true
+					}
+				}
+			}
+		}
+	}
+	if audioExplicit && !audioOK {
+		return encrypted, mediaStage("accept-audio-codec", voip.ErrSignal)
+	}
+	if videoExplicit && !videoOK {
+		return encrypted, mediaStage("accept-video-codec", voip.ErrSignal)
 	}
 	return encrypted, nil
 }
@@ -92,31 +167,31 @@ func (w *WA) maybeStartNativeOutgoingMedia(client *whatsmeow.Client, tracker *wa
 		defer clear(claim.key[:])
 		defer claim.ack.ClearSecrets()
 		session, err := openNativeOutgoingMedia(client, claim, func(mode, phase string, e error) { w.callRelayPhase(id, mode, phase, e) })
-		w.callPhase(id, "media-initialization", err)
+		w.callPhase(id, "media-initialization", err, claim.call.Snapshot().Video)
 		tracker.finishOutgoingMedia(claim, session, err)
 	}()
 }
 func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim, report voip.RelayAttemptReporter) (*voip.MediaSession, error) {
 	if client == nil || client.Store == nil || !client.IsLoggedIn() || !client.IsConnected() || claim.ctx.Err() != nil {
-		return nil, ErrDisconnected
+		return nil, mediaStage("media-disconnected", ErrDisconnected)
 	}
 	own := claim.signal.Creator
 	pn, lid := client.Store.GetJID(), client.Store.GetLID()
 	if own != pn && own != lid {
-		return nil, voip.ErrSignal
+		return nil, mediaStage("media-own-device", voip.ErrSignal)
 	}
 	if claim.peer.ToNonAD() == pn.ToNonAD() || !lid.IsEmpty() && claim.peer.ToNonAD() == lid.ToNonAD() {
-		return nil, voip.ErrSignal
+		return nil, mediaStage("media-peer-self", voip.ErrSignal)
 	}
 	ctx, stop := context.WithTimeout(claim.ctx, 10*time.Second)
 	alias, err := authenticatedPeerAlias(ctx, client, claim.peer, claim.signal.Peer)
 	if err != nil {
 		stop()
-		return nil, err
+		return nil, mediaStage("media-peer-alias", err)
 	}
 	// Participant hints may omit our own device or include only other
 	// companions. They cannot replace the exact store/offer/accept identity.
-	encrypted, err := inspectAcceptMedia(claim.accept, claim.call.Snapshot().Video)
+	encrypted, err := inspectOutgoingAcceptMedia(claim.accept, claim.call.Snapshot().Video)
 	if err != nil {
 		stop()
 		return nil, err
@@ -125,25 +200,25 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 	if encrypted {
 		if claim.acceptTime.IsZero() {
 			stop()
-			return nil, voip.ErrSignal
+			return nil, mediaStage("accept-key-timestamp", voip.ErrSignal)
 		}
 		rx, err = (waVoIPSignal{client: client}).decryptCallKey(ctx, claim.peer, claim.accept, claim.acceptTime)
 		if err != nil {
 			stop()
-			return nil, err
+			return nil, mediaStage("accept-key-decrypt", err)
 		}
 	}
 	stop()
 	defer clear(rx[:])
 	cfg, streams, err := voip.PlanMedia(claim.signal, own, claim.peer, alias, claim.key, rx, claim.call.Snapshot().Video)
 	if err != nil {
-		return nil, err
+		return nil, mediaStage("media-plan", err)
 	}
 	defer clear(cfg.SendCallKey[:])
 	defer clear(cfg.ReceiveCallKey[:])
 	codec, err := voipAudio.NewCodec(voipAudio.Options{})
 	if err != nil {
-		return nil, err
+		return nil, mediaStage("media-codec-init", err)
 	}
 	owned := false
 	defer func() {
@@ -221,7 +296,7 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 	err = (waVoIPSignal{client: client}).Send(send, transport)
 	sendCancel()
 	if err != nil {
-		return nil, errors.New("voip: accepted transport not confirmed for media initialization")
+		return nil, mediaStage("media-accepted-transport", errors.New("voip: accepted transport not confirmed for media initialization"))
 	}
 	if mute, e := voip.BuildMute(route, false); e == nil {
 		ctx, cancel := context.WithTimeout(claim.ctx, 5*time.Second)
@@ -230,7 +305,7 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 	}
 	session, err := voip.StartRegisteredMedia(claim.ctx, claim.call, relay, cfg, codec)
 	if err != nil {
-		return nil, err
+		return nil, mediaStage("media-session-start", err)
 	}
 	owned = true
 	return session, nil

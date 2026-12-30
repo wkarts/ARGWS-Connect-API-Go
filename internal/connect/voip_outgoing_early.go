@@ -142,7 +142,7 @@ func (w *WA) startOutgoingEarly(client *whatsmeow.Client, t *waCallTracker, sign
 		job.relay = relay
 	}()
 }
-func (w *WA) callPhase(id, phase string, err error) {
+func (w *WA) callPhase(id, phase string, err error, video ...bool) {
 	if w.emit == nil {
 		return
 	}
@@ -151,7 +151,11 @@ func (w *WA) callPhase(id, phase string, err error) {
 	if err != nil {
 		outcome = "failed"
 	}
-	e := Event{Name: "internal.call.diagnostic", Data: Object{"callId": id, "phase": phase, "outcome": outcome, "failureCode": voip.RelayFailureCode(err)}}
+	data := Object{"callId": id, "phase": phase, "outcome": outcome, "failureCode": callFailureCode(err)}
+	if len(video) == 1 && phase == "media-initialization" {
+		data["video"] = video[0]
+	}
+	e := Event{Name: "internal.call.diagnostic", Data: data}
 	if w.callEvents != nil {
 		w.callEvents.diagnostic(e)
 	} else {

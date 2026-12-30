@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.12"
+const Version = "0.6.13"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
@@ -356,6 +356,11 @@ func (s *Server) event(i Instance, e Event) {
 					}
 					if valid {
 						details["failureCode"] = code
+					}
+				}
+				if phase == "media-initialization" {
+					if b, ok := v["video"].(bool); ok {
+						details["video"] = b
 					}
 				}
 				if phase == "relay-candidates" {

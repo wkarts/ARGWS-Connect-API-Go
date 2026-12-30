@@ -375,6 +375,19 @@ func (s *Server) forwardFindHub(w http.ResponseWriter, r *http.Request, b findHu
 		writeError(w, &ResponseError{502, "Find Hub response exceeds limit"})
 		return
 	}
+	if r.Pattern == "GET /findhub/auth/status/{instanceName}" {
+		// This adapter marker comes from the verified local binding, never an
+		// upstream assertion. A legacy upstream can omit or mislabel its mode.
+		var status Object
+		if mediaType != "application/json" || len(raw) > 65536 || json.Unmarshal(raw, &status) != nil || status == nil {
+			writeError(w, &ResponseError{502, "Invalid Find Hub authorization status"})
+			return
+		}
+		status["adapter"] = "external-findhub"
+		w.Header().Set("Cache-Control", "no-store")
+		write(w, resp.StatusCode, status)
+		return
+	}
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(raw)
 }

@@ -246,6 +246,9 @@ func DialSCTPRelay(ctx context.Context, c RelayConfig) (Relay, error) {
 	select {
 	case <-gathered:
 	case <-setup.Done():
+		if errors.Is(setup.Err(), context.Canceled) {
+			return nil, setup.Err()
+		}
 		return nil, relayDialFailure("ice-gather-timeout", setup.Err())
 	}
 	local := pc.LocalDescription()
@@ -275,6 +278,9 @@ func DialSCTPRelay(ctx context.Context, c RelayConfig) (Relay, error) {
 	case <-r.ready:
 		failed = false
 	case <-setup.Done():
+		if errors.Is(setup.Err(), context.Canceled) {
+			return nil, setup.Err()
+		}
 		return nil, relayDialFailure("connection-timeout-ice-"+pc.ICEConnectionState().String(), setup.Err())
 	case <-r.done:
 		return nil, relayDialFailure(r.failureCode(), ErrRelayClosed)

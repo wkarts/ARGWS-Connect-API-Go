@@ -191,3 +191,55 @@ func TestOutgoingEarlyRegistrationAndInitialClaim(t *testing.T) {
 		t.Fatal("relay not cancelled")
 	}
 }
+
+// The reference Node driver handles a correlated accept based on the media
+// type of its original offer; it does not require the answer to repeat video
+// or all codec descriptors. Incoming offers still use the strict parser.
+func TestOutgoingAcceptInheritsNegotiatedOffer(t *testing.T) {
+	id := voip.SignalID{Call: "fixture", Creator: types.NewJID("1", types.DefaultUserServer), Peer: types.NewJID("2", types.DefaultUserServer)}
+	wire, _ := voip.BuildAccept(id, false)
+	answer := wire.GetChildren()[0]
+	if encrypted, e := inspectOutgoingAcceptMedia(answer, true); e != nil || encrypted {
+		t.Fatal("video offer accepted without repeated video node", e)
+	}
+	if _, e := inspectAcceptMedia(answer, true); e == nil {
+		t.Fatal("incoming offer validator must stay strict")
+	}
+	bare := waBinary.Node{Tag: "accept", Attrs: answer.Attrs}
+	if _, e := inspectOutgoingAcceptMedia(bare, true); e != nil {
+		t.Fatal("authenticated correlated bare answer must retain offer", e)
+	}
+	partial := cloneCallNode(bare)
+	partial.Content = []waBinary.Node{{Tag: "audio", Attrs: waBinary.Attrs{"enc": "opus"}}, {Tag: "video"}}
+	if _, e := inspectOutgoingAcceptMedia(partial, true); e != nil {
+		t.Fatal("partial answer must inherit offered format", e)
+	}
+	for _, enc := range []string{"h.264", "H264", "h264"} {
+		n := cloneCallNode(answer)
+		n.Content = append(n.GetChildren(), waBinary.Node{Tag: "video", Attrs: waBinary.Attrs{"enc": enc}})
+		if _, e := inspectOutgoingAcceptMedia(n, true); e != nil {
+			t.Fatal("supported H264 spelling", e)
+		}
+	}
+	for _, c := range []struct {
+		node waBinary.Node
+		code string
+	}{
+		{waBinary.Node{Tag: "video", Attrs: waBinary.Attrs{"enc": "vp8"}}, "accept-video-codec"},
+		{waBinary.Node{Tag: "audio", Attrs: waBinary.Attrs{"enc": "aac", "rate": "16000"}}, "accept-audio-codec"},
+		{waBinary.Node{Tag: "encopt", Attrs: waBinary.Attrs{"keygen": "1"}}, "accept-keygen"},
+	} {
+		n := cloneCallNode(bare)
+		n.Content = []waBinary.Node{c.node}
+		_, e := inspectOutgoingAcceptMedia(n, true)
+		if !errors.Is(e, voip.ErrSignal) || callFailureCode(e) != c.code {
+			t.Fatal("explicit incompatible selection not rejected", c.code, e)
+		}
+	}
+	// An encrypted node is always reported to the caller as such, and is
+	// decrypted through the exact accepted device before deriving SRTP keys.
+	bare.Content = []waBinary.Node{{Tag: "enc", Content: []byte{1, 2, 3}}}
+	if encrypted, e := inspectOutgoingAcceptMedia(bare, true); e != nil || !encrypted {
+		t.Fatal("encrypted answer fell back to offer", e)
+	}
+}

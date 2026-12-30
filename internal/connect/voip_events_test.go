@@ -199,6 +199,10 @@ func TestCallDiagnosticIsLocalAndSanitized(t *testing.T) {
 	if e = s.store.db.QueryRow("SELECT body FROM diagnostic_events WHERE code=?", "call.remote-terminate").Scan(&body); e != nil || strings.Contains(body, "private-protocol-payload") || !strings.Contains(body, "hangup") {
 		t.Fatal("unsafe or empty diagnostic")
 	}
+	s.event(i, Event{Name: "internal.call.diagnostic", Data: Object{"callId": "fixture-call", "phase": "media-initialization", "outcome": "failed", "video": true, "failureCode": "accept-video-codec", "raw": "private-protocol-payload"}})
+	if e = s.store.db.QueryRow("SELECT body FROM diagnostic_events WHERE code=?", "call.media-initialization").Scan(&body); e != nil || !strings.Contains(body, `"video":true`) || !strings.Contains(body, "accept-video-codec") || strings.Contains(body, "private-protocol-payload") {
+		t.Fatal("media modality diagnostic not sanitized", e)
+	}
 	if e = s.store.db.QueryRow("SELECT count(*) FROM outbox").Scan(&n); e != nil || n != 0 {
 		t.Fatal("internal event escaped to webhook")
 	}

@@ -37,7 +37,7 @@ func TestFindHubExternalScopedContract(t *testing.T) {
 			w.Header().Set("Content-Type", "application/x-protobuf")
 			_, _ = w.Write([]byte{1, 2, 3})
 		case "/findhub/auth/status/remote-fixture":
-			write(w, 200, Object{"connected": true})
+			write(w, 200, Object{"connected": true, "adapter": "untrusted-label"})
 		default:
 			write(w, 404, Object{"error": "not found"})
 		}
@@ -51,6 +51,11 @@ func TestFindHubExternalScopedContract(t *testing.T) {
 		t.Fatal("upstream credential leaked")
 	}
 	want(t, s, "GET", "/instance/connectionState/local-fixture", "local-fixture-token", "", 200)
+	b = want(t, s, "GET", "/findhub/auth/status/local-fixture", "local-fixture-token", "", 200)
+	var authStatus Object
+	if json.Unmarshal(b, &authStatus) != nil || str(authStatus, "adapter") != "external-findhub" || authStatus["connected"] != true {
+		t.Fatal("external adapter status marker missing or upstream fields lost")
+	}
 	want(t, s, "GET", "/findhub/devices/local-fixture", "whatsapp-token", "", 401)
 	want(t, s, "GET", "/findhub/devices/whatsapp", "whatsapp-token", "", 409)
 	b = want(t, s, "GET", "/findhub/devices/local-fixture", "local-fixture-token", "", 200)
