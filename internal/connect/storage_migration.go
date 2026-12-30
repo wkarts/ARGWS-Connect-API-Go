@@ -371,7 +371,7 @@ func MigrateStorage(ctx context.Context, o StorageMigrationOptions) (StorageMigr
 
 // Explicit cutover only after stopping/decommissioning the old installation.
 // Recheck target metadata, key and copied files before unblocking startup.
-func ActivateStorageMigration(ctx context.Context, dir, provider, uri, schema, plan string) error {
+func verifyStorageMigration(ctx context.Context, dir, provider, uri, schema, plan string) error {
 	b, e := os.ReadFile(filepath.Join(dir, storageMigrationBlock))
 	if e != nil || !eq(strings.TrimSpace(string(b)), plan) || !migrationDigest.MatchString(plan) {
 		return errors.New("target migration plan not matched")
@@ -414,7 +414,14 @@ func ActivateStorageMigration(ctx context.Context, dir, provider, uri, schema, p
 	if e != nil || !eq(storageMigrationFileDigest(key, files), r.FileSHA256) {
 		return errors.New("target encryption key or sessions no longer match receipt")
 	}
-	if e = os.Remove(filepath.Join(dir, storageMigrationBlock)); e != nil {
+	return nil
+}
+
+func ActivateStorageMigration(ctx context.Context, dir, provider, uri, schema, plan string) error {
+	if e := verifyStorageMigration(ctx, dir, provider, uri, schema, plan); e != nil {
+		return e
+	}
+	if e := os.Remove(filepath.Join(dir, storageMigrationBlock)); e != nil {
 		return errors.New("cannot activate migrated storage")
 	}
 	return nil

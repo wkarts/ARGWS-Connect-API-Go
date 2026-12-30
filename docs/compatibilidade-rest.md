@@ -231,7 +231,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /group/updateParticipant/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /group/updateSetting/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /instance/create` | native-core | Go nativo; homologação real pendente |
-| `POST /instance/migrateProvider/{instanceName}` | unsupported | 501 — Migração de sessões/provedores não implementada: formatos criptográficos distintos |
+| `POST /instance/migrateProvider/{instanceName}` | unsupported | 501 — Migração de sessão/provedor pelo endpoint não implementada: formatos distintos. Conversor offline opt-in e estrito documentado em NODE-SESSION-MIGRATION.md; reconexão real não homologada. |
 | `POST /instance/restart/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /instance/setPresence/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `POST /label/handleLabel/{instanceName}` | native-core | Go nativo; homologação real pendente |

@@ -25,7 +25,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.21"
+const Version = "0.6.22"
 const maxBody = 30 << 20
 
 // Keep an explicit fan-out bound; the primary is part of this total.
@@ -132,10 +132,11 @@ func (s *Server) Close() error {
 	s.wg.Wait()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var closeErrors error
 	for _, e := range s.engines {
-		_ = e.Close()
+		closeErrors = errors.Join(closeErrors, e.Close())
 	}
-	return s.store.Close()
+	return errors.Join(closeErrors, s.store.Close())
 }
 func (s *Server) Restore(ctx context.Context) error {
 	items, e := s.store.List()
@@ -169,6 +170,7 @@ func (s *Server) Restore(ctx context.Context) error {
 // prove ownership. The executable shuts down rather than reconnecting behind
 // the advisory lock. For the embedded database it is nil.
 func (s *Server) DatabaseLost() <-chan struct{} { return s.databaseLost }
+func (s *Server) Done() <-chan struct{}         { return s.ctx.Done() }
 func (s *Server) watchDatabase() {
 	defer s.wg.Done()
 	tick := time.NewTicker(2 * time.Second)
@@ -656,6 +658,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /manager/", s.managerView)
 	s.mux.HandleFunc("GET /v1/speech/catalog", s.speech.catalogAction)
 	s.mux.HandleFunc("GET /manager-api/v1/findhub/deployer", s.findHubDeployerDownload)
+	s.mux.HandleFunc("GET /manager-api/v1/migration/node-exporter", s.nodeSessionExportDownload)
 	s.mux.HandleFunc("GET /manager-api/v1/embedding", s.embedding)
 	s.mux.HandleFunc("PUT /manager-api/v1/embedding", s.embedding)
 	for _, op := range []string{"snapshot", "statistics", "history", "archives", "export"} {

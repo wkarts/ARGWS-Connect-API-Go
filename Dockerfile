@@ -15,6 +15,7 @@ RUN sh scripts/build-mlow.sh /opt/connect-mlow
 COPY cmd ./cmd
 COPY internal ./internal
 COPY docs ./docs
+COPY tools ./tools
 RUN CGO_ENABLED=1 CGO_CFLAGS="-I/opt/connect-mlow/include" CGO_LDFLAGS="-L/opt/connect-mlow/lib" go build -tags mlow -buildvcs=false -trimpath -ldflags="-s -w" -o /out/connect-api ./cmd/connect-api
 # The deployer is a separate Windows executable, downloaded from Manager.
 # No Windows runtime or extra container is needed on the Docker server.

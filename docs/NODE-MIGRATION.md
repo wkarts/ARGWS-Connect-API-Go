@@ -2,6 +2,8 @@
 
 ## Escopo e pré-requisitos
 
+O migrador de metadados continua independente. A versão posterior oferece [importador offline de sessões](NODE-SESSION-MIGRATION.md) com exportador Node autorizado, rejeição de perdas críticas e verificação nativa do destino. Sessões não são transportadas automaticamente por esta operação; somente os casos comprovadamente representáveis podem ser importados, e a reconexão real permanece pendente.
+
 O objetivo é preservar contratos e dados de clientes ao mudar o servidor. **Não é ainda uma troca de URL transparente para sessões WhatsApp existentes.** O utilitário é local, fora da API HTTP, e nunca inicia um servidor, pareia dispositivo, recebe/envia mensagens ou chama webhooks. A versão inicial lê PostgreSQL da Connect API Node na estrutura Prisma auditada (referência `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`; `prisma/postgresql-schema.prisma` blob `f436be86bdb7d06cc586497e9657912fd0a93c6a`). O schema Prisma MySQL também foi identificado (blob `472c9842ef1c51357d909da8534d021e32ca1941`), e o leitor MySQL 8.4 foi implementado com projeção e decodificação próprias, em validação de CI real nesta etapa.
 
 Use uma **cópia consistente de homologação** do banco antigo, uma conta restrita à leitura do schema e uma instalação de destino vazia, com SQLite, PostgreSQL ou MySQL 8.4 Go dedicado (MySQL em validação). Faça backup antes de qualquer migração real. Mantenha o servidor antigo inalterado e o novo parado; não aponte clientes nem inicie a nova conexão até validar a migração e parear os dispositivos de forma autorizada.

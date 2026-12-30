@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -29,9 +30,23 @@ func main() {
 		}
 		return
 	}
+	if handled, err := backupCommand(os.Args[1:]); handled {
+		if err != nil {
+			slog.Error("backup operation failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if handled, err := storageMigrationCommand(os.Args[1:]); handled {
 		if err != nil {
 			slog.Error("storage migration failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if handled, err := nodeSessionMigrationCommand(os.Args[1:]); handled {
+		if err != nil {
+			slog.Error("Node session migration failed", "error", err)
 			os.Exit(1)
 		}
 		return
@@ -69,6 +84,10 @@ func runServer(ctx context.Context, ready func()) error {
 	if dir == "" {
 		dir = "/data"
 	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
 	addr := os.Getenv("LISTEN_ADDR")
 	if addr == "" {
 		addr = ":8080"
@@ -88,20 +107,29 @@ func runServer(ctx context.Context, ready func()) error {
 	if ctx.Err() != nil {
 		return nil
 	}
-	server, err := connect.NewServer(dir, os.Getenv("AUTHENTICATION_API_KEY"), os.Getenv("SERVER_URL"), nil, connect.NewNetwork(strings.Split(os.Getenv("ALLOWED_PRIVATE_HOSTS"), ",")))
+	openServer := func() (*connect.Server, error) {
+		server, err := connect.NewServer(dir, os.Getenv("AUTHENTICATION_API_KEY"), os.Getenv("SERVER_URL"), nil, connect.NewNetwork(strings.Split(os.Getenv("ALLOWED_PRIVATE_HOSTS"), ",")))
+		if err != nil {
+			return nil, err
+		}
+		if autoConnectEnabled(os.Getenv("AUTO_CONNECT")) {
+			if err = server.Restore(ctx); err != nil {
+				_ = server.Close()
+				return nil, errors.New("session restore initialization failed")
+			}
+		}
+		return server, nil
+	}
+	server, err := openServer()
 	if err != nil {
 		return err
 	}
-	defer server.Close()
-	if autoConnectEnabled(os.Getenv("AUTO_CONNECT")) {
-		if err := server.Restore(ctx); err != nil {
-			return errors.New("session restore initialization failed")
-		}
-	}
+	managed := newBackupManager(ctx, dir, os.Getenv("AUTHENTICATION_API_KEY"), server, openServer)
+	defer managed.Close()
 	if ctx.Err() != nil {
 		return nil
 	}
-	h := &http.Server{Addr: addr, Handler: server, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 120 * time.Second, WriteTimeout: 150 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
+	h := &http.Server{Addr: addr, Handler: managed, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 120 * time.Second, WriteTimeout: 150 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
 	finished := make(chan error, 1)
 	go func() { finished <- h.Serve(listener) }()
 	if ready != nil {
@@ -114,7 +142,7 @@ func runServer(ctx context.Context, ready func()) error {
 			return nil
 		}
 		return err
-	case <-server.DatabaseLost():
+	case <-managed.DatabaseLost():
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = h.Shutdown(c)

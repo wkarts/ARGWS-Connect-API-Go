@@ -841,14 +841,7 @@ func (w *WA) Send(ctx context.Context, op string, r Request) (Message, error) {
 		if strings.TrimSpace(r.Text) == "" {
 			return Message{}, bad("text is required")
 		}
-		if r.LinkPreview != nil && *r.LinkPreview {
-			return Message{}, ErrUnsupported
-		}
-		if ci == nil {
-			msg = &waE2E.Message{Conversation: proto.String(r.Text)}
-		} else {
-			msg = &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String(r.Text), ContextInfo: ci}}
-		}
+		msg = buildPreviewText(ctx, r, ci, linkPreviewClient)
 	case "sendMedia", "sendWhatsAppAudio", "sendSticker", "sendPtv":
 		msg, e = buildMedia(ctx, c, op, r, ci)
 		if e != nil {

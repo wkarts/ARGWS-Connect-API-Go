@@ -941,6 +941,41 @@ export const current = {
     return api<ManagerEmbeddingSettings>('/manager-api/v1/embedding', { method: 'PUT', data })
   },
 
+  async downloadNodeSessionExporter() {
+    if (!accessCode) throw new CurrentApiError('Acesso administrativo necessário.',403)
+    const response=await fetch(new URL(runtime.apiBaseUrl+'/manager-api/v1/migration/node-exporter'),{credentials:'same-origin',headers:{apikey:accessCode},signal:AbortSignal.timeout(30000)})
+    await downloadCurrentFile(response,'Connect-Node-Session-Migration.zip','Não foi possível baixar o utilitário.')
+  },
+  async backupStatus() { return api<any>('/manager-api/v1/backups') },
+  async backupStart(kind: 'create'|'verify'|'restore', id: string, passphrase: string, confirmation: string) {
+    const suffix = kind === 'create' ? '' : '/' + encodeURIComponent(id) + '/' + kind
+    return api<any>('/manager-api/v1/backups' + suffix, { method:'POST', data:{ passphrase, confirmation } })
+  },
+  async backupUpload(file: File, signal?: AbortSignal) {
+    if (!accessCode) throw new CurrentApiError('Acesso administrativo necessário.',403)
+    const response=await fetch(new URL(runtime.apiBaseUrl+'/manager-api/v1/backups/upload'),{
+      method:'POST', credentials:'same-origin', headers:{apikey:accessCode,'content-type':'application/octet-stream'}, body:file,signal
+    })
+    const data=await response.json()
+    if(!response.ok) throw new CurrentApiError(messageFrom(data,'Não foi possível enviar o arquivo.'),response.status)
+    return data
+  },
+  async backupDownload(id: string, signal?: AbortSignal) {
+    if (!accessCode) throw new CurrentApiError('Acesso administrativo necessário.',403)
+    if (!/^[a-f0-9]{32}$/.test(id)) throw new CurrentApiError('Identificador inválido.',400)
+    const name='connect-go-'+id+'.connectbak'
+    // Chromium can stream directly into an operator-selected file and avoid
+    // loading a large encrypted archive into browser memory.
+    const picker=(window as any).showSaveFilePicker
+    const handle=typeof picker==='function' ? await picker.call(window,{suggestedName:name,types:[{description:'Connect|API backup',accept:{'application/octet-stream':['.connectbak']}}]}) : null
+    const response=await fetch(new URL(runtime.apiBaseUrl+'/manager-api/v1/backups/'+encodeURIComponent(id)+'/download'),{credentials:'same-origin',headers:{apikey:accessCode},signal})
+    if (!response.ok) { const data=await response.json().catch(()=>null);throw new CurrentApiError(messageFrom(data,'Não foi possível baixar o backup.'),response.status) }
+    if(handle&&response.body){const writable=await handle.createWritable();await response.body.pipeTo(writable,{signal});return}
+    const size=Number(response.headers.get('content-length')||0)
+    if(!size||size>512*1024*1024){await response.body?.cancel();throw new Error('Para arquivos grandes use Chrome/Edge com salvamento em arquivo, ou a ferramenta local de backup.')}
+    await downloadCurrentFile(response,name,'Não foi possível baixar o backup.')
+  },
+
   async storagePolicy() { return api<any>('/manager-api/v1/storage/policy') },
   async saveStoragePolicy(data: any) { return api<any>('/manager-api/v1/storage/policy', { method: 'PUT', data }) },
   async storageExecutions(input: { page?: number; limit?: number; until?: string } = {}) {

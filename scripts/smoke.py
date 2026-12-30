@@ -38,6 +38,29 @@ with tempfile.TemporaryDirectory() as d:
   for path in ['openapi.json','openapi-graph-compat.json','openapi-meta-templates.json']:
    with urllib.request.urlopen(base+'/manager/docs/'+path,timeout=5) as x:
     assert x.status==200 and json.load(x)['paths']
+  # Exercise the actual running Manager's maintenance coordinator with
+  # synthetic SQLite data; never starts an authenticated WhatsApp session.
+  key='local-smoke-fixture-key'
+  passphrase='local-smoke-backup-fixture-password'
+  def backup_json(path, data=None):
+   req=urllib.request.Request(base+'/manager-api/v1/backups'+path,data=None if data is None else json.dumps(data).encode(),headers={'apikey':key,'Content-Type':'application/json'})
+   with urllib.request.urlopen(req,timeout=10) as response: return json.load(response)
+  def backup_job():
+   for _ in range(160):
+    job=backup_json('')['job']
+    if job['state']!='running': return job
+    time.sleep(.15)
+   raise RuntimeError('backup smoke timed out')
+  backup_json('',{'passphrase':passphrase,'confirmation':'CRIAR BACKUP COM MANUTENCAO'})
+  job=backup_job()
+  assert job['state']=='complete' and job.get('backupId'),job.get('message')
+  req=urllib.request.Request(base+'/manager-api/v1/backups/'+job['backupId']+'/download',headers={'apikey':key})
+  with urllib.request.urlopen(req,timeout=10) as r: assert r.read().startswith(b'CONNECT-GO-BACKUP-1\n')
+  backup_json('/'+job['backupId']+'/restore',{'passphrase':passphrase,'confirmation':'RESTAURAR EM AREA ISOLADA'})
+  restored=backup_job()
+  assert restored['state']=='complete' and restored.get('activationPlan') and os.path.isfile(os.path.join(d,'restores',restored['restoreId'],'storage-migration.pending')),restored.get('message')
+  with urllib.request.urlopen(base+'/health',timeout=5) as r: assert json.load(r)['status']=='ok'
+  print('PASS Manager backup and staged restore, source remains active')
   print('PASS binary smoke: health, create isolated real SQLite/WhatsMeow offline, scoped connectionState, no WhatsApp network connection')
  finally:
   p.terminate();p.wait(timeout=10)
