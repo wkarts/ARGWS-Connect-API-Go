@@ -10,6 +10,7 @@ import AppModal from '@/components/AppModal.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import InstanceToken from '@/components/InstanceToken.vue'
 import FindHubBrowserAuth from '@/components/FindHubBrowserAuth.vue'
+import NativeFindHubEnrollment from '@/components/NativeFindHubEnrollment.vue'
 import FindHubEvents from '@/components/FindHubEvents.vue'
 import FindHubMap from '@/components/FindHubMap.vue'
 import FindHubPositionDetails from '@/components/FindHubPositionDetails.vue'
@@ -116,14 +117,6 @@ const editableSection = computed(() => ['configuracao','integracoes','eventos'].
 function navigate(item: any) { void router.push({path:findHubPath(id.value,item.key),query:'transport' in item ? {transport:item.transport} : {}}) }
 async function saveEditor() { if(editor.value && !editor.value.busy) await editor.value.save() }
 
-const deployerBusy=ref(false)
-async function downloadDeployer() {
-  if (deployerBusy.value) return
-  deployerBusy.value=true;error.value=''
-  try { await connect.findHubDownloadDeployer() }
-  catch(e) { error.value=friendlyError(e,'Não foi possível baixar o assistente.') }
-  finally { deployerBusy.value=false }
-}
 const stamp = (value: any) => value ? new Date(value).toLocaleString('pt-BR') : 'Não disponível'
 const deviceType = (value: string) => ({
   BEACON:'Beacon', HEADPHONES:'Fone de ouvido', KEYS:'Chaves', WATCH:'Relógio', WALLET:'Carteira', BAG:'Bolsa',
@@ -360,7 +353,7 @@ onBeforeUnmount(() => { sequence++; stopStream() })
               <div><span>Histórico de posições</span><strong>Indisponível no modo nativo</strong></div>
             </div>
             <InstanceToken :instance-id="id" :instance-name="instance?.name || id" />
-            <p v-if="!nativePresentation.canRead" class="muted">Aguarda provisionamento autorizado. O vínculo pelo navegador ainda não está disponível no runtime Go.</p>
+            <p v-if="!nativePresentation.canRead" class="muted">A conta configurada ainda não está autorizada. Conclua o vínculo abaixo.</p>
           </PanelCard>
           <PanelCard title="Dispositivos desta conta">
             <div class="summary-tiles"><div><b>{{ nativeCatalogueLoaded ? devices.length : '—' }}</b><span>Dispositivos no catálogo</span></div><div><b>—</b><span>Rastreamentos nativos</span></div></div>
@@ -374,10 +367,11 @@ onBeforeUnmount(() => { sequence++; stopStream() })
           <button class="shortcut-card" @click="router.push(findHubPath(id,'dispositivos'))"><span><AppIcon name="channels" :size="22"/></span><div><strong>Dispositivos</strong><small>Catálogo e metadados do provider.</small></div><AppIcon name="arrow" :size="18"/></button>
           <button class="shortcut-card" @click="router.push(findHubPath(id,'integracoes'))"><span><AppIcon name="workflow" :size="22"/></span><div><strong>Traccar externo</strong><small>Conexão REST opcional.</small></div><AppIcon name="arrow" :size="18"/></button>
         </div>
+        <NativeFindHubEnrollment v-if="!nativePresentation.verified" :key="id" :instance-id="id" :initial-email="auth?.email || ''" :available="auth?.enrollmentAvailable === true" :pending="auth?.enrollmentPending === true" :pending-until="auth?.enrollmentExpiresAt || ''" @updated="load" />
         <PanelCard title="Acesso pelo navegador">
           <a class="btn ghost" :href="officialFindHubUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Abrir Google Find Hub oficial</a>
           <p class="muted top-gap">O acesso oficial não vincula esta instância, não importa posições e não transmite credenciais ao Connect|API.</p>
-          <details class="top-gap"><summary>Assistente opcional para ZIP de extensão existente</summary><button class="btn ghost top-gap" type="button" :disabled="deployerBusy" @click="downloadDeployer"><AppIcon name="download" :size="16"/>{{ deployerBusy ? 'Baixando…' : 'Baixar assistente Windows' }}</button><p class="muted">Este assistente exige ZIP de extensão já existente. Não contém uma extensão de vinculação.</p></details>
+
         </PanelCard>
       </template>
       <FindHubTraccarConnection v-else-if="section==='integracoes'" :key="id" :instance-id="id" :devices="devices" />

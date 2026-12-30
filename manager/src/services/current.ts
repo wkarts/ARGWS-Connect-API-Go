@@ -87,6 +87,7 @@ async function api<T>(path: string, options: {
   headers?: Record<string, string>
   token?: string
   timeout?: number
+  enrollment?: boolean
 } = {}): Promise<T> {
   const method = options.method || 'GET'
   const url = new URL(`${runtime.apiBaseUrl}${path.startsWith('/') ? path : `/${path}`}`)
@@ -99,7 +100,8 @@ async function api<T>(path: string, options: {
   try {
     const response = await fetch(url, {
       method,
-      credentials: 'same-origin',
+      credentials: options.enrollment ? 'omit' : 'same-origin',
+      ...(options.enrollment ? { redirect: 'error' as RequestRedirect, cache: 'no-store' as RequestCache, referrerPolicy: 'no-referrer' as ReferrerPolicy } : {}),
       signal: controller.signal,
       headers: {
         ...(options.data !== undefined && !isMultipart ? { 'content-type': 'application/json' } : {}),
@@ -216,7 +218,7 @@ async function withInstance<T>(ref: string, fn: (item: any, name: string, token:
 // adapter status first; legacy integrations keep their own instance token.
 // Never retry an enrollment with a different credential.
 async function findHubEnrollmentToken(name: string, token: string) {
-  const state = await api<{ adapter?: string }>(`/findhub/auth/status/${encodeURIComponent(name)}`, { token })
+  const state = await api<{ adapter?: string }>(`/findhub/auth/status/${encodeURIComponent(name)}`, { token, enrollment: true })
   if (state?.adapter !== 'native_catalogue') return token
   const admin = getCurrentAccessCode()
   if (!admin) throw new CurrentApiError('A vinculação nativa exige acesso administrativo.', 403)
@@ -355,7 +357,8 @@ export const current = {
     if (data?.number) payload.number = String(data.number).replace(/\D/g, '')
     if (data?.businessId) payload.businessId = String(data.businessId).trim()
     if (data?.findHubMode) payload.findHubMode = String(data.findHubMode)
-    const result = await api('/instance/create', { method: 'POST', data: payload })
+    if (payload.findHubMode === 'native' && data?.findHubEmail) payload.findHubEmail = String(data.findHubEmail).trim()
+    const result = await api('/instance/create', { method: 'POST', data: payload, enrollment: payload.findHubMode === 'native' && Boolean(payload.findHubEmail) })
     // The dedicated channel immediately resolves the newly created ID for routing.
     await rawInstances(payload.integration === 'GOOGLE-FIND-HUB')
     return result
@@ -720,7 +723,7 @@ export const current = {
 
   async findHubAuthStart(id: string, email: string) {
     return withInstance(id, async (_item, name, token) => api(`/findhub/auth/start/${encodeURIComponent(name)}`, {
-      method: 'POST', token: await findHubEnrollmentToken(name, token), data: { email },
+      method: 'POST', token: await findHubEnrollmentToken(name, token), data: { email }, enrollment: true,
     }))
   },
 
@@ -730,7 +733,7 @@ export const current = {
 
   async findHubImportCredentials(id: string, data: any) {
     return withInstance(id, async (_item, name, token) => api(`/findhub/auth/import/${encodeURIComponent(name)}`, {
-      method: 'POST', token: await findHubEnrollmentToken(name, token), data,
+      method: 'POST', token: await findHubEnrollmentToken(name, token), data, enrollment: true, timeout: 100000,
     }))
   },
 

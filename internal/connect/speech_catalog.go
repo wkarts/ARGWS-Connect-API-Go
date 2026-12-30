@@ -179,6 +179,45 @@ func discoverSpeechCatalog(ctx context.Context, get catalogGET, request cloudReq
 	return cat, errors.New("SPEECH_PROVIDER_INVALID")
 }
 
+// Free-text Configurator and historical jobs may contain a display name, not
+// a provider code. Resolve known English/Portuguese names on the wire only;
+// do not change the saved setting or silently switch the configured model.
+var speechLanguageNames = func() map[string]string {
+	names := map[string]string{"portugues": "pt", "brazilian portuguese": "pt-BR", "português do brasil": "pt-BR", "português brasileiro": "pt-BR", "european portuguese": "pt-PT"}
+	for _, code := range strings.Fields(whisperLanguageCodes) {
+		tag := language.Make(code)
+		for _, lang := range []language.Tag{language.English, language.BrazilianPortuguese} {
+			label := strings.ToLower(display.Tags(lang).Name(tag))
+			if label != "" && label != code {
+				if _, ok := names[label]; !ok {
+					names[label] = code
+				}
+			}
+		}
+	}
+	return names
+}()
+
+var speechLocaleCode = regexp.MustCompile(`(?i)^[a-z]{2,3}(-[a-z0-9]{2,8})*$`)
+
+func normalizedSpeechLanguage(provider, model, raw string) (string, bool) {
+	code := strings.TrimSpace(raw)
+	if strings.EqualFold(code, "auto") {
+		return "auto", provider != "google"
+	}
+	if named, ok := speechLanguageNames[strings.ToLower(code)]; ok {
+		code = named
+	}
+	code = strings.ReplaceAll(code, "_", "-")
+	if code != "" && !speechLocaleCode.MatchString(code) {
+		return "", false
+	}
+	if provider == "google" {
+		return googleSpeechLanguage(model, code), true
+	}
+	return code, true
+}
+
 // Keep language mapping for legacy two-letter callers while ensuring Google
 // receives an actual BCP-47 locale. Preserve explicitly configured locales.
 func googleSpeechLanguage(model, code string) string {

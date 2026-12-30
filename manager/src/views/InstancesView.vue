@@ -11,10 +11,11 @@ import EmptyState from '@/components/EmptyState.vue'
 import AppModal from '@/components/AppModal.vue'
 import TestMessageModal from '@/components/TestMessageModal.vue'
 import InstanceToken from '@/components/InstanceToken.vue'
-import { featureEnabled } from '@/config/runtime'
+import { featureEnabled, runtime } from '@/config/runtime'
 import { useSessionStore } from '@/stores/session'
 import { connect } from '@/services/connect'
 import { friendlyError } from '@/services/errors'
+import { normalizeNativeEmail, nativeEnrollmentSecure } from '@/services/findhub-native-enrollment'
 import type { ConnectionItem } from '@/types/domain'
 
 const items = ref<ConnectionItem[]>([])
@@ -28,7 +29,7 @@ const router = useRouter()
 const session = useSessionStore()
 const testInstance = ref<ConnectionItem | null>(null)
 
-const form = ref({ name: '', mode: 'WHATSAPP-WHATSMEOW', number: '' })
+const form = ref({ name: '', mode: 'WHATSAPP-WHATSMEOW', number: '', email: '' })
 
 const filtered = computed(() => items.value.filter((i) =>
   `${i.name} ${i.profileName || ''} ${i.number || ''} ${i.providerLabel}`.toLowerCase().includes(query.value.toLowerCase()),
@@ -51,24 +52,32 @@ function secureToken() {
 
 function openCreate() {
   feedback.value = ''
-  form.value = { name: '', mode: 'WHATSAPP-WHATSMEOW', number: '' }
+  form.value = { name: '', mode: 'WHATSAPP-WHATSMEOW', number: '', email: '' }
   createOpen.value = true
 }
 
 async function create() {
   feedback.value = ''
   if (!form.value.name.trim()) return
+  if (form.value.mode === 'GOOGLE-FIND-HUB-NATIVE' && !nativeEnrollmentSecure(window.location.href, runtime.apiBaseUrl)) {
+    feedback.value = 'Abra o gerenciador por HTTPS na mesma origem ou por acesso local seguro.'
+    return
+  }
+  if (form.value.mode === 'GOOGLE-FIND-HUB-NATIVE' && !normalizeNativeEmail(form.value.email)) {
+    feedback.value = 'Informe um e-mail válido da conta Google.'
+    return
+  }
   creating.value = true
   try {
     const result = await connect.createConnection({
       instanceName: form.value.name.trim(),
       integration: form.value.mode === 'GOOGLE-FIND-HUB-NATIVE' ? 'GOOGLE-FIND-HUB' : form.value.mode,
-      ...(form.value.mode === 'GOOGLE-FIND-HUB-NATIVE' ? {findHubMode: 'native'} : form.value.mode === 'GOOGLE-FIND-HUB' ? {findHubMode: 'external'} : {}),
+      ...(form.value.mode === 'GOOGLE-FIND-HUB-NATIVE' ? {findHubMode: 'native', findHubEmail: normalizeNativeEmail(form.value.email)} : form.value.mode === 'GOOGLE-FIND-HUB' ? {findHubMode: 'external'} : {}),
       token: secureToken(),
       number: form.value.number.replace(/\D/g, ''),
     })
     createOpen.value = false
-    feedback.value = 'Instância criada com sucesso.'
+    feedback.value = form.value.mode === 'GOOGLE-FIND-HUB-NATIVE' ? 'Instância criada com sucesso. Continue a autorização da conta.' : 'Instância criada com sucesso.'
     if (form.value.mode.startsWith('GOOGLE-FIND-HUB')) {
       await router.push(findHubPath(String(result?.instance?.instanceId || form.value.name.trim())))
       return
@@ -137,13 +146,14 @@ onMounted(load)
             <option v-if="featureEnabled('findhubExternal',featureEnabled('findhub',false))" value="GOOGLE-FIND-HUB">Google Find Hub (serviço externo)</option>
             <option v-if="featureEnabled('findhubNative',false)" value="GOOGLE-FIND-HUB-NATIVE">Google Find Hub (catálogo nativo experimental)</option>
           </select>
-          <small>Conexão WhatsApp para mensagens, grupos, perfis e integrações disponíveis.</small>
+          <small v-if="form.mode.startsWith('GOOGLE-FIND-HUB')">A criação não autoriza automaticamente a conta Google.</small><small v-else>Conexão WhatsApp para mensagens, grupos, perfis e integrações disponíveis.</small>
         </label>
+        <label v-if="form.mode==='GOOGLE-FIND-HUB-NATIVE'" class="field"><span>E-mail da conta Google</span><input v-model="form.email" type="email" required maxlength="320" autocomplete="off" placeholder="conta@exemplo.com"/><small>A autorização do catálogo será concluída na tela da instância.</small></label>
         <label v-if="!form.mode.startsWith('GOOGLE-FIND-HUB')" class="field"><span>Número</span><input v-model="form.number" inputmode="numeric" placeholder="5575999999999"/><small>Opcional. Informe DDI, DDD e número.</small></label>
       </form>
       <template #footer>
         <button class="btn ghost" :disabled="creating" @click="createOpen=false">Cancelar</button>
-        <button class="btn primary" :disabled="creating || !form.name.trim()" @click="create">{{ creating ? 'Criando...' : 'Criar instância' }}</button>
+        <button class="btn primary" :disabled="creating || !form.name.trim() || (form.mode==='GOOGLE-FIND-HUB-NATIVE' && !normalizeNativeEmail(form.email))" @click="create">{{ creating ? 'Criando...' : 'Criar instância' }}</button>
       </template>
     </AppModal>
   </AppShell>

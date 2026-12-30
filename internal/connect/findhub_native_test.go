@@ -109,3 +109,59 @@ func TestNativeFindHubOwnerVerification(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeFindHubEmailIntentAndEnrollment(t *testing.T) {
+	t.Setenv("FINDHUB_UPSTREAM_URL", "")
+	s, _ := setup(t)
+	count := 0
+	s.nativeCatalogue = func(_ context.Context, email, id, token string) (findhub.CatalogueResult, error) {
+		count++
+		if email != "owner@example.invalid" || id != "123456" || token != "synthetic-authorized-account-token" {
+			t.Fatal("invalid synthetic account scope")
+		}
+		return findhub.CatalogueResult{Devices: []findhub.Device{}}, nil
+	}
+	nativeWant(t, s, "POST", "/instance/create", adminKey, `{"instanceName":"bad-email","integration":"GOOGLE-FIND-HUB","findHubMode":"native","findHubEmail":"invalid"}`, 400)
+	req := httptest.NewRequest("POST", "http://not-local.invalid/instance/create", strings.NewReader(`{"instanceName":"insecure","integration":"GOOGLE-FIND-HUB","findHubMode":"native","findHubEmail":"owner@example.invalid"}`))
+	req.Header.Set("apikey", adminKey)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, req)
+	if w.Code != 403 {
+		t.Fatal("unsafe email creation accepted")
+	}
+	nativeWant(t, s, "POST", "/instance/create", adminKey, `{"instanceName":"email-intent","token":"email-intent-local-token","integration":"GOOGLE-FIND-HUB","findHubMode":"native","findHubEmail":" Owner@Example.Invalid "}`, 201)
+	statusPath := "/findhub/auth/status/email-intent"
+	token := "email-intent-local-token"
+	raw := nativeWant(t, s, "GET", statusPath, token, "", 200)
+	if !strings.Contains(string(raw), `"email":"owner@example.invalid"`) || !strings.Contains(string(raw), `"linked":false`) || !strings.Contains(string(raw), `"enrollmentAvailable":true`) || !strings.Contains(string(raw), `"enrollmentPending":false`) || count != 0 {
+		t.Fatal("email intent incorrectly authorized")
+	}
+	i, _ := s.store.Get("email-intent")
+	a, cipher, e := s.store.nativeFindHubRead(i.ID)
+	if e != nil || a.Email != "owner@example.invalid" || strings.Contains(cipher, a.Email) {
+		t.Fatal("email intent not stored privately")
+	}
+	raw = nativeWant(t, s, "POST", "/findhub/auth/start/email-intent", adminKey, `{"email":"owner@example.invalid"}`, 201)
+	var challenge Object
+	if json.Unmarshal(raw, &challenge) != nil {
+		t.Fatal("invalid challenge")
+	}
+	pending := nativeWant(t, s, "GET", statusPath, token, "", 200)
+	if !strings.Contains(string(pending), `"enrollmentPending":true`) || strings.Contains(string(pending), str(challenge, "bridgeToken")) || strings.Contains(string(pending), str(challenge, "sessionId")) || count != 0 {
+		t.Fatal("challenge leaked or invoked provider")
+	}
+	body := Object{"sessionId": str(challenge, "sessionId"), "bridgeToken": str(challenge, "bridgeToken"), "email": "owner@example.invalid", "androidId": "123456", "accountToken": "synthetic-authorized-account-token", "authorizedAccount": false}
+	b, _ := json.Marshal(body)
+	nativeWant(t, s, "POST", "/findhub/auth/import/email-intent", adminKey, string(b), 400)
+	if count != 0 {
+		t.Fatal("provider reached without explicit confirmation")
+	}
+	body["authorizedAccount"] = true
+	b, _ = json.Marshal(body)
+	raw = nativeWant(t, s, "POST", "/findhub/auth/import/email-intent", adminKey, string(b), 200)
+	if count != 1 || !strings.Contains(string(raw), `"catalogueReady":true`) || !strings.Contains(string(raw), `"ready":false`) || !strings.Contains(string(raw), `"enrollmentPending":false`) || strings.Contains(string(raw), "synthetic-authorized-account-token") {
+		t.Fatal("catalogue authorization misreported or exposed secret")
+	}
+	nativeWant(t, s, "POST", "/findhub/auth/import/email-intent", adminKey, string(b), 401)
+}

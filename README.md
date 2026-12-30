@@ -2,7 +2,7 @@
 
 Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local por padrão, admite PostgreSQL e MySQL 8.4 externos opcionais para os metadados e mantém as sessões no armazenamento local do próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
 
-## Escopo desta versão candidata 0.6.24
+## Escopo desta versão candidata 0.6.25
 
 O fluxo de chamadas trata o encerramento remoto e a recusa explícita como terminais; o Manager fecha câmera, áudio e modal ao receber o estado atualizado. Recuperação de vídeo remoto usa candidatos verificados do interlocutor, parametrização H.264 por fluxo e diagnóstico técnico local sem mídia. O receptor H.264 também admite uma fronteira de timestamp RTP contígua quando o NAL está completo, como no Node, sem relaxar autenticação ou proteção contra perdas. A homologação real de vídeo bidirecional segue necessária.
 
@@ -19,7 +19,7 @@ Altere apenas as chaves desejadas para `true` e preencha `CONSENT=CONCORDO EM HA
 
 O [Template Studio](docs/TEMPLATE-STUDIO.md) oferece editor visual, catálogo histórico e prévia, sem aprovação Meta fictícia. [Miniaplicativos locais](docs/MINIAPPS-LOCAIS.md) são jornadas opcionais por instância, ativadas por comando explícito (#13456), com botões/listas nativos; não são WhatsApp Flows oficiais.
 
-O Find Hub nativo apresenta catálogo e metadados verificados por conta, com organização de telas baseada no Node.js. A integração opcional [Traccar externo](docs/FINDHUB-TRACCAR.md) configura e vincula dispositivos via REST; localização, vínculo Google pelo navegador e encaminhamento de posições nativos ainda não estão disponíveis. O assistente de ZIP existente não é uma extensão pronta de vinculação.
+O Find Hub nativo apresenta catálogo e metadados verificados por conta, com organização de telas baseada no Node.js e [fluxo de vínculo autorizado](docs/FINDHUB-NATIVE-ENROLLMENT.md) para credenciais previamente provisionadas legitimamente. O campo de e-mail indica a conta, não prova autenticação. A integração opcional [Traccar externo](docs/FINDHUB-TRACCAR.md) configura e vincula dispositivos via REST; localização, vínculo Google pelo navegador e encaminhamento de posições nativos ainda não estão disponíveis. Não há extensão de vínculo distribuída; login Google oficial externo não vincula esta instância.
 
 O Manager oferece backup criptografado, verificação e restauração em área isolada, sem sobrescrever a instalação ativa. Consulte [Backup e portabilidade](docs/BACKUP.md), incluindo a migração offline de sessões Node quando forem integralmente representáveis.
 

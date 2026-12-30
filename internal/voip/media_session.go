@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -93,8 +92,6 @@ type MediaSession struct {
 	peerRTXPrimary                                                                                                                                         map[uint32]uint32
 	videoTarget                                                                                                                                            atomic.Uint32
 	feedbackTarget                                                                                                                                         atomic.Uint32
-	videoTimestampOwners                                                                                                                                   map[uint32]uint32
-	videoTimestampOrder                                                                                                                                    []uint32
 	videoStreams                                                                                                                                           RelayStreams
 	selfStreams                                                                                                                                            map[uint32]bool
 	videoCNAME                                                                                                                                             []byte
@@ -213,7 +210,7 @@ func newMediaSession(ctx context.Context, call *Call, relay Relay, cfg MediaConf
 		if _, err = rand.Read(random[:]); err != nil {
 			return nil, err
 		}
-		cname = []byte(hex.EncodeToString(random[:]))
+		cname = append([]byte(nil), random[:]...)
 	}
 	if err = call.claimMedia(cfg.Signal); err != nil {
 		return nil, err
@@ -221,7 +218,7 @@ func newMediaSession(ctx context.Context, call *Call, relay Relay, cfg MediaConf
 	job, cancel := context.WithCancel(ctx)
 	s := &MediaSession{call: call, id: cfg.Signal, relay: relay, driver: driver, rtp: media, rtcp: control, ctx: job, cancel: cancel, done: make(chan struct{}), video: make(chan VideoFrame, 2), keyframe: make(chan struct{}, 1),
 		audioSeq: binary.BigEndian.Uint16(seed[:2]), videoSeq: binary.BigEndian.Uint16(seed[2:4]), audioTimestamp: binary.BigEndian.Uint32(seed[4:8]), transportSeq: binary.BigEndian.Uint16(seed[8:]), firstAudio: true,
-		selfAudio: cfg.SelfAudio, peerAudio: cfg.PeerAudio, selfVideo: cfg.SelfVideo, peerVideo: cfg.PeerVideo, peerRTX: cfg.PeerRTX, videoEnabled: view.Video, videoReceivers: map[uint32]*H264Receiver{}, videoTimestampOwners: map[uint32]uint32{}, videoStreams: streams, selfStreams: selfStreams, videoCNAME: cname}
+		selfAudio: cfg.SelfAudio, peerAudio: cfg.PeerAudio, selfVideo: cfg.SelfVideo, peerVideo: cfg.PeerVideo, peerRTX: cfg.PeerRTX, videoEnabled: view.Video, videoReceivers: map[uint32]*H264Receiver{}, videoStreams: streams, selfStreams: selfStreams, videoCNAME: cname}
 	if view.Video {
 		s.peerVideoCandidates = []uint32{cfg.PeerVideo}
 		s.peerRTXPrimary = map[uint32]uint32{cfg.PeerRTX: cfg.PeerVideo}
@@ -466,14 +463,19 @@ func (s *MediaSession) acceptPacket(packet []byte) {
 		seq = binary.BigEndian.Uint16(payload[:2])
 		payload = payload[2:]
 		mediaSSRC = s.peerRTXPrimary[h.SSRC]
-		// RTX is accepted only from a verified RTX identity; a known
-		// timestamp can associate it with the authenticated primary.
-		if owner, ok := s.videoTimestampOwners[h.Timestamp]; ok {
-			// A colliding timestamp is not an identity. Retain the verified RTX
-			// -> primary mapping rather than discarding an otherwise valid repair.
-			if owner != 0 {
-				mediaSSRC = owner
-			}
+		// A retransmission is a repair, never a new stream or sequence
+		// anchor. Timestamp values are not unique across primary SSRCs.
+		// Use only the verified RTX-to-primary mapping, and accept the
+		// original sequence within this primary's bounded repair window.
+		receiver := s.videoReceivers[mediaSSRC]
+		if receiver == nil || !receiver.seqInitialized || !receiver.initialized {
+			s.rejected.Add(1)
+			return
+		}
+		delta := uint16(seq - receiver.lastSeq)
+		if delta == 0 || delta > h264ReorderWindow || h.Timestamp-receiver.timestamp >= 0x80000000 {
+			s.rejected.Add(1)
+			return
 		}
 	} else {
 		// Never learn an SSRC until SRTP authentication succeeded. Keep
@@ -503,23 +505,8 @@ func (s *MediaSession) acceptPacket(packet []byte) {
 			s.refreshVideoSubscriptions()
 		}
 		s.feedbackTarget.Store(mediaSSRC)
-		if owner, known := s.videoTimestampOwners[h.Timestamp]; !known {
-			if len(s.videoTimestampOrder) == 64 {
-				delete(s.videoTimestampOwners, s.videoTimestampOrder[0])
-				s.videoTimestampOrder = s.videoTimestampOrder[1:]
-			}
-			s.videoTimestampOrder = append(s.videoTimestampOrder, h.Timestamp)
-			s.videoTimestampOwners[h.Timestamp] = mediaSSRC
-		} else if owner != mediaSSRC {
-			s.videoTimestampOwners[h.Timestamp] = 0
-		}
 	}
 	r := s.videoReceivers[mediaSSRC]
-	if r == nil && h.PayloadType == videoRTX && len(s.videoReceivers) < 8 && validH264RTPPayload(payload) {
-		// A verified RTX SSRC can arrive before its first primary packet.
-		r = &H264Receiver{}
-		s.videoReceivers[mediaSSRC] = r
-	}
 	if r == nil {
 		s.rejected.Add(1)
 		return
@@ -685,7 +672,7 @@ func (s *MediaSession) sendVideoSenderReport(now time.Time) error {
 		delta = 0
 	}
 	ts := s.lastVideoRTP + uint32(delta.Microseconds()*9/100)
-	p, e := SenderReportSDES(s.selfVideo, ts, s.videoPackets, s.videoOctets, now, s.videoCNAME)
+	p, e := WhatsAppVideoSenderReportSDES(s.selfVideo, ts, s.videoPackets, s.videoOctets, now, s.videoCNAME)
 	if e != nil {
 		return e
 	}
@@ -808,10 +795,10 @@ func (s *MediaSession) acceptFeedback(packet []byte) {
 		}
 		request := false
 		switch v[0] & 31 {
-		case 1:
+		case 1, 17:
 			request = len(v) == 12 && binary.BigEndian.Uint32(v[8:12]) == s.selfVideo
-		case 4:
-			if (len(v)-12)%8 == 0 {
+		case 4, 20:
+			if len(v) >= 20 && (len(v)-12)%8 == 0 {
 				for i := 12; i+8 <= len(v); i += 8 {
 					if binary.BigEndian.Uint32(v[i:i+4]) == s.selfVideo {
 						request = true
@@ -834,7 +821,11 @@ func (s *MediaSession) RequestKeyFrame() error {
 	if !s.videoEnabled || !s.running() || s.call.Snapshot().State != Active {
 		return ErrMediaNotReady
 	}
-	if time.Since(s.requestAt) < 500*time.Millisecond {
+	interval := 500 * time.Millisecond
+	if s.pliAttempts >= 2 {
+		interval = 750 * time.Millisecond
+	}
+	if time.Since(s.requestAt) < interval {
 		return ErrRelayBackpressure
 	}
 	target := s.videoTarget.Load()
@@ -887,7 +878,7 @@ func (s *MediaSession) RequestKeyFrame() error {
 			request = FullIntraRequest(s.selfVideo, target, s.firSequence)
 			s.firSequence++
 		} else {
-			request = PictureLossIndication(s.selfVideo, target)
+			request = WhatsAppVideoPictureLossIndication(s.selfVideo, target)
 		}
 		p, err := s.rtcp.Protect(request)
 		if err == nil {

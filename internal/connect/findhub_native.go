@@ -133,12 +133,12 @@ func (s *Store) nativeFindHubCAS(id, old string, a nativeFindHubAccount) (string
 	}
 	return cipher, nil
 }
-func (s *Store) insertNativeFindHub(i Instance, token string) error {
+func (s *Store) insertNativeFindHub(i Instance, token, email string) error {
 	local, e := s.seal(i.ID, token)
 	if e != nil {
 		return e
 	}
-	a := nativeFindHubAccount{Mode: nativeFindHubMode, State: "WAITING_AUTH", Catalogue: []nativeFindHubDevice{}}
+	a := nativeFindHubAccount{Mode: nativeFindHubMode, State: "WAITING_AUTH", Email: email, Catalogue: []nativeFindHubDevice{}}
 	cipher, e := s.nativeFindHubCipher(i.ID, a)
 	if e != nil {
 		return e
@@ -167,6 +167,22 @@ func (s *Server) nativeFindHubBind(w http.ResponseWriter, r *http.Request, b Obj
 		return
 	}
 	name, token := str(b, "instanceName"), str(b, "token")
+	// Email is an account intent, not evidence of Google authorization.
+	// Optional for existing API clients; protected and normalized before
+	// creating the instance, and never sent to Google at this step.
+	email := ""
+	if raw, supplied := b["findHubEmail"]; supplied {
+		value, ok := raw.(string)
+		if !ok || nativeEmail(value) == "" {
+			writeError(w, bad("Valid account email required"))
+			return
+		}
+		if !secureNativeFindHubRequest(r) {
+			writeError(w, &ResponseError{403, "Native account enrollment requires TLS or direct loopback"})
+			return
+		}
+		email = nativeEmail(value)
+	}
 	if !namePattern.MatchString(name) || str(b, "findHubUpstreamToken") != "" || str(b, "findHubUpstreamName") != "" {
 		writeError(w, bad("Invalid native Find Hub instance"))
 		return
@@ -184,7 +200,7 @@ func (s *Server) nativeFindHubBind(w http.ResponseWriter, r *http.Request, b Obj
 		return
 	}
 	i := Instance{ID: uuid.NewString(), Name: name, Integration: findHubProvider, TokenHash: digest(token), Created: nowISO(), Status: "close"}
-	if e := s.store.insertNativeFindHub(i, token); e != nil {
+	if e := s.store.insertNativeFindHub(i, token, email); e != nil {
 		writeError(w, conflict("Instance name or token already exists"))
 		return
 	}
@@ -192,7 +208,14 @@ func (s *Server) nativeFindHubBind(w http.ResponseWriter, r *http.Request, b Obj
 	write(w, 201, Object{"instance": Object{"instanceName": i.Name, "instanceId": i.ID, "integration": findHubProvider, "status": "close"}, "hash": token, "provider": findHubProvider, "adapter": nativeFindHubMode, "settings": Object{}})
 }
 func nativeCatalogueStatus(a nativeFindHubAccount) Object {
-	return Object{"state": a.State, "email": a.Email, "linked": a.AccountToken != "", "ready": false, "catalogueReady": a.State == "CATALOGUE_READY", "cataloguePartial": a.Partial, "verifiedAt": a.VerifiedAt, "adapter": nativeFindHubMode, "capabilities": Object{"catalogue": true, "location": false, "sound": false, "tracking": false, "browserAuth": false}}
+	now := time.Now()
+	pending := a.Challenge != nil && a.Challenge.Expires > now.Unix()
+	expires := ""
+	if pending {
+		expires = time.Unix(a.Challenge.Expires, 0).UTC().Format(time.RFC3339)
+	}
+	available := a.State != "CATALOGUE_READY" && !((a.State == "VERIFYING" || a.State == "REFRESHING") && now.Unix()-a.LastAttempt < 120)
+	return Object{"state": a.State, "email": a.Email, "linked": a.AccountToken != "", "ready": false, "catalogueReady": a.State == "CATALOGUE_READY", "cataloguePartial": a.Partial, "verifiedAt": a.VerifiedAt, "adapter": nativeFindHubMode, "enrollmentAvailable": available, "enrollmentPending": pending, "enrollmentExpiresAt": expires, "capabilities": Object{"catalogue": true, "location": false, "sound": false, "tracking": false, "browserAuth": false}}
 }
 
 func (s *Server) nativeFindHubCatalogue(ctx context.Context, email, id, token string) (findhub.CatalogueResult, error) {

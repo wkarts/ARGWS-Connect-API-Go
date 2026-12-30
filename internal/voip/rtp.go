@@ -110,6 +110,15 @@ func PictureLossIndication(sender, media uint32) []byte {
 	return b
 }
 
+// WhatsAppVideoPictureLossIndication follows the established mobile video
+// profile: FMT 1 plus profile bit 0x10. Standard FMT 1 can be authenticated
+// successfully but ignored by a mobile decoder.
+func WhatsAppVideoPictureLossIndication(sender, media uint32) []byte {
+	b := PictureLossIndication(sender, media)
+	b[0] = 0x91
+	return b
+}
+
 func FullIntraRequest(sender, media uint32, seq uint8) []byte {
 	b := make([]byte, 20)
 	b[0] = 0x84
@@ -150,6 +159,37 @@ func SenderReportSDES(sender, rtpTimestamp, packets, octets uint32, now time.Tim
 	sdes[9] = byte(len(cname))
 	copy(sdes[10:], cname)
 	return append(sr, sdes...), nil
+}
+
+// WhatsAppVideoSenderReportSDES reproduces the 60-byte compound packet
+// emitted by the original Connect API video driver. The 18-byte random
+// seed stays stable for the call and carries no account identifier.
+func WhatsAppVideoSenderReportSDES(sender, rtpTimestamp, packets, octets uint32, now time.Time, seed []byte) ([]byte, error) {
+	if len(seed) != 18 {
+		return nil, ErrPacket
+	}
+	cname := make([]byte, 18)
+	const hex = "0123456789abcdef"
+	for i := 0; i < 11; i++ {
+		v := seed[6+i/2]
+		if i%2 == 0 {
+			v >>= 4
+		}
+		pos := i
+		if i >= 5 {
+			pos += 3
+		}
+		cname[pos] = hex[v&15]
+	}
+	copy(cname[5:], "@pj")
+	copy(cname[14:], ".org")
+	b, err := SenderReportSDES(sender, rtpTimestamp, packets, octets, now, cname)
+	if err != nil {
+		return nil, err
+	}
+	b[0], b[28] = 0x90, 0x91
+	binary.BigEndian.PutUint16(b[30:32], 7)
+	return b, nil
 }
 
 // BuildRTPWithExtension adds an authenticated clear RTP extension. The

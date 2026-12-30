@@ -25,7 +25,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.24"
+const Version = "0.6.25"
 const maxBody = 30 << 20
 
 // Keep an explicit fan-out bound; the primary is part of this total.

@@ -17,6 +17,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"os"
 	"os/exec"
@@ -55,6 +56,27 @@ func cloudJSONRequestWith(cli *http.Client, ctx context.Context, method, endpoin
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if req.URL.Path == "/v1/audio/transcriptions" && (resp.StatusCode == 400 || resp.StatusCode == 404 || resp.StatusCode == 422) {
+			var envelope struct{ Error struct{ Code, Param string } }
+			// Only read fixed structured identifiers. Never propagate upstream
+			// messages, uploaded filenames, models, or arbitrary parameter names.
+			if json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&envelope) == nil {
+				switch envelope.Error.Param {
+				case "language", "languages", "languages[]", "languages[0]", "languages.0":
+					return nil, errors.New("CLOUD_LANGUAGE_REJECTED")
+				case "model":
+					return nil, errors.New("CLOUD_MODEL_REJECTED")
+				case "file", "audio":
+					return nil, errors.New("CLOUD_AUDIO_REJECTED")
+				}
+				switch envelope.Error.Code {
+				case "model_not_found":
+					return nil, errors.New("CLOUD_MODEL_REJECTED")
+				case "invalid_audio_format", "invalid_file_format":
+					return nil, errors.New("CLOUD_AUDIO_REJECTED")
+				}
+			}
+		}
 		return nil, fmt.Errorf("CLOUD_HTTP_%d", resp.StatusCode)
 	}
 	raw, e := io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))
@@ -136,6 +158,10 @@ func cloudRecognize(ctx context.Context, wav []byte, provider, model, language s
 	return cloudRecognizeWith(ctx, wav, provider, model, language, cloudRequest)
 }
 func cloudRecognizeWith(ctx context.Context, wav []byte, provider, model, language string, request cloudRequester) (string, error) {
+	wireLanguage, valid := normalizedSpeechLanguage(provider, model, language)
+	if !valid {
+		return "", errors.New("SPEECH_LANGUAGE_INVALID")
+	}
 	if provider == "openai" {
 		key := strings.TrimSpace(os.Getenv("SPEECH_OPENAI_API_KEY"))
 		if key == "" {
@@ -143,7 +169,7 @@ func cloudRecognizeWith(ctx context.Context, wav []byte, provider, model, langua
 		}
 		var buf bytes.Buffer
 		mp := multipart.NewWriter(&buf)
-		file, e := mp.CreateFormFile("file", "audio.wav")
+		file, e := mp.CreatePart(textproto.MIMEHeader{"Content-Disposition": {`form-data; name="file"; filename="audio.wav"`}, "Content-Type": {"audio/wav"}})
 		if e != nil {
 			return "", e
 		}
@@ -153,8 +179,8 @@ func cloudRecognizeWith(ctx context.Context, wav []byte, provider, model, langua
 		if strings.HasPrefix(model, "gpt-4o-transcribe-diarize") {
 			_ = mp.WriteField("chunking_strategy", "auto")
 		}
-		if language != "" && language != "auto" {
-			hint := strings.ToLower(strings.TrimSpace(language))
+		if wireLanguage != "" && wireLanguage != "auto" {
+			hint := strings.ToLower(wireLanguage)
 			if currentOpenAITranscriptionModel(model) {
 				if !strings.HasPrefix(hint, "zh-") {
 					hint = strings.Split(hint, "-")[0]
@@ -180,7 +206,7 @@ func cloudRecognizeWith(ctx context.Context, wav []byte, provider, model, langua
 		if e != nil {
 			return "", e
 		}
-		language = googleSpeechLanguage(model, language)
+		language = wireLanguage
 		b, _ := json.Marshal(Object{"config": Object{"encoding": "LINEAR16", "sampleRateHertz": 16000, "languageCode": language, "model": model, "enableAutomaticPunctuation": googleSpeechPunctuation(model, language)}, "audio": Object{"content": base64.StdEncoding.EncodeToString(wav)}})
 		out, e := request(ctx, "https://speech.googleapis.com/v1/speech:recognize", "application/json", token, bytes.NewReader(b))
 		if e != nil {

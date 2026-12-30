@@ -193,3 +193,11 @@ A migração de sessões usa envelope offline autenticado, verifica chaves, assi
 - Editor visual e prévia com variáveis, modelos históricos (100 exatos, 85 aptos a iniciar rascunhos locais, 15 referência sem simulação de envio), versionamento e envio guiado explicitamente confirmado; sem Meta externa. 
 - Miniaplicativos por instância desativados por padrão, comando #numérico exato, versões imutáveis, respostas correlacionadas com mensagem e contato, botões/listas nativos, sessão cifrada e transição atômica sem repetição incerta; webhook de ação simbólica.
 - Testes de catálogo, contrato REST, isolamento, concorrência e Manager usam fixtures. Renderização real no cliente WhatsApp segue pendente.
+
+## Candidato 0.6.25 — regressões de mídia, transcrição e acabamento do Manager
+
+- Diferença objetiva no driver Node: feedback PLI de vídeo usa bit de perfil (0x91), SR e SDES usam perfil nativo. Vetores obtidos executando as funções JS originais, comparados byte a byte, e testes locais SRTCP/relay. O perfil de feedback de áudio não foi alterado.
+- RTX: três regressões reproduzem descarte de primários após retransmissão fora da janela/associação indevida pelo timestamp; reparo restrito à identidade verificada e janela ativa, sem afrouxar autenticação/replay. A homologação com celular real continua necessária.
+- OpenAI: normalização de idioma efetivo (portuguese → pt), WAV multipart com MIME correto, classificações de erros de modelo, idioma e formato sem divulgar resposta sensível. Google normaliza código regional. Modelo/chave/configuração originais preservados. Regressões com HTTP local simulado, não inferência real.
+- Find Hub: campo e-mail na criação e início de desafio de vínculo; importação apenas de credenciais previamente provisionadas por fluxo legítimo, sem coleta de sessão do navegador e sem extensão falsa. Sem provisionador autorizado, catálogo/posição permanecem indisponíveis. Conta/referência nunca marcadas conectadas por e-mail apenas.
+- Backup: lista responsiva, ações por arquivo, assistentes por operação e confirmação visual explícita sem frase digitada; manutenção, senha, checksum e restauração em área isolada preservados.

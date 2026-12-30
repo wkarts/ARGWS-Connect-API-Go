@@ -191,6 +191,14 @@ func speechFailureReason(e error) (string, string) {
 		return e.Error(), "Credencial rejeitada ou sem permissão no provedor."
 	case "CLOUD_HTTP_429":
 		return "CLOUD_HTTP_429", "O provedor limitou as solicitações ou a cota. Confira a conta antes de tentar novamente."
+	case "SPEECH_LANGUAGE_INVALID":
+		return e.Error(), "Idioma inválido. Selecione um código no Configurador: por exemplo, pt para OpenAI ou pt-BR para Google."
+	case "CLOUD_LANGUAGE_REJECTED":
+		return e.Error(), "O provedor rejeitou o idioma. Confira os idiomas do modelo no Configurador."
+	case "CLOUD_MODEL_REJECTED":
+		return e.Error(), "O provedor rejeitou o modelo ou não o disponibilizou para esta credencial. Confira o modelo no Configurador."
+	case "CLOUD_AUDIO_REJECTED":
+		return e.Error(), "O provedor rejeitou o arquivo de áudio enviado após a conversão para WAV."
 	case "CLOUD_HTTP_400", "CLOUD_HTTP_404", "CLOUD_HTTP_422":
 		return e.Error(), "O provedor rejeitou o modelo, idioma ou formato do áudio. Confira a configuração."
 	case "CLOUD_NETWORK":
@@ -501,6 +509,11 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 	}
 	if p == "google" && strings.EqualFold(language, "auto") {
 		writeError(w, bad("Google Speech V1 requer um idioma; selecione um código de idioma compatível."))
+		return
+	}
+	if _, ok := normalizedSpeechLanguage(p, m, language); !ok {
+		_, message := speechFailureReason(errors.New("SPEECH_LANGUAGE_INVALID"))
+		writeError(w, bad(message))
 		return
 	}
 	j.Language = language
