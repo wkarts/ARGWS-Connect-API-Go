@@ -9,17 +9,20 @@ execução de código, coleta de histórico, nem chamada a provedor Meta.
 O recurso começa **desabilitado por instância**. A ativação é explícita e as
 demais mensagens continuam pelo fluxo normal de conversas, bots, eventos e
 webhooks. Um contato precisa enviar exatamente um comando registrado, por
-exemplo `#13456`. Não se inicia uma jornada por prefixo, trecho de mensagem,
+exemplo `#PONTO` ou `#13456`. Use 1 a 16 letras ASCII sem acento ou números,
+sem espaços ou símbolos, precedidos por um único # na mensagem. A comparação
+não distingue maiúsculas e minúsculas (`#ponto` e `#PONTO` são o mesmo comando),
+mas continua exata em toda a mensagem. Não se inicia uma jornada por prefixo, trecho de mensagem,
 evento de grupo, status, mensagem antiga ou recebida da própria conta.
 
 ## Manager
 
-Em **Fluxos / Miniaplicativos**, selecione a instância WhatsMeow. A área permite
-criar e editar uma jornada, definir o comando numérico e a etapa inicial,
+Em **Miniaplicativos**, selecione a instância WhatsMeow. A área permite
+criar e editar uma jornada, definir o comando alfanumérico e a etapa inicial,
 mensagens, opções, destinos, código de ação no terminal, consultar revisões
 e simular a navegação localmente. Salve uma versão, habilite a definição e
 confirme a habilitação da instância. Para homologar o cliente, envie o comando
-de um contato autorizado. A prévia do Manager não envia mensagens. A lista de
+de um contato autorizado. Novas etapas começam sem opções; uma etapa final precisa de mensagem, sem opção. As mensagens de validação identificam a etapa ou opção inválida, o ciclo e a etapa não alcançada. O endereço antigo /manager/fluxos é preservado. A prévia do Manager não envia mensagens. A lista de
 sessões exibe estado, versão e etapa, sem telefone nem conteúdo de conversa.
 É possível cancelar uma sessão que aguarda envio/resposta; mensagens já
 remetidas não serão removidas.
@@ -39,12 +42,18 @@ autorizado (ou chave administrativa). A instância precisa ser WhatsMeow.
 | Sessões recentes (até 100) | GET /miniapps/{instanceName}/sessions |
 | Cancelar uma sessão | POST /miniapps/{instanceName}/sessions/{sessionId}/cancel |
 
+O código na rota e no JSON é informado sem #. Ambos devem identificar o
+mesmo comando de 1 a 16 letras ASCII ou dígitos; as letras são gravadas em
+maiúsculas. O mesmo código em outra caixa não cria uma segunda definição na
+mesma instância. Códigos numéricos já existentes, inclusive zeros à esquerda,
+não sofrem alteração. A versão continua somente numérica.
+
 Exemplo de definição, versão 0 significa criação. Para editar, envie a
-versão corrente; a API rejeita versões concorrentes com HTTP 409.
+versão corrente; a API rejeita versões concorrentes ou criação duplicada com HTTP 409.
 
 ```json
 {
-  "code": "13456",
+  "code": "PONTO",
   "name": "Atendimento",
   "version": 0,
   "enabled": true,
@@ -110,3 +119,20 @@ envio e construção de protobuf nativo para botões e listas. Testes do Manager
 verificam rotas autenticadas, escopo e ausência de reenvio automático. A
 renderização e resposta em cliente WhatsApp real ainda necessitam homologação
 autorizada; os testes não enviam mensagens reais.
+
+### Teste de ponta a ponta do editor (opcional)
+
+Após instalar dependências e construir o Manager (`cd manager && npm ci && npm run build`),
+execute na raiz com Node, Playwright e Chromium disponíveis:
+
+```sh
+CONNECT_MINIAPP_BROWSER_TEST=1 go test ./internal/connect -run '^TestMiniAppManagerBrowserIntegration$' -count=1 -v
+```
+
+Para uma instalação local de Playwright/Chromium, use `PLAYWRIGHT_MODULE` e
+`CHROMIUM_EXECUTABLE` com os caminhos correspondentes. O teste abre Chromium
+contra uma API Go com SQLite temporário e engine fictício, cadastra `#PONTO`
+no modal, reproduz e corrige um ciclo na etapa final, percorre a prévia,
+habilita a definição e a instância explicitamente e verifica a persistência,
+duplicidade e execução do fluxo com entrada/respostas sintéticas. O tráfego
+externo é bloqueado; nenhum WhatsApp real é acessado.

@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -225,5 +229,161 @@ func TestMiniAppOptInVersionIsolationAndUncertain(t *testing.T) {
 	want(t, s, "PUT", "/miniapps/one/settings", "one-token", `{"enabled":false,"confirm":true}`, 200)
 	if s.miniappInput(i, miniIncoming(peer, "activate-off", Object{"conversation": "#13456"})) {
 		t.Fatal("disabled setting failed")
+	}
+}
+
+func TestMiniAppAlphanumericCommandsExactAndCanonical(t *testing.T) {
+	fakes := map[string]*miniFixtureEngine{}
+	s, e := newContractTestServer(t, t.TempDir(), adminKey, "https://fixture.invalid", func(i Instance, emit func(Event)) (Engine, error) {
+		f := &miniFixtureEngine{fakeEngine: fakeEngine{state: "open", emit: emit}}
+		fakes[i.Name] = f
+		return f, nil
+	}, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	create(t, s, "one", "one-token")
+	create(t, s, "two", "two-token")
+	i, _ := s.store.Get("one")
+	j, _ := s.store.Get("two")
+	const peer = "5511999991234"
+	d := MiniAppDefinition{Code: "ponto", Name: "PONTO", Enabled: false, Start: "inicio", Nodes: []MiniAppNode{
+		{ID: "inicio", Text: "Registro de Ponto", Options: []MiniAppOption{{ID: "opcao_1", Label: "Registrar", Next: "fim"}}},
+		{ID: "fim", Text: "Ponto registrado."},
+	}}
+	got := want(t, s, "PUT", "/miniapps/one/definitions/PONTO", "one-token", miniFixtureJSON(d), 200)
+	var saved MiniAppDefinition
+	if json.Unmarshal(got, &saved) != nil || saved.Code != "PONTO" || saved.Version != 1 || saved.Enabled {
+		t.Fatalf("unexpected persisted definition: %s", got)
+	}
+	want(t, s, "PUT", "/miniapps/one/definitions/pOnTo", "one-token", miniFixtureJSON(d), 409)
+	want(t, s, "GET", "/miniapps/one/definitions/ponto/1", "one-token", "", 200)
+	want(t, s, "GET", "/miniapps/one/definitions/PONTO/ABC", "one-token", "", 400)
+	want(t, s, "GET", "/miniapps/two/definitions/PONTO/1", "two-token", "", 404)
+	want(t, s, "PUT", "/miniapps/one/definitions/OTHER", "one-token", miniFixtureJSON(d), 400)
+	for _, code := range []string{"#PONTO", "PÔNTO", "PONTO 1", "PONTO-1", "PONTO_1", "ABCDEFGHIJKLMNOPQ", "K", ""} {
+		invalid := d
+		invalid.Code = code
+		if validateMiniDefinition(invalid) == nil {
+			t.Fatalf("invalid command accepted: %q", code)
+		}
+	}
+	command := miniIncoming(peer, "disabled", Object{"conversation": "#PONTO"})
+	if s.miniappInput(i, command) {
+		t.Fatal("activated definition or instance without opt-in")
+	}
+	want(t, s, "PUT", "/miniapps/one/settings", "one-token", `{"enabled":true,"confirm":true}`, 200)
+	if s.miniappInput(i, command) {
+		t.Fatal("activated disabled definition")
+	}
+	saved.Enabled = true
+	want(t, s, "PUT", "/miniapps/one/definitions/ponto", "one-token", miniFixtureJSON(saved), 200)
+	for _, body := range []Object{
+		{"conversation": "Olá #PONTO"}, {"conversation": "#PONTO "}, {"conversation": " #PONTO"},
+		{"conversation": "#PONTO\n"}, {"conversation": "#PONTO1"}, {"conversation": "##PONTO"},
+		{"conversation": "#PÔNTO"}, {"conversation": "#PONTO", "imageMessage": Object{}},
+	} {
+		if s.miniappInput(i, miniIncoming(peer, "unrelated", body)) {
+			t.Fatalf("consumed unrelated message: %+v", body)
+		}
+	}
+	command = miniIncoming(peer, "activate", Object{"extendedTextMessage": Object{"text": "#pOnTo"}})
+	if s.miniappInput(j, command) {
+		t.Fatal("activated other instance")
+	}
+	s.event(i, Event{Name: "messages.upsert", Data: command, Message: &command})
+	x := miniAwait(t, s, i.ID, peer, "waiting")
+	if x.Definition.Code != "PONTO" || x.Definition.Version != 2 || fakes["one"].count() != 1 {
+		t.Fatal("canonical command did not activate the saved revision")
+	}
+	r := miniReply(peer, "reply", x.Expected, x.ChoiceToken+":opcao_1")
+	if !s.miniappInput(i, r) {
+		t.Fatal("option response not accepted")
+	}
+	x = miniAwait(t, s, i.ID, peer, "completed")
+	if x.Node != "fim" || x.Steps != 2 || fakes["one"].count() != 2 {
+		t.Fatal("terminal step not completed")
+	}
+	if !s.miniappInput(i, command) || fakes["one"].count() != 2 {
+		t.Fatal("replay triggered a second session")
+	}
+	// A numeric command with leading zeros retains its identity.
+	num := miniFixtureDefinition()
+	num.Code = "0013"
+	want(t, s, "PUT", "/miniapps/one/definitions/0013", "one-token", miniFixtureJSON(num), 200)
+	if s.miniappInput(i, miniIncoming(peer, "wrong-numeric", Object{"conversation": "#13"})) {
+		t.Fatal("numeric command changed leading zeros")
+	}
+	if !s.miniappInput(i, miniIncoming(peer, "numeric", Object{"conversation": "#0013"})) {
+		t.Fatal("numeric command no longer matches")
+	}
+	x = miniAwait(t, s, i.ID, peer, "waiting")
+	if x.Definition.Code != "0013" {
+		t.Fatal("wrong numeric identity")
+	}
+}
+
+// Optional real Editor -> Go HTTP API -> SQLite -> engine fixture acceptance.
+// Requires the built Manager, Node and Playwright/Chromium. No external requests
+// or real messaging are allowed by the browser fixture.
+func TestMiniAppManagerBrowserIntegration(t *testing.T) {
+	if os.Getenv("CONNECT_MINIAPP_BROWSER_TEST") != "1" {
+		t.Skip("set CONNECT_MINIAPP_BROWSER_TEST=1 after building Manager to run Chromium integration")
+	}
+	dir, e := filepath.Abs("../../manager")
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Setenv("MANAGER_DIR", filepath.Join(dir, "dist"))
+	t.Setenv("DATABASE_PROVIDER", "sqlite")
+	t.Setenv("DATABASE_CONNECTION_URI", "")
+	var f *miniFixtureEngine
+	s, e := NewServer(t.TempDir(), adminKey, "https://fixture.invalid", func(i Instance, emit func(Event)) (Engine, error) {
+		f = &miniFixtureEngine{fakeEngine: fakeEngine{state: "open", emit: emit}}
+		return f, nil
+	}, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	create(t, s, "fixture", "fixture-miniapp-token")
+	i, _ := s.store.Get("fixture")
+	service := httptest.NewServer(s)
+	defer service.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	run := exec.CommandContext(ctx, "node", filepath.Join(dir, "scripts", "integration-miniapps.cjs"), service.URL, adminKey)
+	result, e := run.CombinedOutput()
+	if e != nil {
+		t.Fatalf("browser integration: %v\n%s", e, result)
+	}
+	t.Log(string(result))
+	d, _, e := s.store.miniDefinition(i.ID, "PONTO")
+	if e != nil || d.Version != 2 || !d.Enabled || d.Nodes[1].ID != "fim" || len(d.Nodes[1].Options) != 0 {
+		t.Fatalf("browser definition not persisted: %+v %v", d, e)
+	}
+	cfg, _, e := s.store.miniSettings(i.ID)
+	if e != nil || !cfg.Enabled {
+		t.Fatal("instance not explicitly enabled")
+	}
+	const peer = "5511999991234"
+	if s.miniappInput(i, miniIncoming(peer, "normal", Object{"conversation": "Olá #PONTO"})) {
+		t.Fatal("normal text was intercepted")
+	}
+	command := miniIncoming(peer, "browser-created-command", Object{"conversation": "#ponto"})
+	s.event(i, Event{Name: "messages.upsert", Data: command, Message: &command})
+	x := miniAwait(t, s, i.ID, peer, "waiting")
+	if x.Definition.Code != "PONTO" || x.Definition.Version != 2 || f.count() != 1 {
+		t.Fatal("actual browser-created definition did not trigger")
+	}
+	if !s.miniappInput(i, miniReply(peer, "choice", x.Expected, x.ChoiceToken+":opcao_1")) {
+		t.Fatal("browser-created option not accepted")
+	}
+	x = miniAwait(t, s, i.ID, peer, "completed")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if x.Node != "fim" || len(f.sent) != 2 || f.sent[1].Text != "Ponto registrado." {
+		t.Fatal("browser-created terminal message did not complete")
 	}
 }

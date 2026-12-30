@@ -10,7 +10,7 @@ import StatusPill from '@/components/StatusPill.vue'
 import { connect } from '@/services/connect'
 import { friendlyError } from '@/services/errors'
 import { instanceTokenSupported } from '@/services/instance-token'
-import { localMiniapps, type MiniDefinition, type MiniNode, type MiniSession } from '@/services/local-miniapps'
+import { localMiniapps, normalizeMiniCommandInput, validMiniCommandCode, type MiniDefinition, type MiniNode, type MiniSession } from '@/services/local-miniapps'
 import type { ConnectionItem } from '@/types/domain'
 
 const instances = ref<ConnectionItem[]>([])
@@ -60,29 +60,48 @@ const validPattern = /^[A-Za-z0-9_-]{1,40}$/
 const validText = (value: string, maximum: number) => value.trim() && !value.includes('\0') && Array.from(value).length <= maximum
 const validation = computed(() => {
   const d = draft.value
-  if (!d || !validText(d.name,100) || !/^[0-9]{1,16}$/.test(d.code)) return 'Informe o nome e o comando numérico.'
+  if (!d || !validText(d.name,100)) return 'Informe o nome do miniaplicativo (até 100 caracteres).'
+  if (!validMiniCommandCode(d.code)) return 'Informe um comando com 1 a 16 letras sem acentos ou números (ex.: #PONTO).'
+  if (!d.version && definitions.value.some(item => item.code === d.code)) return 'Este comando já está cadastrado nesta instância.'
   if (!d.nodes.length || d.nodes.length > 32) return 'Cadastre de 1 a 32 etapas.'
   const steps = new Map(d.nodes.map(item => [item.id,item]))
-  if (steps.size !== d.nodes.length || !steps.has(d.start)) return 'Confira os identificadores e a etapa inicial.'
+  if (steps.size !== d.nodes.length) return 'Os identificadores das etapas devem ser únicos.'
+  if (!steps.has(d.start)) return 'Escolha uma etapa inicial existente.'
   for (const item of d.nodes) {
-    if (!validPattern.test(item.id) || !validText(item.text,1000)) return 'Preencha o identificador e a mensagem de cada etapa.'
-    if (item.options.length > 10 || (item.action && (item.options.length || !validPattern.test(item.action)))) return 'Confira as opções e a ação final.'
+    if (!validPattern.test(item.id)) return 'Use letras, números, _ ou - no identificador da etapa.'
+    if (!validText(item.text,1000)) return `Preencha a mensagem da etapa "${item.id}" (até 1000 caracteres).`
+    if (item.options.length > 10) return `A etapa "${item.id}" aceita até 10 opções.`
+    if (item.action && (item.options.length || !validPattern.test(item.action))) {
+      return `Confira a ação da etapa "${item.id}": somente a etapa final, sem opções, aceita ações.`
+    }
     const ids = new Set<string>()
-    for (const option of item.options) {
-      if (!validPattern.test(option.id) || !validText(option.label,24) || ids.has(option.id) || !steps.has(option.next)) return 'Complete os códigos, rótulos e destinos das opções.'
+    for (const [index, option] of item.options.entries()) {
+      const label = `Opção ${index+1} da etapa "${item.id}"`
+      if (!validPattern.test(option.id)) return `${label}: informe um código válido.`
+      if (ids.has(option.id)) return `${label}: use um código único.`
+      if (!validText(option.label,24)) return `${label}: preencha o rótulo (até 24 caracteres).`
+      if (!steps.has(option.next)) return `${label}: escolha uma etapa de destino.`
       ids.add(option.id)
     }
   }
   const visited = new Set<string>(), visiting = new Set<string>()
-  function visit(id: string): boolean {
-    if (visiting.has(id)) return false
-    if (visited.has(id)) return true
+  function visit(id: string): string {
+    if (visited.has(id)) return ''
     visiting.add(id)
-    for (const option of steps.get(id)!.options) if (!visit(option.next)) return false
+    for (const [index, option] of steps.get(id)!.options.entries()) {
+      if (visiting.has(option.next)) {
+        return `Opção ${index+1} da etapa "${id}" cria um ciclo para "${option.next}". Remova a opção ou mude o destino.`
+      }
+      const problem = visit(option.next)
+      if (problem) return problem
+    }
     visiting.delete(id); visited.add(id)
-    return true
+    return ''
   }
-  if (!visit(d.start) || visited.size !== steps.size) return 'Conecte todas as etapas, sem ciclos.'
+  const cycle = visit(d.start)
+  if (cycle) return cycle
+  const unreachable = d.nodes.find(item => !visited.has(item.id))
+  if (unreachable) return `A etapa "${unreachable.id}" não é alcançada. Conecte uma opção anterior a ela ou remova a etapa.`
   return ''
 })
 
@@ -118,6 +137,14 @@ function edit(item?: MiniDefinition) {
   tab.value = 'journey'; revision.value = null; modalError.value = ''; feedback.value = ''
 }
 function closeEditor() { if (!busy.value) { draft.value = null; modalError.value = ''; revision.value = null } }
+function changeCommand(event: Event) {
+  if (!draft.value || draft.value.version) return
+  const input = event.target as HTMLInputElement
+  const code = normalizeMiniCommandInput(input.value)
+  input.value = code
+  draft.value.code = code
+  modalError.value = ''
+}
 function addNode() {
   const d = draft.value; if (!d || d.nodes.length >= 32) return
   let n = d.nodes.length + 1
@@ -300,7 +327,7 @@ async function cancel() {
         <div v-if="modalError" class="alert error" role="alert">{{modalError}}</div>
         <div class="identity-fields">
           <label class="field"><span>Nome</span><input v-model="draft.name" maxlength="100" placeholder="Ex.: Atendimento"/></label>
-          <label class="field"><span>Comando</span><div class="prefix-input"><span>#</span><input v-model="draft.code" aria-label="Comando" inputmode="numeric" maxlength="16" :disabled="draft.version>0" placeholder="13456"/></div></label>
+          <label class="field"><span>Comando</span><div class="prefix-input"><span>#</span><input :value="draft.code" aria-label="Comando" aria-describedby="mini-command-help" @input="changeCommand" autocomplete="off" autocapitalize="characters" spellcheck="false" :disabled="draft.version>0" placeholder="PONTO ou 13456"/></div><small id="mini-command-help" class="field-note">1 a 16 letras sem acentos ou números.</small></label>
           <label class="field initial-field"><span>Etapa inicial</span><select v-model="draft.start" class="select"><option v-for="item in draft.nodes" :value="item.id" :key="item.id">{{item.id}}</option></select></label>
         </div>
         <label class="definition-enabled"><input v-model="draft.enabled" type="checkbox"/><span><strong>Habilitar miniaplicativo</strong><small>Autoriza ativação por #{{draft.code||'código'}} quando a instância estiver habilitada.</small></span></label>
@@ -320,13 +347,14 @@ async function cancel() {
               </button>
             </div>
             <button class="btn ghost compact" :disabled="draft.nodes.length>=32" @click="addNode"><AppIcon name="plus" :size="15"/>Adicionar etapa</button>
+            <small class="field-note">Novas etapas começam sem opções. Para encerrar a jornada, preencha a mensagem final e não adicione opções.</small>
           </aside>
           <section v-if="editingStep" class="step-detail">
             <header class="step-detail-head"><div><strong>{{editingStep.id}}</strong><small>{{editingStep.options.length?'Etapa interativa':'Etapa final'}}</small></div><button class="icon-button delete-icon" :disabled="draft.nodes.length===1" title="Remover etapa" aria-label="Remover etapa selecionada" @click="removeNode(editingStep)"><AppIcon name="trash" :size="16"/></button></header>
             <label class="field"><span>Identificador</span><input :value="editingStep.id" maxlength="40" @change="renameNode(editingStep,$event)"/></label>
             <label class="field"><span>Mensagem</span><textarea v-model="editingStep.text" rows="3" maxlength="1000" placeholder="Escreva a mensagem desta etapa..."/></label>
             <div class="option-heading"><div><strong>Opções de resposta</strong><small>{{editingStep.options.length>3?'Lista de seleção':'Até 3 botões ou 10 opções em lista'}}</small></div><button class="btn ghost compact" :disabled="editingStep.options.length>=10" @click="addOption(editingStep)"><AppIcon name="plus" :size="15"/>Adicionar opção</button></div>
-            <div v-if="!editingStep.options.length" class="terminal-info"><AppIcon name="check" :size="16"/>Sem opções, esta etapa encerra a jornada.</div>
+            <div v-if="!editingStep.options.length" class="terminal-info"><AppIcon name="check" :size="16"/>Etapa final: a mensagem é enviada e a jornada termina. Não precisa adicionar opção.</div>
             <div v-for="(option,index) in editingStep.options" :key="index" class="option-row">
               <label class="field option-code"><span>Código</span><input v-model="option.id" maxlength="40"/></label>
               <label class="field"><span>Rótulo</span><input v-model="option.label" maxlength="24" placeholder="Ex.: Continuar"/></label>
@@ -365,7 +393,7 @@ async function cancel() {
         </section>
       </div>
       <template #footer>
-        <div v-if="draft" class="editor-footer"><small v-if="validation" class="validation-message">{{validation}}</small><small v-else class="ready-message"><AppIcon name="check" :size="14"/>Jornada válida</small><div><button class="btn ghost" :disabled="busy" @click="closeEditor">Cancelar</button><button class="btn primary" :disabled="busy||Boolean(validation)" @click="save">{{busy?'Salvando…':draft.version?'Salvar nova versão':'Criar miniaplicativo'}}</button></div></div>
+        <div v-if="draft" class="editor-footer"><small v-if="validation" class="validation-message" aria-live="polite">{{validation}}</small><small v-else class="ready-message"><AppIcon name="check" :size="14"/>Jornada válida</small><div><button class="btn ghost" :disabled="busy" @click="closeEditor">Cancelar</button><button class="btn primary" :disabled="busy||Boolean(validation)" @click="save">{{busy?'Salvando…':draft.version?'Salvar nova versão':'Criar miniaplicativo'}}</button></div></div>
       </template>
     </AppModal>
 
@@ -512,7 +540,7 @@ async function cancel() {
 .revision-result p{white-space:pre-wrap;overflow-wrap:anywhere}
 .editor-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0}
 .editor-footer>div{display:flex;gap:8px;flex:none}
-.validation-message,.ready-message{font-size:11px;color:var(--muted);line-height:1.5;max-width:330px}
+.validation-message,.ready-message{overflow-wrap:anywhere;font-size:11px;color:var(--muted);line-height:1.5;max-width:330px}
 .ready-message{display:flex;gap:5px;align-items:center;color:var(--success)}
 .confirm-body{display:grid;gap:14px}
 .confirm-intro{display:flex;gap:11px;align-items:flex-start}

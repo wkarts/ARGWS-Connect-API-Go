@@ -59,7 +59,7 @@ const groups = [
   ]},
   { title: 'AUTOMAÇÃO', items: [
     { label:'Integrações', to:'/integracoes', icon:'workflow', permission:'instances.read' },
-    { label:'Fluxos', to:'/fluxos', icon:'workflow', permission:'studio.read', feature:'flows' },
+    { label:'Miniaplicativos', to:'/fluxos', icon:'workflow', permission:'studio.read', feature:'flows' },
     { label:'Automações', to:'/automacoes', icon:'automation', permission:'studio.read', feature:'automations' },
   ]},
   { title: 'ADMINISTRAÇÃO', items: [
