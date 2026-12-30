@@ -1,12 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { appBasePath, featureEnabled, runtime } from '@/config/runtime'
 import { useSessionStore } from '@/stores/session'
-import { connect } from '@/services/connect'
-import { findHubPath, isFindHub } from '@/services/findhub-channel'
 
 const routes = [
-  { path: '/findhub', component: () => import('@/views/findhub/FindHubAccountsView.vue'), meta: { permission: 'instances.read', channel: 'findhub', feature: 'findhub' } },
-  { path: '/findhub/:id/:section(conta|dispositivos|mapa|configuracao|historico|integracoes|protocol-lab|eventos)?', component: () => import('@/views/FindHubView.vue'), meta: { permission: 'instances.read', channel: 'findhub', feature: 'findhub' } },
   { path: '/backup', component: () => import('@/views/BackupView.vue'), meta: { permission: 'audit.read', feature: 'backup' } },
   { path: '/armazenamento', component: () => import('@/views/StorageView.vue'), meta: { permission: 'audit.read', feature: 'storage' } },
   { path: '/transcricoes', component: () => import('@/views/TranscriptionsView.vue'), meta: { permission: 'audit.read', feature: 'transcription' } },
@@ -17,7 +13,6 @@ const routes = [
   { path: '/instancias', component: () => import('@/views/InstancesView.vue'), meta: { permission: 'instances.read' } },
   { path: '/status', component: () => import('@/views/StatusesView.vue'), meta: { permission: 'messages.read' } },
   { path: '/instancias/:id', component: () => import('@/views/InstanceView.vue'), meta: { permission: 'instances.read' } },
-  { path: '/instancias/:id/findhub', redirect: (to: any) => findHubPath(String(to.params.id)), meta: { permission: 'instances.read' } },
   { path: '/instancias/:id/integracoes', component: () => import('@/views/IntegrationsView.vue'), meta: { permission: 'instances.read' } },
   { path: '/instancias/:id/integracoes/:key', component: () => import('@/views/IntegrationDetailView.vue'), meta: { permission: 'instances.read' } },
   { path: '/instancias/:id/modelos', component: () => import('@/views/LocalTemplatesView.vue'), meta: { permission: 'instances.read' } },
@@ -63,17 +58,6 @@ router.beforeEach(async (to) => {
   if (session.security?.enrollmentRequired && featureEnabled('security', false) && to.path !== '/seguranca') return '/seguranca'
   const permission = to.meta.permission as string | undefined
   if (permission && !session.hasPermission(permission)) return '/'
-  const scopedId = String(to.params?.id || to.query?.instance || '')
-  if (scopedId && (to.path.startsWith('/instancias/') || to.path.startsWith('/findhub/') || to.path === '/integracoes')) {
-    try {
-      const instance = await connect.connection(scopedId)
-      if (isFindHub(instance) && to.meta.channel !== 'findhub') {
-        const section = to.path.includes('/configuracao') ? 'configuracao' : to.path.includes('/integracoes') ? 'integracoes' : 'conta'
-        return { path: findHubPath(scopedId, section), replace: true }
-      }
-      if (!isFindHub(instance) && to.meta.channel === 'findhub') return { path: '/findhub', replace: true }
-    } catch { return { path: '/instancias', replace: true } }
-  }
   return true
 })
 export default router

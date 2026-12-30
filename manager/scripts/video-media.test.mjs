@@ -499,7 +499,6 @@ function viewHarness({
     '@/config/runtime': { featureEnabled: () => false },
     '@/services/errors': { friendlyError: error => error.message },
     '@/services/call-tone': { CallProgressTone: class { unlock() {} start() {} stop() {} dispose() {} } },
-    '@/services/findhub-channel': load(read('src/services/findhub-channel.ts')),
     '@/services/normalizers': { isCallActive: call => call.raw?.terminal !== true && !['ended', 'failed', 'rejected', 'missed'].includes(call.state) },
     '@/services/video-media': { VideoMediaSession: { async prepare() {
       requests.push(['camera'])

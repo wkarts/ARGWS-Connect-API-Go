@@ -9,7 +9,6 @@ import AppModal from '@/components/AppModal.vue'
 import { connect } from '@/services/connect'
 import { friendlyError } from '@/services/errors'
 import { featureEnabled } from '@/config/runtime'
-import { isFindHub } from '@/services/findhub-channel'
 import { useSessionStore } from '@/stores/session'
 import type { ConnectionItem, Message } from '@/types/domain'
 
@@ -133,7 +132,7 @@ async function published() {
 
 onMounted(async () => {
   try {
-    instances.value = (await connect.connections()).filter((item) => !isFindHub(item) &&
+    instances.value = (await connect.connections()).filter((item) =>
       item.provider !== 'WHATSAPP-BUSINESS' && (item.capabilities.statusRead || item.capabilities.statusPublish))
     const requested = String(route.query.instance || '')
     selected.value = instances.value.some((item) => item.id === requested) ? requested : instances.value[0]?.id || ''

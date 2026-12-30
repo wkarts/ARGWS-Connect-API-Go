@@ -18,7 +18,7 @@ export CONNECT_SESSION_MIGRATION_TEST_BINARY="$(cygpath -m "$out/ConnectApiGo.ex
 # runs below, and the same compiler flags are used for both stages.
 echo 'Preflight: native Windows private storage, session migration and service tests'
 go test -tags mlow -count=1 -timeout 5m ./internal/connect ./cmd/connect-api \
-  -run '^(TestNodeSession|TestSpeechSpool|TestPortableBackup|TestBackup|TestStorageMigration|TestWindows|TestService|TestNativeFindHub|TestNativeTraccar)'
+  -run '^(TestNodeSession|TestSpeechSpool|TestPortableBackup|TestBackup|TestStorageMigration|TestWindows|TestService)'
 bash scripts/build-ffmpeg-windows.sh "$out"
 export PATH="$out/bin:$PATH"
 # Full suite must test the just-built package binary, never a runner copy.
@@ -30,8 +30,6 @@ cp -a manager/dist "$out/manager"
 # Native, non-elevated browser-extension installation helper. No browser
 # profiles or cookies are accessed; it installs an explicitly selected ZIP.
 mkdir -p "$out/manager/downloads"
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o "$(cygpath -m "$out")/manager/downloads/Connect-FindHub-Auth-Deploy.exe" ./cmd/findhub-extension-deployer
-(cd "$out/manager/downloads" && sha256sum --binary Connect-FindHub-Auth-Deploy.exe > Connect-FindHub-Auth-Deploy.exe.sha256)
 cp -a licenses "$out/licenses"
 cp THIRD_PARTY_NOTICES.md "$out/"
 cp docs/WINDOWS.md "$out/LEIA-ME.md"

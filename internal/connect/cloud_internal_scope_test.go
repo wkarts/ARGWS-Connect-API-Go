@@ -64,11 +64,11 @@ func TestDeviceNameDefaultAndCustom(t *testing.T) {
 }
 
 func TestNativeDefaultsAndExternalIsolation(t *testing.T) {
-	for _, key := range []string{"WEBSOCKET_ENABLED", "FINDHUB_NATIVE_ENABLED", "SPEECH_ENABLED", "TRANSCRIPTION_ENABLED", "DICTATION_ENABLED", "SPEECH_OPENAI_API_KEY", "SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON", "PUSHER_ENABLED", "RABBITMQ_ENABLED", "SQS_ENABLED", "S3_ENABLED"} {
+	for _, key := range []string{"WEBSOCKET_ENABLED", "SPEECH_ENABLED", "TRANSCRIPTION_ENABLED", "DICTATION_ENABLED", "SPEECH_OPENAI_API_KEY", "SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON", "PUSHER_ENABLED", "RABBITMQ_ENABLED", "SQS_ENABLED", "S3_ENABLED"} {
 		t.Setenv(key, "")
 	}
 	t.Setenv("SPEECH_PROVIDER", "openai")
-	if !externalEnabled("websocket") || !nativeFindHubEnabled() {
+	if !externalEnabled("websocket") {
 		t.Fatal("native resources require opt-in")
 	}
 	enabled, _, _, ready := speechConfig()
@@ -84,10 +84,9 @@ func TestNativeDefaultsAndExternalIsolation(t *testing.T) {
 		t.Fatal("external storage enabled by default")
 	}
 	t.Setenv("WEBSOCKET_ENABLED", "false")
-	t.Setenv("FINDHUB_NATIVE_ENABLED", "false")
 	t.Setenv("SPEECH_ENABLED", "false")
 	enabled, _, _, _ = speechConfig()
-	if externalEnabled("websocket") || !nativeFindHubEnabled() || enabled {
-		t.Fatal("optional feature opt-out or mandatory native Find Hub invariant violated")
+	if externalEnabled("websocket") || enabled {
+		t.Fatal("optional feature opt-out invariant violated")
 	}
 }

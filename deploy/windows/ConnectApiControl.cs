@@ -185,7 +185,6 @@ namespace ConnectApiGo.Windows {
             };
             websocket.Text="Habilitar eventos Socket.IO";websocket.AutoSize=true;AddText("Eventos",websocket);
             AddText("WhatsApp Cloud",new Label{Text="API Graph interna nativa, disponível junto à API REST",AutoSize=true});
-            AddText("Google Find Hub",new Label{Text="Módulo nativo integrado; requer vínculo autorizado da conta",AutoSize=true});
             var key=AddEdit("AUTHENTICATION_API_KEY","Chave administrativa","");
             key.UseSystemPasswordChar=true;
             var keyActions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill};
@@ -298,7 +297,6 @@ namespace ConnectApiGo.Windows {
             result["SPEECH_MODEL"]=ComboValue(speechModel);
             result["SPEECH_LANGUAGE"]=ComboValue(speechLanguage);
             result["WEBSOCKET_ENABLED"]=websocket.Checked?"true":"false";
-            result["FINDHUB_NATIVE_ENABLED"]="true";
             result["S3_ENABLED"]=s3.Checked?"true":"false";
             result["RABBITMQ_ENABLED"]=rabbit.Checked?"true":"false";
             return result;

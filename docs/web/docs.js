@@ -45,11 +45,6 @@ function expand(value, stack = new Set(), depth = 0) {
 }
 function status(op,path) {
   if (Object.keys(op.responses || {}).length === 1 && op.responses?.['501']) return 'Não implementado nesta edição (HTTP 501)'
-  if (path.startsWith('/findhub/')) {
-    if (/^\/findhub\/(auth\/(start|import|status)|disconnect|devices(\/refresh)?|device\/\{deviceId\})\//.test(path) &&
-        !path.includes('/browser/')) return 'Catálogo nativo autorizado ou adaptador configurado'
-    return 'Adaptador externo; não disponível no catálogo nativo'
-  }
   if (path.startsWith('/graph/') || path.startsWith('/localTemplate/')) return 'API interna local; sem vínculo Meta externo'
   return labels[op['x-connect-go-status']] || 'Consulte os limites e respostas do contrato'
 }
@@ -66,7 +61,6 @@ function showOperation(row, button) {
   addText(detail,'span',status(row.op,row.path),'badge')
   addText(detail,'p',row.op.summary || row.path)
   if (row.op.description) addText(detail,'p',row.op.description)
-  if (row.path.startsWith('/findhub/')) addText(detail,'p','Nota Go: a referência preserva o contrato Node.js; o modo nativo atual permite apenas catálogo de conta autorizada. Localização, som, streaming e autenticação por navegador não são capacidades nativas verificadas.')
   const security = row.op.security ?? spec.security ?? []
   addText(detail,'h3','Autenticação')
   addText(detail,'p',security.length ? security.map(option=>Object.keys(option).map(name=> {

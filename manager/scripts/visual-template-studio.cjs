@@ -11,7 +11,7 @@ const server=http.createServer((req,res)=>{
   const p=new URL(req.url,'http://fixture.invalid').pathname
   if(p==='/manager/assets/runtime-config.js'){
     res.writeHead(200,{'Content-Type':'application/javascript'})
-    return res.end('window.__CONNECT_WEB__='+JSON.stringify({compatibility:'current',authMode:'access-code',features:{flows:true,settings:true,docs:true,findhub:true,voice:true}}))
+    return res.end('window.__CONNECT_WEB__='+JSON.stringify({compatibility:'current',authMode:'access-code',features:{flows:true,settings:true,docs:true,voice:true}}))
   }
   if(!p.startsWith('/manager/')){res.writeHead(404);return res.end()}
   let file=path.resolve(assetRoot,p.slice('/manager/'.length))

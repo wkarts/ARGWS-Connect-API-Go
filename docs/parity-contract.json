@@ -3,7 +3,7 @@
   "candidate": "3564ed594ed412dae8e8adc282504d737f976023",
   "rest": {
     "original": 302,
-    "candidate": 292,
+    "candidate": 248,
     "missing": [
       "POST /baileys/createParticipantNodes/{instanceName}",
       "POST /baileys/sendNode/{instanceName}",
@@ -104,12 +104,7 @@
       "creds.update",
       "messaging-history.set",
       "remove.instance",
-      "logout.instance",
-      "findhub.auth.update",
-      "findhub.devices.updated",
-      "findhub.location.updated",
-      "findhub.tracking.update",
-      "findhub.error"
+      "logout.instance"
     ],
     "validated": false
   },

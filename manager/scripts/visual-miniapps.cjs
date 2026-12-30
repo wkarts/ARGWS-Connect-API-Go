@@ -45,7 +45,7 @@ const server=http.createServer(async(req,res)=>{
    return send(200,{data:state.sessions})
   }
  }
- if(p==='/manager/assets/runtime-config.js'){res.writeHead(200,{'Content-Type':'application/javascript'});return res.end('window.__CONNECT_WEB__='+JSON.stringify({compatibility:'current',authMode:'access-code',appVersion:'0.6.26',features:{flows:true,settings:true,docs:true,findhub:true,voice:true}}))}
+ if(p==='/manager/assets/runtime-config.js'){res.writeHead(200,{'Content-Type':'application/javascript'});return res.end('window.__CONNECT_WEB__='+JSON.stringify({compatibility:'current',authMode:'access-code',appVersion:'0.6.26',features:{flows:true,settings:true,docs:true,voice:true}}))}
  if(p.startsWith('/manager/')){
   let file=path.resolve(base,p.slice('/manager/'.length))
   if(file!==base && !file.startsWith(base+path.sep))return send(404,{})

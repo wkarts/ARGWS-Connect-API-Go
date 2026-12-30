@@ -35,7 +35,6 @@ var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type Server struct {
 	metaRequest       metaRequester
-	nativeCatalogue   nativeFindHubLister
 	sockets           *SocketRuntime
 	callMedia         *mediaGateway
 	graphMediaTickets *graphDownloadTickets
@@ -152,7 +151,8 @@ func (s *Server) Restore(ctx context.Context) error {
 		return e
 	}
 	for _, i := range items {
-		if i.Integration == findHubProvider || i.Integration == metaProvider {
+		// Historical unsupported provider records remain inert; never create a WhatsApp engine for them.
+		if i.Integration != "WHATSAPP-WHATSMEOW" {
 			continue
 		}
 		engine, e := s.engine(i)
@@ -668,7 +668,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /manager", s.managerView)
 	s.mux.HandleFunc("GET /manager/", s.managerView)
 	s.mux.HandleFunc("GET /v1/speech/catalog", s.speech.catalogAction)
-	s.mux.HandleFunc("GET /manager-api/v1/findhub/deployer", s.findHubDeployerDownload)
 	s.mux.HandleFunc("GET /manager-api/v1/migration/node-exporter", s.nodeSessionExportDownload)
 	s.mux.HandleFunc("GET /manager-api/v1/embedding", s.embedding)
 	s.mux.HandleFunc("PUT /manager-api/v1/embedding", s.embedding)
@@ -683,11 +682,6 @@ func (s *Server) routes() {
 	for _, route := range upstreamRoutes() {
 		if strings.HasPrefix(strings.SplitN(route, " ", 2)[1], "/v1/speech") || strings.HasPrefix(strings.SplitN(route, " ", 2)[1], "/v1/transcriptions") {
 			s.mux.HandleFunc(route, s.speech.action)
-		}
-	}
-	for _, route := range upstreamRoutes() {
-		if strings.HasPrefix(strings.SplitN(route, " ", 2)[1], "/findhub/") {
-			s.mux.HandleFunc(route, s.findHubRoute)
 		}
 	}
 	for _, route := range upstreamRoutes() {
@@ -809,10 +803,6 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		s.externalMetaDisabled(w, r)
 		return
 	}
-	if b.Integration == findHubProvider {
-		s.findHubBind(w, r, raw)
-		return
-	}
 	if b.Integration != "WHATSAPP-WHATSMEOW" {
 		writeError(w, ErrUnsupported)
 		return
@@ -913,13 +903,10 @@ func (s *Server) fetch(w http.ResponseWriter, r *http.Request) {
 		if v := q.Get("number"); v != "" && v != i.Number {
 			continue
 		}
-		if i.Integration == findHubProvider {
-			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			i.Status, _ = s.findHubState(ctx, i)
-			cancel()
-		} else {
-			i.Status = s.state(i)
+		if i.Integration != "WHATSAPP-WHATSMEOW" && i.Integration != metaProvider {
+			continue // retain retired provider rows only in storage/backups
 		}
+		i.Status = s.state(i)
 		settings, _ := s.store.Settings(i.ID)
 		token, err := s.store.Token(i.ID)
 		if err != nil {
@@ -942,10 +929,6 @@ func (s *Server) instanceAction(w http.ResponseWriter, r *http.Request, op strin
 	i, e := s.authorized(r)
 	if e != nil {
 		writeError(w, e)
-		return
-	}
-	if i.Integration == findHubProvider {
-		s.findHubLifecycle(w, r, i, op)
 		return
 	}
 	// Historical Business records remain readable and explicitly inactive.

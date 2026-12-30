@@ -118,7 +118,7 @@ func TestServiceNativeCallsConfiguration(t *testing.T) {
 
 func TestServiceNativeDefaultsAndDeviceReset(t *testing.T) {
 	fields := serviceConfigInfo(nil)["fields"].(map[string]string)
-	for _, key := range []string{"AUTO_CONNECT", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "FINDHUB_NATIVE_ENABLED", "CONNECT_NATIVE_VOIP_ENABLED", "META_COMPAT_ENABLED"} {
+	for _, key := range []string{"AUTO_CONNECT", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "CONNECT_NATIVE_VOIP_ENABLED", "META_COMPAT_ENABLED"} {
 		if fields[key] != "true" {
 			t.Fatal("missing native default", key)
 		}
@@ -141,6 +141,19 @@ func TestSessionRestoreDefault(t *testing.T) {
 	for input, want := range map[string]bool{"": true, " TRUE ": true, "false": false, " FALSE ": false, "invalid": false} {
 		if got := autoConnectEnabled(input); got != want {
 			t.Fatalf("AUTO_CONNECT %q = %t", input, got)
+		}
+	}
+}
+
+func TestRetiredServiceFieldsRemainInert(t *testing.T) {
+	cfg, err := decodeServiceConfig(strings.NewReader(`{"AUTHENTICATION_API_KEY":"fixture-key-only-1234","FINDHUB_NATIVE_ENABLED":"true","TRACCAR_ENABLED":"true","FINDHUB_UPSTREAM_INSTANCES_JSON":"legacy-fixture"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := serviceConfigInfo(cfg)["fields"].(map[string]string)
+	for _, key := range []string{"FINDHUB_NATIVE_ENABLED", "TRACCAR_ENABLED", "FINDHUB_UPSTREAM_INSTANCES_JSON"} {
+		if _, exists := fields[key]; exists {
+			t.Fatal("retired feature surfaced")
 		}
 	}
 }

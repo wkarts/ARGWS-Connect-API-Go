@@ -82,11 +82,6 @@ Nas 292 operações comuns não foram observadas diferenças estruturais em par�
 - `messaging-history.set`
 - `remove.instance`
 - `logout.instance`
-- `findhub.auth.update`
-- `findhub.devices.updated`
-- `findhub.location.updated`
-- `findhub.tracking.update`
-- `findhub.error`
 
 ## Arquitetura e portabilidade
 
@@ -96,7 +91,7 @@ Nas 292 operações comuns não foram observadas diferenças estruturais em par�
 - Preferir perfil de instalação única sem dependências externas obrigatórias: cache local, fila/outbox durável, armazenamento local e recuperação em reinícios, mantendo alternativas Redis, RabbitMQ, MinIO/S3. O candidato já parametriza AMQP e S3, mas a equivalência local de mídias, retenção e integrações precisa de implementação e teste.
 - PostgreSQL: opção para bases e concorrência maiores; pode usar servidor existente. Sem números de desempenho presumidos. SQLite no mesmo host não implica compartilhamento multi-host; Redis isoladamente não garante propriedade do socket nem entrega exatamente uma vez.
 - Benchmark reproduzível pendente: mesma máquina, cenários frios/quentes, instâncias e carga idênticas, p50/p95/p99, CPU/RSS, throughput, erros, reinício e recuperação, comparar SQLite e PostgreSQL, cache local e Redis e armazenamento local/S3. Decidir default pelos resultados, não pela quantidade de containers. Compatibilidade com MySQL precisa de evidência equivalente.
-- Kafka, ZooKeeper, NATS e Traccar interno não devem voltar como dependências obrigatórias, conforme arquitetura enxuta do original.
+- Kafka, ZooKeeper, NATS não devem voltar como dependências obrigatórias, conforme arquitetura enxuta do original.
 
 ## Ordem de homologação
 

@@ -66,11 +66,6 @@ var supportedRoutes = func() map[string]bool {
 	add("POST", "proxy", "set")
 	v["GET /metrics"] = true
 	for _, route := range upstreamRoutes() {
-		if strings.HasPrefix(strings.SplitN(route, " ", 2)[1], "/findhub/") {
-			v[route] = true
-		}
-	}
-	for _, route := range upstreamRoutes() {
 		if isBotProvider(strings.Split(strings.SplitN(route, " ", 2)[1], "/")[1]) {
 			v[route] = true
 		}

@@ -52,9 +52,6 @@ const groups = [
     { label:'Status', to:'/status', icon:'radio', permission:'messages.read' },
     { label:'Contatos', to:'/contatos', icon:'users', permission:'messages.read', feature:'contacts' },
   ]},
-  { title: 'LOCALIZAÇÃO', items: [
-    { label:'Google Find Hub', to:'/findhub', icon:'location', permission:'instances.read', feature:'findhub' },
-  ] },
   { title: 'VOZ', items: [
     { label:'Chamadas', to:'/chamadas', icon:'phone', permission:'pbx.read', feature:'voice' },
     { label:'Ramais', to:'/ramais', icon:'hash', permission:'pbx.read', feature:'voiceExtensions' },

@@ -20,19 +20,6 @@ with tempfile.TemporaryDirectory() as d:
   if os.environ.get('MANAGER_DIR'):
    with urllib.request.urlopen(base+'/manager/',timeout=5) as x: assert x.status==200 and b'/manager/assets/' in x.read()
    with urllib.request.urlopen(base+'/manager/assets/runtime-config.js',timeout=5) as x: assert b'\"docs\":true' in x.read()
-   deployer=os.path.join(os.environ['MANAGER_DIR'],'downloads','Connect-FindHub-Auth-Deploy.exe')
-   if os.environ.get('CONNECT_REQUIRE_FINDHUB_DEPLOYER')=='true': assert os.path.isfile(deployer)
-   if os.path.isfile(deployer):
-    request=urllib.request.Request(base+'/manager-api/v1/findhub/deployer',headers={'apikey':'local-smoke-fixture-key'})
-    try:
-     with urllib.request.urlopen(request,timeout=10) as x:
-      installer=x.read()
-      assert installer[:2]==b'MZ' and hashlib.sha256(installer).hexdigest()==x.headers['X-Content-SHA256']
-      with open(deployer,'rb') as local: assert installer==local.read()
-    except urllib.error.HTTPError as error:
-     # This local fixture endpoint returns only fixed, non-sensitive errors.
-     raise RuntimeError('Find Hub deployer HTTP %s: %s' % (error.code,error.read(512).decode('utf-8','replace'))) from error
-    print('PASS authenticated Find Hub deployer download and SHA256')
   with urllib.request.urlopen(base+'/manager/docs/',timeout=5) as x:
    assert 'frame-ancestors \'self\'' in x.headers.get('Content-Security-Policy','') and b'Connect|API DOCs' in x.read()
   for path in ['openapi.json','openapi-graph-compat.json','openapi-meta-templates.json']:

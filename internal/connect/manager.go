@@ -16,6 +16,13 @@ import (
 	"connect-api-go/docs"
 )
 
+func managerDirectory() string {
+	if dir := os.Getenv("MANAGER_DIR"); dir != "" {
+		return dir
+	}
+	return "/usr/share/connect-manager"
+}
+
 func (s *Server) managerAdmin(w http.ResponseWriter, r *http.Request) bool {
 	if !s.admin(r) {
 		write(w, 403, Object{"error": "Acesso administrativo necessário."})
@@ -278,7 +285,7 @@ func (s *Server) managerView(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/manager/assets/runtime-config.js" {
 		speech, _, _, _ := speechConfig()
 		menu := readManagerMenuConfig(s.dataDir)
-		features := Object{"voice": true, "pairingSnapshot": true, "voiceExtensions": false, "voiceQueues": false, "flows": true, "automations": false, "docs": true, "conversations": menu.Conversations, "contacts": menu.Contacts, "messages": menu.Messages, "instanceTestMessage": true, "testMessageContacts": menu.Contacts, "users": false, "permissions": false, "audit": false, "security": false, "updates": false, "settings": true, "storage": true, "backup": true, "transcription": speech, "dictation": speech && nativeDefaultEnabled("DICTATION_ENABLED"), "pusher": externalEnabled("pusher"), "sqs": externalEnabled("sqs"), "findhub": os.Getenv("FINDHUB_UPSTREAM_URL") != "" || nativeFindHubEnabled(), "findhubExternal": os.Getenv("FINDHUB_UPSTREAM_URL") != "", "findhubNative": nativeFindHubEnabled(), "metaBusiness": false, "metaCompat": s.graphEnabled()}
+		features := Object{"voice": true, "pairingSnapshot": true, "voiceExtensions": false, "voiceQueues": false, "flows": true, "automations": false, "docs": true, "conversations": menu.Conversations, "contacts": menu.Contacts, "messages": menu.Messages, "instanceTestMessage": true, "testMessageContacts": menu.Contacts, "users": false, "permissions": false, "audit": false, "security": false, "updates": false, "settings": true, "storage": true, "backup": true, "transcription": speech, "dictation": speech && nativeDefaultEnabled("DICTATION_ENABLED"), "pusher": externalEnabled("pusher"), "sqs": externalEnabled("sqs"), "metaBusiness": false, "metaCompat": s.graphEnabled()}
 		config, _ := json.Marshal(Object{"appVersion": Version, "compatibility": "current", "authMode": "access-code", "features": features})
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

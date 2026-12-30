@@ -40,7 +40,6 @@ Source: "{#PackageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{group}\Configurador"; Filename: "{app}\ConnectApiControl.exe"; Parameters: "--configure"
-Name: "{group}\Assistente da extensão Find Hub"; Filename: "{app}\manager\downloads\Connect-FindHub-Auth-Deploy.exe"
 Name: "{group}\Área de notificação"; Filename: "{app}\ConnectApiControl.exe"; Parameters: "--tray"
 Name: "{commonstartup}\Connect API Go"; Filename: "{app}\ConnectApiControl.exe"; Parameters: "--tray"; Tasks: tray
 

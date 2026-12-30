@@ -7,7 +7,6 @@ import AppIcon from '@/components/AppIcon.vue'
 import DictationButton from '@/components/DictationButton.vue'
 import { featureEnabled } from '@/config/runtime'
 import { connect } from '@/services/connect'
-import { isFindHub } from '@/services/findhub-channel'
 import { friendlyError } from '@/services/errors'
 import type { ConnectionItem, Conversation, Message } from '@/types/domain'
 
@@ -166,7 +165,7 @@ async function transcribeAudio(message: Message) {
 }
 
 onMounted(async () => {
-  instances.value = (await connect.connections().catch(() => [])).filter((item) => !isFindHub(item))
+  instances.value = (await connect.connections().catch(() => []))
   selectedInstance.value = instances.value[0]?.id || ''
   await loadChats()
 })

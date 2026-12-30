@@ -241,7 +241,7 @@ func TestRealWhatsMeowStoreOffline(t *testing.T) {
 }
 func TestRouteInventory(t *testing.T) {
 	n := len(upstreamRoutes())
-	if n < 292 {
+	if n != 258 {
 		t.Fatal(n)
 	}
 	for k := range supportedRoutes {
