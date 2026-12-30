@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go - Graph Compatibility",
-    "version": "0.6.26",
+    "version": "0.6.27",
     "description": "Subconjunto Graph da Connect API Go. Consulte GRAPH-COMPAT.md; templates/Flows têm OpenAPI suplementar separado."
   },
   "paths": {
