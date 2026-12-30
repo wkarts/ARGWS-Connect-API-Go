@@ -206,7 +206,7 @@ namespace ConnectApiGo.Windows {
             database.Enabled=!configured; edits["DATABASE_CONNECTION_URI"].Text="";
             DatabaseFields();
             s3.Checked=Value("S3_ENABLED")=="true";rabbit.Checked=Value("RABBITMQ_ENABLED")=="true";
-            auto.Checked=Value("AUTO_CONNECT")!="false";
+            auto.Checked=EnabledDefault("AUTO_CONNECT");
             voip.Checked=EnabledDefault("CONNECT_NATIVE_VOIP_ENABLED") && EnabledDefault("ZAPO_VOIP_ENABLED");
             speech.Checked=EnabledDefault("SPEECH_ENABLED");
             dictation.Checked=EnabledDefault("DICTATION_ENABLED");

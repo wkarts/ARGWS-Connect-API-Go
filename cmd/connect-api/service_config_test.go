@@ -118,7 +118,7 @@ func TestServiceNativeCallsConfiguration(t *testing.T) {
 
 func TestServiceNativeDefaultsAndDeviceReset(t *testing.T) {
 	fields := serviceConfigInfo(nil)["fields"].(map[string]string)
-	for _, key := range []string{"SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "FINDHUB_NATIVE_ENABLED", "CONNECT_NATIVE_VOIP_ENABLED", "META_COMPAT_ENABLED"} {
+	for _, key := range []string{"AUTO_CONNECT", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "FINDHUB_NATIVE_ENABLED", "CONNECT_NATIVE_VOIP_ENABLED", "META_COMPAT_ENABLED"} {
 		if fields[key] != "true" {
 			t.Fatal("missing native default", key)
 		}
@@ -126,13 +126,21 @@ func TestServiceNativeDefaultsAndDeviceReset(t *testing.T) {
 	if fields["WHATSAPP_DEVICE_NAME"] != "Connect|API" {
 		t.Fatal("code default device name not surfaced")
 	}
-	old := map[string]string{"AUTHENTICATION_API_KEY": "fixture-key-only-1234", "WHATSAPP_DEVICE_NAME": "Custom ERP", "META_COMPAT_ENABLED": "false", "SPEECH_ENABLED": "false"}
+	old := map[string]string{"AUTHENTICATION_API_KEY": "fixture-key-only-1234", "WHATSAPP_DEVICE_NAME": "Custom ERP", "META_COMPAT_ENABLED": "false", "SPEECH_ENABLED": "false", "AUTO_CONNECT": "false"}
 	cfg, e := mergeServiceConfig(old, map[string]string{"WHATSAPP_DEVICE_NAME": "", "META_COMPAT_ENABLED": "false"})
 	if e != nil {
 		t.Fatal(e)
 	}
 	fields = serviceConfigInfo(cfg)["fields"].(map[string]string)
-	if fields["WHATSAPP_DEVICE_NAME"] != "Connect|API" || fields["META_COMPAT_ENABLED"] != "true" || fields["SPEECH_ENABLED"] != "false" {
+	if fields["WHATSAPP_DEVICE_NAME"] != "Connect|API" || fields["META_COMPAT_ENABLED"] != "true" || fields["SPEECH_ENABLED"] != "false" || fields["AUTO_CONNECT"] != "false" {
 		t.Fatal("legacy Cloud flag or optional opt-out/device reset incorrect")
+	}
+}
+
+func TestSessionRestoreDefault(t *testing.T) {
+	for input, want := range map[string]bool{"": true, " TRUE ": true, "false": false, " FALSE ": false, "invalid": false} {
+		if got := autoConnectEnabled(input); got != want {
+			t.Fatalf("AUTO_CONNECT %q = %t", input, got)
+		}
 	}
 }

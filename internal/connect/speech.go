@@ -220,7 +220,7 @@ func (s *SpeechService) list(scope string, limit int) ([]SpeechJob, error) {
 }
 func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, mode string, graphMode ...bool) {
 	graph := len(graphMode) > 0 && graphMode[0]
-	if mode == "dictation" && strings.EqualFold(os.Getenv("DICTATION_ENABLED"), "false") {
+	if mode == "dictation" && !nativeDefaultEnabled("DICTATION_ENABLED") {
 		writeError(w, &ResponseError{409, "Dictation disabled"})
 		return
 	}

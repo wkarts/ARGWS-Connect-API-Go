@@ -79,7 +79,7 @@ func runServer(ctx context.Context, ready func()) error {
 		return err
 	}
 	defer server.Close()
-	if os.Getenv("AUTO_CONNECT") != "false" {
+	if autoConnectEnabled(os.Getenv("AUTO_CONNECT")) {
 		if err := server.Restore(ctx); err != nil {
 			return errors.New("session restore initialization failed")
 		}
@@ -121,4 +121,11 @@ func runServer(ctx context.Context, ready func()) error {
 		}
 		return err
 	}
+}
+
+// Missing configuration restores existing sessions by default; explicit
+// opt-out and malformed values do not unexpectedly start sessions.
+func autoConnectEnabled(raw string) bool {
+	v := strings.TrimSpace(raw)
+	return v == "" || strings.EqualFold(v, "true")
 }

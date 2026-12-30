@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"connect-api-go/docs"
 )
 
 func (s *Server) managerAdmin(w http.ResponseWriter, r *http.Request) bool {
@@ -254,6 +256,17 @@ func (s *Server) operations(w http.ResponseWriter, r *http.Request) {
 
 // Serve the existing Manager SPA from an immutable, operator-selected build directory.
 func (s *Server) managerView(w http.ResponseWriter, r *http.Request) {
+	// The public reference is embedded in the binary and intentionally works
+	// in a same-origin iframe even when the Manager forbids external framing.
+	if r.URL.Path == "/manager/docs" {
+		http.Redirect(w, r, docs.Prefix, http.StatusTemporaryRedirect)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, docs.Prefix) {
+		docs.Serve(w, r)
+		return
+	}
+
 	dir := os.Getenv("MANAGER_DIR")
 	if dir == "" {
 		dir = "/usr/share/connect-manager"
@@ -267,7 +280,7 @@ func (s *Server) managerView(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/manager/assets/runtime-config.js" {
 		speech, _, _, _ := speechConfig()
-		features := Object{"voice": true, "pairingSnapshot": true, "voiceExtensions": false, "voiceQueues": false, "flows": false, "automations": false, "docs": false, "conversations": true, "contacts": true, "messages": true, "instanceTestMessage": true, "testMessageContacts": true, "users": false, "permissions": false, "audit": false, "security": false, "updates": false, "settings": true, "storage": true, "transcription": speech, "dictation": speech && !strings.EqualFold(os.Getenv("DICTATION_ENABLED"), "false"), "pusher": externalEnabled("pusher"), "sqs": externalEnabled("sqs"), "findhub": os.Getenv("FINDHUB_UPSTREAM_URL") != "" || nativeFindHubEnabled(), "findhubExternal": os.Getenv("FINDHUB_UPSTREAM_URL") != "", "findhubNative": nativeFindHubEnabled(), "metaBusiness": false, "metaCompat": s.graphEnabled()}
+		features := Object{"voice": true, "pairingSnapshot": true, "voiceExtensions": false, "voiceQueues": false, "flows": false, "automations": false, "docs": true, "conversations": true, "contacts": true, "messages": true, "instanceTestMessage": true, "testMessageContacts": true, "users": false, "permissions": false, "audit": false, "security": false, "updates": false, "settings": true, "storage": true, "transcription": speech, "dictation": speech && nativeDefaultEnabled("DICTATION_ENABLED"), "pusher": externalEnabled("pusher"), "sqs": externalEnabled("sqs"), "findhub": os.Getenv("FINDHUB_UPSTREAM_URL") != "" || nativeFindHubEnabled(), "findhubExternal": os.Getenv("FINDHUB_UPSTREAM_URL") != "", "findhubNative": nativeFindHubEnabled(), "metaBusiness": false, "metaCompat": s.graphEnabled()}
 		config, _ := json.Marshal(Object{"appVersion": Version, "compatibility": "current", "authMode": "access-code", "features": features})
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 		_, _ = w.Write([]byte("window.__CONNECT_WEB__ = " + string(config) + ";\n"))

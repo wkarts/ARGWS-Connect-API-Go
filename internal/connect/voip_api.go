@@ -18,8 +18,7 @@ import (
 // Experimental until real relay/phone homologation. The codec must actually
 // be present; a build without MLow cannot advertise native media.
 func nativeVoIPConfigured() bool {
-	flag := os.Getenv("CONNECT_NATIVE_VOIP_ENABLED")
-	return (flag == "" || strings.EqualFold(flag, "true")) && !strings.EqualFold(os.Getenv("ZAPO_VOIP_ENABLED"), "false") && voipAudio.Available()
+	return nativeDefaultEnabled("CONNECT_NATIVE_VOIP_ENABLED") && nativeDefaultEnabled("ZAPO_VOIP_ENABLED") && voipAudio.Available()
 }
 func nativeVoIPReason() string {
 	if !voipAudio.Available() {

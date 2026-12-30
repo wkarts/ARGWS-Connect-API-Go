@@ -19,7 +19,12 @@ with tempfile.TemporaryDirectory() as d:
   with urllib.request.urlopen(req) as r: assert json.load(r)['instance']['state']=='close'
   if os.environ.get('MANAGER_DIR'):
    with urllib.request.urlopen(base+'/manager/',timeout=5) as x: assert x.status==200 and b'/manager/assets/' in x.read()
-   with urllib.request.urlopen(base+'/manager/assets/runtime-config.js',timeout=5) as x: assert b'window.__CONNECT_WEB__' in x.read()
+   with urllib.request.urlopen(base+'/manager/assets/runtime-config.js',timeout=5) as x: assert b'\"docs\":true' in x.read()
+  with urllib.request.urlopen(base+'/manager/docs/',timeout=5) as x:
+   assert 'frame-ancestors \'self\'' in x.headers.get('Content-Security-Policy','') and b'Connect|API DOCs' in x.read()
+  for path in ['openapi.json','openapi-graph-compat.json','openapi-meta-templates.json']:
+   with urllib.request.urlopen(base+'/manager/docs/'+path,timeout=5) as x:
+    assert x.status==200 and json.load(x)['paths']
   print('PASS binary smoke: health, create isolated real SQLite/WhatsMeow offline, scoped connectionState, no WhatsApp network connection')
  finally:
   p.terminate();p.wait(timeout=10)

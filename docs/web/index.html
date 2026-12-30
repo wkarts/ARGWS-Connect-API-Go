@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="theme-color" content="#1f5fd6">
+ <title>Connect|API DOCs</title>
+ <link rel="stylesheet" href="docs.css">
+ <script defer src="docs.js"></script>
+</head>
+<body>
+ <header><a href="./" class="brand">Connect<span>|</span>API <small>DOCs</small></a><button id="theme" type="button">Tema escuro</button></header>
+ <nav aria-label="Referências" class="tabs">
+  <button type="button" data-spec="rest" aria-pressed="true">REST API</button>
+  <button type="button" data-spec="graph" aria-pressed="false">Graph interna</button>
+  <button type="button" data-spec="templates" aria-pressed="false">Templates locais</button>
+  <button type="button" data-spec="events" aria-pressed="false">Eventos</button>
+ </nav>
+ <div id="layout">
+  <aside><label for="search">Filtrar operações e grupos</label><input type="search" id="search" placeholder="Ex.: messages, webhook, instância"><div id="count" aria-live="polite"></div><nav id="operations" aria-label="Operações"></nav></aside>
+  <main id="main" tabindex="-1">
+   <h1>Referência da API</h1>
+   <p id="intro">Carregando documentação local desta instalação…</p>
+   <p id="version"></p>
+   <a id="raw" download hidden>Baixar OpenAPI JSON</a>
+   <div id="notice"></div>
+   <section id="detail" aria-live="polite"></section>
+  </main>
+ </div>
+ <noscript>Ative JavaScript no navegador para navegar pelo contrato. Os arquivos OpenAPI também estão disponíveis em <a href="openapi.json">REST</a>, <a href="openapi-graph-compat.json">Graph</a> e <a href="openapi-meta-templates.json">templates</a>.</noscript>
+</body>
+</html>

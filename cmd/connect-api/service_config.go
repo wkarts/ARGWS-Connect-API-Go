@@ -80,7 +80,7 @@ func decodeServiceFields(r io.Reader) (map[string]string, error) {
 }
 
 func validateServiceConfig(values map[string]string) error {
-	for _, key := range []string{"CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "META_COMPAT_ENABLED", "FINDHUB_NATIVE_ENABLED"} {
+	for _, key := range []string{"AUTO_CONNECT", "CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "META_COMPAT_ENABLED", "FINDHUB_NATIVE_ENABLED"} {
 		if v := values[key]; v != "" && v != "true" && v != "false" {
 			return errors.New("invalid feature enablement")
 		}
@@ -171,7 +171,7 @@ func serviceConfigInfo(cfg map[string]string) map[string]any {
 			fields[key] = value
 		}
 	}
-	for _, key := range []string{"CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "FINDHUB_NATIVE_ENABLED"} {
+	for _, key := range []string{"AUTO_CONNECT", "CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "FINDHUB_NATIVE_ENABLED"} {
 		if strings.TrimSpace(fields[key]) == "" {
 			fields[key] = "true"
 		}
