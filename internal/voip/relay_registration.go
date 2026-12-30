@@ -14,6 +14,14 @@ const AttrStableRoutingConnID uint16 = 0x4033
 
 var errRelayRegistration = errors.New("voip: invalid relay registration context")
 
+// The ACK's raw token is an opaque routing/allocation credential, not an
+// ICE ufrag. A separately supplied auth_token remains bounded by the SDP
+// grammar in TransportConfig; the base64 token may be substantially longer.
+// Never log either credential; enforce wire sizes when building each frame.
+func relayOpaqueToken(token string, raw []byte) bool {
+	return len(raw) > 0 && len(raw) <= 4096 && sdpToken(token, 4, 5464)
+}
+
 // Native registration follows the existing Zapo WaSctpRelay.js / stun.js
 // variants. Credentials are obtained solely from the exact acknowledged
 // relay and the local ICE ufrag of the pinned-DTLS Pion session.
@@ -43,15 +51,18 @@ type registrationFrame struct {
 
 func registrationConfig(candidate RelayCandidate, ack RelayAck, localUfrag string) (relayRegistrationConfig, error) {
 	var out relayRegistrationConfig
-	if candidate.Protocol != 0 || !dialableRelayAddress(candidate.Address) || (!candidate.FNA && !sdpToken(localUfrag, 4, 256)) || (candidate.FNA && localUfrag != "") {
-		return out, errRelayRegistration
+	if candidate.Protocol != 0 || !dialableRelayAddress(candidate.Address) {
+		return out, relayDialFailure("registration-address", errRelayRegistration)
+	}
+	if (!candidate.FNA && !sdpToken(localUfrag, 4, 256)) || (candidate.FNA && localUfrag != "") {
+		return out, relayDialFailure("registration-local-ice", errRelayRegistration)
 	}
 	cfg, err := candidate.TransportConfig()
 	if err != nil {
-		return out, err
+		return out, relayDialFailure("registration-auth-context", err)
 	}
-	if len(candidate.rawToken) == 0 || len(candidate.rawToken) > 4096 || !sdpToken(candidate.token, 4, 256) {
-		return out, errRelayRegistration
+	if !relayOpaqueToken(candidate.token, candidate.rawToken) {
+		return out, relayDialFailure("registration-opaque-token", errRelayRegistration)
 	}
 	// WaSctpRelay.setParticipantIds uses zero when the provider omits a
 	// participant ID. This is a protocol sentinel, not an identity or key.
@@ -85,7 +96,7 @@ func buildRegistrationFrames(c relayRegistrationConfig, streams RelayStreams) ([
 	if err != nil {
 		return nil, err
 	}
-	if (!c.fna && !sdpToken(c.localUfrag, 4, 256)) || (c.fna && c.localUfrag != "") || !sdpToken(c.remoteUfrag, 4, 256) || !sdpToken(c.token, 4, 256) || len(c.hmacKey) == 0 || len(c.rawToken) == 0 || !dialableRelayAddress(c.advertised) {
+	if (!c.fna && !sdpToken(c.localUfrag, 4, 256)) || (c.fna && c.localUfrag != "") || !sdpToken(c.remoteUfrag, 4, 256) || !relayOpaqueToken(c.token, c.rawToken) || len(c.hmacKey) == 0 || !dialableRelayAddress(c.advertised) {
 		return nil, errRelayRegistration
 	}
 	var frames []registrationFrame
@@ -114,6 +125,15 @@ func buildRegistrationFrames(c relayRegistrationConfig, streams RelayStreams) ([
 	if !c.fna {
 		for _, ufrag := range []string{c.remoteUfrag, c.token} {
 			if len(frames) > 0 && ufrag == c.remoteUfrag {
+				continue
+			}
+			// v1 uses the negotiated ICE auth token. v2 may contain the opaque
+			// relay token: do not let an oversized optional username suppress
+			// v1 or the authenticated binary v4 Allocate. The final packet cap
+			// remains enforced below: padded attributes, integrity and fingerprint.
+			usernameLen := len(ufrag) + 1 + len(c.localUfrag)
+			bindingSize := 20 + 4 + ((usernameLen + 3) &^ 3) + 8 + 12 + 4 + ((len(subscriptions) + 3) &^ 3) + 24 + 8
+			if ufrag == c.token && ufrag != c.remoteUfrag && bindingSize > maxRelayPacket {
 				continue
 			}
 			var priority [4]byte
@@ -205,7 +225,7 @@ func DialRegisteredRelay(ctx context.Context, candidate RelayCandidate, ack Rela
 	}
 	registration, err := registrationConfig(candidate, ack, "")
 	if err != nil {
-		return nil, relayDialFailure("registration-context", err)
+		return nil, err
 	}
 	raw, err := DialUDPRelay(ctx, cfg.Address)
 	if err != nil {
@@ -235,7 +255,7 @@ func DialRegisteredSCTPRelay(ctx context.Context, candidate RelayCandidate, ack 
 	registration, err := registrationConfig(candidate, ack, base.localUfrag)
 	if err != nil {
 		raw.Close()
-		return nil, relayDialFailure("registration-context", err)
+		return nil, err
 	}
 	r, err := newRegisteredRelay(ctx, raw, registration, streams)
 	if err != nil {

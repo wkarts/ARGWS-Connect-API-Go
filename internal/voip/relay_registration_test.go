@@ -3,6 +3,7 @@ package voip
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"net"
 	"net/netip"
@@ -335,5 +336,64 @@ func TestFNARealUDPFixtureRequiresAuthenticatedAllocation(t *testing.T) {
 	}
 	if e = relay.WaitAuthenticatedRegistration(ctx); e != nil {
 		t.Fatal(e)
+	}
+}
+
+// A relay ACK can carry both an ICE auth token and a long opaque token.
+// The old registration-context check rejected both otherwise valid modes
+// before sending any registration, exactly the failing stage in 0.6.11.
+func TestLongOpaqueRelayTokenDoesNotUseSDPLimit(t *testing.T) {
+	for _, size := range []int{512, 1100} {
+		for _, fna := range []bool{false, true} {
+			raw := bytes.Repeat([]byte{0xA7}, size)
+			candidate := RelayCandidate{Address: netip.MustParseAddrPort("1.1.1.1:3480"), FNA: fna, authToken: "synthetic-ice-ufrag", token: base64.StdEncoding.EncodeToString(raw), rawToken: raw, key: "synthetic-key-1234567890"}
+			local := "synthetic-local-ice"
+			if fna {
+				local = ""
+			}
+			cfg, err := registrationConfig(candidate, RelayAck{}, local)
+			if err != nil {
+				t.Fatalf("opaque token %d fna=%t: %v", size, fna, err)
+			}
+			frames, err := buildRegistrationFrames(cfg, RelayStreams{Self: []uint32{11}, Peer: []uint32{22}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 4
+			if fna {
+				want = 2
+			} else if size == 1100 {
+				want = 3
+			}
+			if len(frames) != want {
+				t.Fatalf("size=%d fna=%t got %d frames want %d", size, fna, len(frames), want)
+			}
+			allocate := frames[len(frames)-1]
+			decoded, err := DecodeSTUN(allocate.packet, allocate.tx, cfg.hmacKey)
+			if err != nil || decoded.Type != AllocateRequest || !bytes.Equal(findAttr(decoded, AttrSubscriptions), raw) || !allocate.authenticated {
+				t.Fatal("signed raw token allocation missing", err)
+			}
+			if !fna {
+				first, err := DecodeSTUN(frames[0].packet, frames[0].tx, cfg.hmacKey)
+				if err != nil || string(findAttr(first, AttrUsername)) != candidate.authToken+":"+local {
+					t.Fatal("ICE auth token corrupted", err)
+				}
+			}
+			for _, frame := range frames {
+				if len(frame.packet) > maxRelayPacket {
+					t.Fatal("wire cap exceeded")
+				}
+			}
+		}
+	}
+	// Preserve the SDP/ICE grammar and credential bounds independently.
+	candidate := RelayCandidate{Address: netip.MustParseAddrPort("1.1.1.1:3480"), FNA: true, token: "valid", rawToken: []byte("raw"), authToken: string(bytes.Repeat([]byte{'a'}, 257)), key: "synthetic-key-1234567890"}
+	if _, err := registrationConfig(candidate, RelayAck{}, ""); err == nil {
+		t.Fatal("oversized ICE credential accepted")
+	}
+	candidate.authToken = "valid-ice"
+	candidate.rawToken = bytes.Repeat([]byte{1}, 4097)
+	if _, err := registrationConfig(candidate, RelayAck{}, ""); err == nil {
+		t.Fatal("oversized raw token accepted")
 	}
 }
