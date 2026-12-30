@@ -75,7 +75,7 @@ onMounted(refresh)
         <MetricCard icon="list" title="Requisições no período" :value="amount(statistics?.totals.requests)" hint="Requisições HTTP observadas, não mensagens" />
         <MetricCard icon="heart" title="Erros do servidor" :value="amount(statistics?.totals.errors)" :hint="`HTTP 5xx · Taxa: ${amount(statistics?.totals.errorRate, '%')}`" />
         <MetricCard icon="refresh" title="Tempo médio de resposta" :value="amount(statistics?.totals.averageMs, ' ms')" hint="Tempo HTTP ponderado pelo número de requisições" />
-        <MetricCard icon="settings" title="Espaço dos registros" :value="bytes(snapshot.diskBytes)" :hint="`Uso atual · Limite: ${bytes(snapshot.maxDiskBytes)}`" />
+        <MetricCard icon="settings" title="Volume dos registros" :value="bytes(snapshot.diskBytes)" :hint="`Volume lógico · Referência: ${bytes(snapshot.maxDiskBytes)}`" />
       </div>
       <div class="operations-period"><span>{{ loadedRange }} · {{ axisNote }}</span><span>Atualizado: {{ when(statistics?.generatedAt) }}</span></div>
       <div v-if="statistics?.incomplete" class="alert error">Há intervalos sem coleta neste período. Os gráficos mostram somente os dados recebidos; não representam cobertura integral.</div>
@@ -83,7 +83,7 @@ onMounted(refresh)
         <PanelCard title="Requisições" :description="axisNote"><OperationalChart title="Requisições por intervalo" :points="requestPoints" /></PanelCard>
         <PanelCard title="Erros HTTP 5xx" description="Falhas observadas no atendimento das requisições"><OperationalChart title="Erros do servidor por intervalo" :points="errorPoints" /></PanelCard>
         <PanelCard title="Tempo médio de resposta" description="Milissegundos · Lacunas não são interpoladas"><OperationalChart title="Tempo médio HTTP" :points="durationPoints" kind="line" unit="ms" /></PanelCard>
-        <PanelCard title="Tamanho dos arquivos por dia" description="Tamanho atual dos arquivos recentes ou compactados do período"><OperationalChart title="Tamanho dos arquivos diários" :points="archivePoints" unit="MB" /></PanelCard>
+        <PanelCard title="Volume dos registros por dia" description="Dados operacionais armazenados; volume exportável em JSONL no modo nativo"><OperationalChart title="Tamanho dos arquivos diários" :points="archivePoints" unit="MB" /></PanelCard>
       </div>
       <p class="operations-note">Sem amostras, o intervalo fica sem dados — não é tratado como zero. A coleta é operacional e não representa contagem de mensagens, disponibilidade garantida ou tempo de áudio.</p>
       <div v-if="snapshot.maintenanceError || snapshot.dropped" class="alert error">O monitoramento precisa de atenção. Verifique armazenamento, arquivamento e registros não coletados: {{ snapshot.dropped }}.</div>
@@ -97,7 +97,7 @@ onMounted(refresh)
           <p v-if="!snapshot.services.length" class="muted">Nenhuma verificação configurada.</p>
         </div>
       </PanelCard>
-      <PanelCard title="Eventos da operação" description="Até 31 dias por consulta. Registros arquivados são lidos sem retornar ao banco.">
+      <PanelCard title="Eventos da operação" description="Até 31 dias por consulta. Dados coletados pelo monitoramento local ou pelo agente externo configurado.">
         <div class="operations-table-wrap"><table class="operations-table">
           <thead><tr><th>Data e hora</th><th>Serviço</th><th>Evento</th><th>Dados técnicos</th></tr></thead>
           <tbody><tr v-for="event in events" :key="event.id">
@@ -112,7 +112,7 @@ onMounted(refresh)
         <div class="operations-table-wrap"><table class="operations-table">
           <thead><tr><th>Dia</th><th>Estado</th><th>Tamanho</th><th>Verificação</th><th>Ações</th></tr></thead>
           <tbody><tr v-for="archive in archives" :key="archive.day">
-            <td>{{ archive.day }}</td><td>{{ archive.archived ? 'Compactado' : 'Registro recente' }}</td><td>{{ bytes(archive.bytes) }}</td><td>{{ when(archive.verifiedAt) }}</td>
+            <td>{{ archive.day }}</td><td>{{ archive.archived ? 'Compactado' : 'Registro exportável' }}</td><td>{{ bytes(archive.bytes) }}</td><td>{{ when(archive.verifiedAt) }}</td>
             <td><button class="btn compact" :disabled="busy" @click="inspectDay(archive.day)">Consultar</button> <button class="btn compact" :disabled="busy" @click="download(archive.day)">Baixar registro</button></td>
           </tr></tbody>
         </table></div>

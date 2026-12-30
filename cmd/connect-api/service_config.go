@@ -177,6 +177,7 @@ func serviceConfigInfo(cfg map[string]string) map[string]any {
 		}
 	}
 	fields["META_COMPAT_ENABLED"] = "true"
+	fields["FINDHUB_NATIVE_ENABLED"] = "true"
 	fields["WHATSAPP_DEVICE_NAME"] = connect.DeviceName(cfg["WHATSAPP_DEVICE_NAME"])
 	return map[string]any{"configured": cfg != nil, "fields": fields, "api_key_configured": len(cfg["AUTHENTICATION_API_KEY"]) >= 16}
 }

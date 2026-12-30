@@ -155,6 +155,11 @@ func BuildMute(v SignalID, muted bool) (waBinary.Node, error) {
 
 // BuildAcceptedTransport selects the original relay network transport after
 // the correlated remote accept. It never claims connectivity by itself.
+// BuildInitialTransport mirrors the reference caller's initial relay transport.
+func BuildInitialTransport(v SignalID) (waBinary.Node, error) {
+	v.Peer = v.Peer.ToNonAD()
+	return callNode(v, "transport", waBinary.Attrs{"transport-message-type": "0", "p2p-cand-round": "0"}, []waBinary.Node{node("net", waBinary.Attrs{"medium": "2", "protocol": "0"})})
+}
 func BuildAcceptedTransport(v SignalID) (waBinary.Node, error) {
 	return callNode(v, "transport", waBinary.Attrs{"transport-message-type": "1", "p2p-cand-round": "1"}, []waBinary.Node{node("net", waBinary.Attrs{"medium": "2", "protocol": "0"})})
 }

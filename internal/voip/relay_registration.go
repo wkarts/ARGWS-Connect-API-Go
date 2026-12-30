@@ -140,6 +140,10 @@ func buildRegistrationFrames(c relayRegistrationConfig, streams RelayStreams) ([
 // registeredRelay is a single reader/registration owner for a call relay;
 // it demultiplexes private control frames from raw media to the later SRTP
 // stage. It never declares a call Active; only paired media crypto can do so.
+// RegisteredRelay names the existing authenticated registration owner for the
+// call tracker, not an additional transport implementation.
+type RegisteredRelay = registeredRelay
+
 type registeredRelay struct {
 	relay     Relay
 	ctx       context.Context

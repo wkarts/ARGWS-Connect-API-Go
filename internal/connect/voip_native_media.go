@@ -92,6 +92,7 @@ func (w *WA) maybeStartNativeOutgoingMedia(client *whatsmeow.Client, tracker *wa
 		defer clear(claim.key[:])
 		defer claim.ack.ClearSecrets()
 		session, err := openNativeOutgoingMedia(client, claim)
+		w.callPhase(id, "media-initialization", err)
 		tracker.finishOutgoingMedia(claim, session, err)
 	}()
 }
@@ -163,9 +164,30 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 			_ = codec.Close()
 		}
 	}()
-	relay, err := voip.DialRegisteredSCTPRelay(claim.ctx, *candidate, claim.ack, streams)
-	if err != nil {
-		return nil, err
+	var relay *voip.RegisteredRelay
+	if claim.early != nil {
+		// Prefer the relay already registered while the phone rang. Updates are
+		// scoped to the verified accepted device before media ownership transfers.
+		select {
+		case <-claim.ctx.Done():
+			return nil, claim.ctx.Err()
+		case <-claim.early.ready:
+			relay = claim.early.relay
+		case <-time.After(12 * time.Second):
+			claim.early.cancel()
+		}
+		if relay != nil {
+			if e := relay.UpdateStreams(streams); e != nil {
+				_ = relay.Close()
+				relay = nil
+			}
+		}
+	}
+	if relay == nil {
+		relay, err = voip.DialRegisteredSCTPRelay(claim.ctx, *candidate, claim.ack, streams)
+		if err != nil {
+			return nil, err
+		}
 	}
 	defer func() {
 		if !owned {
@@ -213,6 +235,11 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 	sendCancel()
 	if err != nil {
 		return nil, errors.New("voip: accepted transport not confirmed for media initialization")
+	}
+	if mute, e := voip.BuildMute(route, false); e == nil {
+		ctx, cancel := context.WithTimeout(claim.ctx, 5*time.Second)
+		_ = (waVoIPSignal{client: client}).Send(ctx, mute)
+		cancel()
 	}
 	session, err := voip.StartRegisteredMedia(claim.ctx, claim.call, relay, cfg, codec)
 	if err != nil {

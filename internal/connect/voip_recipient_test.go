@@ -108,3 +108,41 @@ func TestCallDiagnosticDistinguishesPreparationAndAck(t *testing.T) {
 		}
 	}
 }
+
+func TestBrazilNinthDigitProviderCanonicalization(t *testing.T) {
+	pn := types.NewJID("5575999999999", types.DefaultUserServer)
+	canonical := types.NewJID("557599999999", types.DefaultUserServer)
+	lid := types.NewJID("12345678901", types.HiddenUserServer)
+	ctx := context.Background()
+	for _, pair := range []struct {
+		input, answer types.JID
+		want          bool
+	}{
+		{pn, canonical, true}, {canonical, pn, true}, {pn, types.NewJID("557699999999", types.DefaultUserServer), false}, {pn, types.NewJID("557599999998", types.DefaultUserServer), false},
+	} {
+		lookupCount := 0
+		cache := func(_ context.Context, j types.JID) (types.JID, error) {
+			if j == pair.answer && lookupCount > 0 {
+				return lid, nil
+			}
+			return types.EmptyJID, nil
+		}
+		lookup := func(_ context.Context, q []string) ([]types.IsOnWhatsAppResponse, error) {
+			lookupCount++
+			if len(q) != 1 || q[0] != "+"+pair.input.User {
+				t.Fatal("alternate phone queried")
+			}
+			return []types.IsOnWhatsAppResponse{{Query: q[0], PhoneNumber: pair.answer, JID: lid, IsIn: true}}, nil
+		}
+		got, e := resolveCallRecipient(ctx, pair.input, cache, lookup, nil)
+		if pair.want && (e != nil || got != lid) {
+			t.Fatal("verified alias not accepted", e)
+		}
+		if !pair.want && (e == nil || !got.IsEmpty()) {
+			t.Fatal("unrelated number accepted")
+		}
+		if lookupCount != 1 {
+			t.Fatal("unexpected lookup count")
+		}
+	}
+}

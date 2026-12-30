@@ -1,11 +1,58 @@
-param([Parameter(Mandatory)][string]$Installer)
+param(
+    [Parameter(Mandatory)][string]$Installer,
+    [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$ExpectedVersion,
+    [string]$PreviousInstaller,
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$PreviousVersion,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$PreviousInstallerSHA256
+)
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:ProgramFiles 'Connect API Go'
 $service = 'ConnectApiGo'
 if ((Test-Path $root) -or (Get-Service $service -ErrorAction SilentlyContinue)) { throw 'Existing installation; refusing to replace it.' }
 $installer = (Resolve-Path $Installer).Path
+$initialInstaller = $installer
+$initialVersion = $ExpectedVersion
+$crossVersion = [bool]$PreviousInstaller
+if ($crossVersion) {
+    if (!$PreviousVersion -or !$PreviousInstallerSHA256 -or $PreviousVersion -eq $ExpectedVersion) {
+        throw 'Cross-version upgrade requires a distinct version and exact installer SHA-256'
+    }
+    $initialInstaller = (Resolve-Path $PreviousInstaller).Path
+    $initialVersion = $PreviousVersion
+    if ($initialInstaller -ieq $installer -or
+        (Get-FileHash $initialInstaller -Algorithm SHA256).Hash -ine $PreviousInstallerSHA256 -or
+        (Get-FileHash $installer -Algorithm SHA256).Hash -ieq $PreviousInstallerSHA256) {
+        throw 'Cross-version installer provenance mismatch'
+    }
+} elseif ($PreviousVersion -or $PreviousInstallerSHA256) {
+    throw 'Incomplete cross-version fixture'
+}
+function Assert-ServiceEndpoint([int]$Port,[string]$Expected,[string]$ExpectedExe) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(45)
+    do {
+        try {
+            $health = Invoke-RestMethod "http://127.0.0.1:$Port/health" -TimeoutSec 3
+            $svc = Get-CimInstance Win32_Service -Filter "Name='ConnectApiGo'"
+            $listeners = @(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $Port -State Listen -ErrorAction Stop)
+            $pidMatches = $svc -and $svc.State -eq 'Running' -and $svc.ProcessId -gt 0 -and
+                $listeners.Count -eq 1 -and $listeners[0].OwningProcess -eq $svc.ProcessId
+            if ($pidMatches) {
+                $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($svc.ProcessId)"
+                if ($proc.ExecutablePath -ieq $ExpectedExe -and $health.status -eq 'ok' -and $health.version -ceq $Expected) {
+                    Write-Host "PASS service endpoint verified: $Expected"
+                    return
+                }
+            }
+        } catch {
+            # Bounded startup polling; never log configuration or secrets.
+        }
+        Start-Sleep -Seconds 1
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Expected version $Expected was not served by the installed service on the fixture port"
+}
 $install = { 
-    $p = Start-Process $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=""' -PassThru -Wait
+    param([string]$Setup)
+    $p = Start-Process $Setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=""' -PassThru -Wait
     if ($p.ExitCode -ne 0) { throw "Installer failed: $($p.ExitCode)" }
 }
 $uninstall = {
@@ -14,7 +61,7 @@ $uninstall = {
     if ($p.ExitCode -ne 0) { throw "Uninstaller failed: $($p.ExitCode)" }
 }
 try {
-    & $install
+    & $install $initialInstaller
     $exe = Join-Path $root 'ConnectApiGo.exe'
     $control = Join-Path $root 'ConnectApiControl.exe'
     if (!(Test-Path $exe) -or !(Test-Path $control)) { throw 'Installed binaries missing' }
@@ -39,14 +86,15 @@ try {
     & $exe --service-admin start
     if ($LASTEXITCODE -ne 0) { throw 'Service start failed' }
     $url="http://127.0.0.1:$port"
-    if ((Invoke-RestMethod "$url/health" -TimeoutSec 10).status -ne 'ok') { throw 'Health failed' }
+    Assert-ServiceEndpoint -Port $port -Expected $initialVersion -ExpectedExe $exe
     $marker=Join-Path $root 'data\fixture-preserve.txt'
     Set-Content -LiteralPath $marker -Value 'fixture'
     $cipher=Join-Path $root 'CONF\service\config.dpapi'
     $hash=(Get-FileHash $cipher -Algorithm SHA256).Hash
-    & $install
+    & $install $installer
     if ((Get-Service $service).Status -ne 'Running') { throw 'Upgrade did not restore running service' }
-    if (!(Test-Path $marker) -or (Get-FileHash $cipher -Algorithm SHA256).Hash -ne $hash) { throw 'Upgrade changed persisted data or config' }
+    Assert-ServiceEndpoint -Port $port -Expected $ExpectedVersion -ExpectedExe $exe
+    if (!(Test-Path $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -cne 'fixture' -or (Get-FileHash $cipher -Algorithm SHA256).Hash -ne $hash) { throw 'Upgrade changed persisted data or config' }
     '{"AUTO_CONNECT":"false"}' | & $exe --update-service-config
     if ($LASTEXITCODE -ne 0) {throw 'Settings patch failed'}
     # Verify original API key still authorizes the local instance listing.
@@ -54,14 +102,17 @@ try {
     $hash=(Get-FileHash $cipher -Algorithm SHA256).Hash
     & $uninstall
     if ((Get-Service $service -ErrorAction SilentlyContinue) -or !(Test-Path $marker) -or (Get-FileHash $cipher -Algorithm SHA256).Hash -ne $hash) { throw 'Uninstall damaged configuration/data or left service' }
-    & $install
+    & $install $installer
     & $exe --service-admin install
     if ($LASTEXITCODE -ne 0) { throw 'Reinstall cannot restore existing configured data' }
     & $exe --service-admin start
-    if ($LASTEXITCODE -ne 0 -or (Invoke-RestMethod "$url/health" -TimeoutSec 10).status -ne 'ok') { throw 'Reinstalled service failed' }
+    if ($LASTEXITCODE -ne 0) { throw 'Reinstalled service failed' }
+    Assert-ServiceEndpoint -Port $port -Expected $ExpectedVersion -ExpectedExe $exe
     & $uninstall
     if (!(Test-Path $marker)) {throw 'Reinstall/uninstall removed data'}
-    Write-Host 'PASS installer fresh, automatic service, safe patch, upgrade restart, uninstall preserves data, reinstall'
+    if ($crossVersion) { Write-Host "PASS cross-version upgrade: $PreviousVersion -> $ExpectedVersion; same fixture port and preserved settings" }
+    else { Write-Host "PASS same-version reinstall: $ExpectedVersion; same fixture port and preserved settings" }
+    Write-Host 'PASS installer fresh, automatic service, safe patch, service restart, uninstall preserves data, reinstall'
 } finally {
     if (Test-Path (Join-Path $root 'unins000.exe')) {try { & $uninstall } catch {}}
     if (Get-Service $service -ErrorAction SilentlyContinue) {
@@ -70,3 +121,4 @@ try {
     }
     if (Test-Path $root) {Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}
 }
+

@@ -189,16 +189,6 @@ func (s *Server) operations(w http.ResponseWriter, r *http.Request) {
 	if !s.managerAdmin(w, r) {
 		return
 	}
-	target, token := os.Getenv("OPERATIONS_AGENT_URL"), os.Getenv("OPERATIONS_AGENT_TOKEN")
-	if target == "" || token == "" {
-		write(w, 503, Object{"enabled": false, "error": "Monitoramento operacional não habilitado nesta instalação."})
-		return
-	}
-	u, e := url.Parse(target)
-	if e != nil || validURL(target) != nil || u.RawQuery != "" || u.Fragment != "" {
-		write(w, 503, Object{"error": "Serviço operacional indisponível."})
-		return
-	}
 	op := strings.TrimPrefix(r.URL.Path, "/operations/")
 	allowed := map[string][]string{"snapshot": {}, "statistics": {"from", "to"}, "history": {"from", "to", "cursor", "limit"}, "archives": {}, "export": {"day", "format"}}
 	fields, ok := allowed[op]
@@ -219,6 +209,16 @@ func (s *Server) operations(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		q.Set(k, v[0])
+	}
+	target, token := os.Getenv("OPERATIONS_AGENT_URL"), os.Getenv("OPERATIONS_AGENT_TOKEN")
+	if target == "" || token == "" {
+		s.operationsNative.handle(w, r, op)
+		return
+	}
+	u, e := url.Parse(target)
+	if target == "" || token == "" || e != nil || validURL(target) != nil || u.RawQuery != "" || u.Fragment != "" {
+		write(w, 503, Object{"error": "Serviço operacional indisponível."})
+		return
 	}
 	u.Path = strings.TrimRight(u.Path, "/") + "/" + op
 	u.RawQuery = q.Encode()

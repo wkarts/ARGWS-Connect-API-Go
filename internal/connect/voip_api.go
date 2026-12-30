@@ -261,7 +261,7 @@ func (w *WA) CallVoIP(ctx context.Context, op string, b Object) (any, error) {
 			snapshot["mediaReady"] = ready == nil
 			out = append(out, snapshot)
 		}
-		return out, nil
+		return append(out, tracker.recentTerminal()...), nil
 	}
 	if w.State() != "open" || !client.IsConnected() || !client.IsLoggedIn() {
 		return nil, ErrDisconnected

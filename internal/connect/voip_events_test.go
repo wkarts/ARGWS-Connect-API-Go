@@ -94,14 +94,30 @@ func TestNativeCALLHandlerSuppressesLegacyDuplicate(t *testing.T) {
 	w.handle(nil, 1, offer) // stale repeated offer after termination
 	tr.retire()
 	q.close()
-	if len(received) != 2 {
-		t.Fatalf("expected single offer and single terminal event, got %d", len(received))
+	public := []Event{}
+	diagnostics := []Event{}
+	for _, e := range received {
+		if e.Name == "call" {
+			public = append(public, e)
+		} else if e.Name == "internal.call.diagnostic" {
+			diagnostics = append(diagnostics, e)
+		} else {
+			t.Fatal("unexpected event")
+		}
+	}
+	if len(public) != 2 || len(diagnostics) != 1 {
+		t.Fatalf("expected two public events and one internal diagnostic; got %d/%d", len(public), len(diagnostics))
 	}
 	for n, action := range []string{"incoming", "ended"} {
-		if received[n].Data.(Object)["action"] != action {
+		if public[n].Data.(Object)["action"] != action {
 			t.Fatal("legacy or reordered event")
 		}
 	}
+	record := diagnostics[0].Data.(Object)
+	if record["phase"] != "remote-terminate" || record["reason"] != "hangup" {
+		t.Fatal("missing sanitized termination reason")
+	}
+
 	// With native mode off, preserve the original flat signaling payload.
 	received = nil
 	w.callEvents = nil
@@ -164,5 +180,26 @@ func TestNativeCALLEventUsesExistingWebhookQueue(t *testing.T) {
 	}
 	if len(actions) != 2 || actions[0] != "incoming" || actions[1] != "ended" || rows.Err() != nil {
 		t.Fatalf("webhook order: %v", actions)
+	}
+}
+
+func TestCallDiagnosticIsLocalAndSanitized(t *testing.T) {
+	s, _ := setup(t)
+	create(t, s, "diag-call", "token-diag-call")
+	i, e := s.store.Get("diag-call")
+	if e != nil {
+		t.Fatal(e)
+	}
+	s.event(i, Event{Name: "internal.call.diagnostic", Data: Object{"callId": "fixture-call", "phase": "remote-terminate", "outcome": "ok", "reason": "hangup", "raw": "private-protocol-payload"}})
+	var n int
+	if e = s.store.db.QueryRow("SELECT count(*) FROM diagnostic_events WHERE code=?", "call.remote-terminate").Scan(&n); e != nil || n != 1 {
+		t.Fatal("no local diagnostic", e)
+	}
+	var body string
+	if e = s.store.db.QueryRow("SELECT body FROM diagnostic_events WHERE code=?", "call.remote-terminate").Scan(&body); e != nil || strings.Contains(body, "private-protocol-payload") || !strings.Contains(body, "hangup") {
+		t.Fatal("unsafe or empty diagnostic")
+	}
+	if e = s.store.db.QueryRow("SELECT count(*) FROM outbox").Scan(&n); e != nil || n != 0 {
+		t.Fatal("internal event escaped to webhook")
 	}
 }

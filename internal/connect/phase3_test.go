@@ -38,7 +38,8 @@ func TestManagerEmbeddingContract(t *testing.T) {
 func TestOperationsExternalFacade(t *testing.T) {
 	s, _ := setup(t)
 	t.Setenv("OPERATIONS_AGENT_URL", "")
-	want(t, s, "GET", "/operations/snapshot", adminKey, "", 503)
+	t.Setenv("OPERATIONS_AGENT_TOKEN", "")
+	want(t, s, "GET", "/operations/snapshot", adminKey, "", 200)
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer fixture-operations" || r.URL.Path != "/snapshot" {
 			t.Error("wrong external request")

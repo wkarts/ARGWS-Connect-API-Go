@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.9"
+const Version = "0.6.10"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
@@ -41,6 +41,7 @@ type Server struct {
 	flowCfgMu         sync.Mutex
 	storage           *ManagerStorage
 	diagnostics       *Diagnostics
+	operationsNative  *nativeOperations
 	speech            *SpeechService
 	store             *Store
 	factory           Factory
@@ -94,6 +95,9 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	go s.cwWorker()
 	s.speech = newSpeech(s)
 	s.diagnostics = newDiagnostics(s)
+	s.operationsNative = newNativeOperations(s)
+	s.wg.Add(1)
+	go s.operationsNative.worker()
 	s.storage = newManagerStorage(s)
 	s.wg.Add(1)
 	go s.storage.worker()
@@ -198,8 +202,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.mux.ServeHTTP(w, r)
 		return
 	}
+	started := time.Now()
 	rec := &statusWriter{ResponseWriter: w, status: 200}
 	s.mux.ServeHTTP(rec, r)
+	if s.operationsNative != nil && r.Pattern != "" && !strings.HasPrefix(r.URL.Path, "/manager/") && !strings.HasPrefix(r.URL.Path, "/operations/") {
+		s.operationsNative.observe(rec.status, time.Since(started))
+	}
 	if rec.status >= 500 && !strings.HasPrefix(r.URL.Path, "/diagnostics/") && r.Pattern != "" {
 		s.diagnostics.record("error", "http", "http.failure", "API request failed", Object{"details": Object{"operation": r.Pattern, "status": rec.status}})
 	}
@@ -323,6 +331,47 @@ func (s *Server) connectionReason(i Instance) string {
 	return ""
 }
 func (s *Server) event(i Instance, e Event) {
+	if e.Name == "internal.call.diagnostic" {
+		if v, ok := e.Data.(Object); ok {
+			phase := str(v, "phase")
+			outcome := str(v, "outcome")
+			callID := str(v, "callId")
+			allowed := map[string]bool{"recipient": true, "offer-build": true, "offer-prepared": true, "offer-ack": true, "caller-preaccept": true, "remote-preaccept": true, "remote-accept": true, "remote-terminate": true, "relay-latency": true, "initial-transport": true, "relay-plan": true, "relay-dial": true, "relay-registration": true, "media-initialization": true}
+			if allowed[phase] && (outcome == "ok" || outcome == "failed") && len(callID) <= 128 {
+				level := "info"
+				if outcome == "failed" {
+					level = "error"
+				}
+				details := Object{"phase": phase, "outcome": outcome}
+				if phase == "remote-terminate" {
+					switch reason := str(v, "reason"); reason {
+					case "", "busy", "declined", "rejected", "unavailable", "timeout", "failed", "accepted_elsewhere", "hangup", "user_ended", "normal", "call-ended", "other":
+						details["reason"] = reason
+					}
+				}
+				s.diagnostics.record(level, "call", "call."+phase, "Etapa da chamada nativa", Object{"instanceId": i.ID, "callId": callID, "details": details})
+			}
+		}
+		return // never pass internal diagnostics through webhook, socket, or Graph
+	}
+	if e.Name == "call" {
+		if envelope, ok := e.Data.(Object); ok {
+			if call, ok := envelope["call"].(Object); ok {
+				state := str(call, "providerState")
+				reason := str(call, "providerReason")
+				switch state {
+				case "initiating", "ringing", "incoming_ringing", "connecting", "active", "ended":
+					switch reason {
+					case "", "rejected", "timeout", "connection-lost", "terminated", "answered-elsewhere":
+					default:
+						reason = "other"
+					}
+					s.diagnostics.record("info", "call", "call.lifecycle", "Estado da chamada", Object{"instanceId": i.ID, "callId": str(call, "callId"), "details": Object{"state": state, "reason": reason}})
+				}
+			}
+		}
+	}
+
 	if e.OwnerJID != "" {
 		if err := s.store.Identity(i.ID, e.OwnerJID, e.ProfileName); err != nil {
 			slog.Warn("instance identity persistence failed")

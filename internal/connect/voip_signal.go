@@ -222,11 +222,13 @@ func (w *WA) prepareNativeOffer(ctx context.Context, peer types.JID, video bool,
 	}
 	resolved, err := resolveCallRecipient(ctx, peer, client.Store.LIDs.GetLIDForPN, client.IsOnWhatsApp, client.GetUserInfo)
 	if err != nil {
+		w.callPhase("", "recipient", err)
 		return signal, ack, err
 	}
 	adapter := waVoIPSignal{client: client}
 	signal, frame, err := adapter.BuildOffer(ctx, resolved, video, key)
 	if err != nil {
+		w.callPhase(signal.Call, "offer-build", err)
 		return signal, ack, err
 	}
 	var alt types.JID
@@ -248,9 +250,13 @@ func (w *WA) prepareNativeOffer(ctx context.Context, peer types.JID, video bool,
 	if !tracker.bindOfferKey(signal, key) {
 		return signal, ack, voip.ErrSignal
 	}
+	job, offered := tracker.reserveEarly(w.ctx, signal.Call)
+	w.callPhase(signal.Call, "offer-prepared", nil)
 	ack, err = adapter.SendOffer(ctx, gate, signal, frame)
+	w.callPhase(signal.Call, "offer-ack", err)
 	tracker.acknowledge(signal.Call, ack, err)
 	if err == nil {
+		w.startOutgoingEarly(client, tracker, signal, ack.Clone(), key, job, offered, video)
 		w.maybeStartNativeOutgoingMedia(client, tracker, signal.Call)
 	}
 	return signal, ack, err

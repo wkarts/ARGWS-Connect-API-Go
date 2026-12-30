@@ -36,6 +36,8 @@ type trackedVoIPCall struct {
 	acceptNode        *waBinary.Node
 	acceptTime        time.Time
 	mediaStarting     bool
+	early             *outgoingEarlyRelay
+	initialSignalSent bool
 	mediaCancel       context.CancelFunc
 	mediaExpiry       *time.Timer
 	autoEnd           *time.Timer
@@ -43,13 +45,14 @@ type trackedVoIPCall struct {
 	created           time.Time
 }
 type waCallTracker struct {
-	mu           sync.Mutex
-	calls        map[string]*trackedVoIPCall
-	now          func() time.Time
-	limit        int
-	retired      bool
-	finished     map[string]time.Time
-	observeEvent func(voip.SignalID, voip.Snapshot, bool)
+	mu            sync.Mutex
+	calls         map[string]*trackedVoIPCall
+	now           func() time.Time
+	limit         int
+	retired       bool
+	finished      map[string]time.Time
+	terminalViews map[string]Object
+	observeEvent  func(voip.SignalID, voip.Snapshot, bool)
 }
 
 func newWACallTracker() *waCallTracker {
@@ -69,6 +72,7 @@ func (t *waCallTracker) prune() {
 	for id, until := range t.finished {
 		if !now.Before(until) {
 			delete(t.finished, id)
+			delete(t.terminalViews, id)
 		}
 	}
 	for id, r := range t.calls {
@@ -78,6 +82,18 @@ func (t *waCallTracker) prune() {
 				_ = r.call.Transition("timeout", r.signal)
 			}
 			r.releasePrivate()
+			if t.observeEvent != nil {
+				if t.terminalViews == nil {
+					t.terminalViews = map[string]Object{}
+				}
+				if len(t.terminalViews) >= 64 {
+					for k := range t.terminalViews {
+						delete(t.terminalViews, k)
+						break
+					}
+				}
+				t.terminalViews[id] = nativeCallSnapshot(r)
+			}
 			t.rememberFinished(id)
 			delete(t.calls, id)
 		}
@@ -343,6 +359,10 @@ func boundedOffer(root waBinary.Node) bool {
 // releasePrivate is called under the tracker mutex. Cancellation never waits
 // for the media worker while holding that mutex.
 func (r *trackedVoIPCall) releasePrivate() {
+	if r.early != nil {
+		r.early.cancel()
+		r.early = nil
+	}
 	if r.autoEnd != nil {
 		r.autoEnd.Stop()
 		r.autoEnd = nil
@@ -429,6 +449,7 @@ func (t *waCallTracker) observeAccept(meta types.BasicCallMeta, node *waBinary.N
 }
 
 type outgoingMediaClaim struct {
+	early        *outgoingEarlyRelay
 	entry        *trackedVoIPCall
 	call         *voip.Call
 	signal       voip.SignalID
@@ -453,7 +474,7 @@ func (t *waCallTracker) takeOutgoingMedia(ctx context.Context, id string) (*outg
 		return nil, false
 	}
 	job, cancel := context.WithCancel(ctx)
-	claim := &outgoingMediaClaim{entry: r, call: r.call, signal: r.signal, peer: r.selectedDevice, key: r.offerKey, accept: *r.acceptNode, acceptTime: r.acceptTime, ack: *r.relay, ctx: job, cancel: cancel}
+	claim := &outgoingMediaClaim{early: r.early, entry: r, call: r.call, signal: r.signal, peer: r.selectedDevice, key: r.offerKey, accept: *r.acceptNode, acceptTime: r.acceptTime, ack: *r.relay, ctx: job, cancel: cancel}
 	for d := range r.allowedDevices {
 		if d != r.selectedDevice {
 			claim.otherDevices = append(claim.otherDevices, d)
@@ -688,6 +709,17 @@ func (t *waCallTracker) listNativeCalls() []*trackedVoIPCall {
 		out = append(out, r)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].signal.Call < out[j].signal.Call })
+	return out
+}
+func (t *waCallTracker) recentTerminal() []Object {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.prune()
+	out := []Object{}
+	for _, v := range t.terminalViews {
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool { return str(out[i], "callId") < str(out[j], "callId") })
 	return out
 }
 func (t *waCallTracker) mediaBinding(id string, video bool) (callMediaStream, error) {

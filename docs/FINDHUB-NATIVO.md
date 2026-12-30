@@ -47,7 +47,7 @@ nem habilitar localização sem autorização. O catálogo abaixo já está enca
 
 ## Catálogo autorizado por instância (experimental, inscrição autorizada)
 
-O modo de catálogo nativo está disponível por padrão; `FINDHUB_NATIVE_ENABLED=false` o desativa. O Configurador Windows e Compose incluem a opção; o adaptador externo permanece separado. Criar `POST /instance/create` com `integration:"GOOGLE-FIND-HUB", findHubMode:"native"` cria um vínculo local fechado, sem chamada ao Google. Não ativa localização, som, tracking, FCM ou login em navegador. Sem credenciais válidas, não há catálogo disponível.
+O módulo de catálogo nativo é integrado e está sempre disponível, sem ativação no Configurador Windows ou Compose; o adaptador externo permanece separado para compatibilidade explícita. Criar `POST /instance/create` com `integration:"GOOGLE-FIND-HUB", findHubMode:"native"` cria um vínculo local fechado, sem chamada ao Google. Não ativa localização, som, tracking, FCM ou login em navegador. Sem credenciais válidas, não há catálogo disponível.
 
 O administrador, por TLS direto ou loopback HTTP sem cabeçalhos de encaminhamento, pode iniciar `POST /findhub/auth/start/{instanceName}` com `email`; recebe desafio de uso único, válido dez minutos. `POST /findhub/auth/import/{instanceName}` exige `sessionId`, `bridgeToken`, a mesma `email`, `androidId`, `accountToken` e `authorizedAccount:true` de uma inscrição previamente autorizada. Esta etapa não implementa obtenção de credenciais Google, captura de cookies, troca de artefatos do navegador, chaves de localização ou contorno de desafios de integridade. Não aceita dados FCM/sharedKey não utilizados. Não envie credenciais por chat, logs ou conexões intermediárias não verificadas.
 

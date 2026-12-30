@@ -54,6 +54,18 @@ func (q *callEventQueue) enqueue(signal voip.SignalID, v voip.Snapshot, initial 
 	q.pending = append(q.pending, e)
 	q.ready.Signal()
 }
+
+// Diagnostic events share the instance's ordered worker, but are bounded and
+// never delay a protocol callback on DB I/O.
+func (q *callEventQueue) diagnostic(e Event) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.closed || len(q.pending) >= 256 {
+		return
+	}
+	q.pending = append(q.pending, e)
+	q.ready.Signal()
+}
 func (q *callEventQueue) close() {
 	q.mu.Lock()
 	q.closed = true

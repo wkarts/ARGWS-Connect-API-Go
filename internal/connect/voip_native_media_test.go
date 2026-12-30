@@ -156,3 +156,38 @@ func TestMediaOfferExpiryAndSelectedReject(t *testing.T) {
 		t.Fatal("dial not cancelled")
 	}
 }
+
+func TestOutgoingEarlyRegistrationAndInitialClaim(t *testing.T) {
+	tracker, r, id, a, _ := outgoingFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	job, offered := tracker.reserveEarly(ctx, id.Call)
+	if job == nil || len(offered) != 2 {
+		t.Fatal("early relay not reserved")
+	}
+	if second, _ := tracker.reserveEarly(ctx, id.Call); second != nil {
+		t.Fatal("duplicate early relay")
+	}
+	tracker.acknowledge(id.Call, voip.RelayAck{}, nil)
+	meta := types.BasicCallMeta{From: a, CallCreator: id.Creator, CallID: id.Call}
+	if !tracker.observe("preaccept", meta) {
+		t.Fatal("preaccept not correlated")
+	}
+	if _, _, _, ok := tracker.takeInitialSignal(id.Call); !ok {
+		t.Fatal("missing initial signaling")
+	}
+	if _, _, _, ok := tracker.takeInitialSignal(id.Call); ok {
+		t.Fatal("initial signaling duplicate")
+	}
+	if r.call.Snapshot().State != voip.Ringing {
+		t.Fatal("provisional relay declared media active")
+	}
+	if !tracker.observe("terminate", meta) {
+		t.Fatal("termination not observed")
+	}
+	select {
+	case <-job.ctx.Done():
+	default:
+		t.Fatal("relay not cancelled")
+	}
+}

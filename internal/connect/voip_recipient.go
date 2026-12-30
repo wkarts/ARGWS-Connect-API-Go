@@ -22,11 +22,11 @@ func resolveCallRecipient(ctx context.Context, requested types.JID,
 	if requested.Server == types.HiddenUserServer {
 		return requested, nil
 	}
-	_, err := resolveSendRecipient(ctx, requested, cached, lookup, userInfo)
+	canonical, err := resolveSendRecipient(ctx, requested, cached, lookup, userInfo)
 	if err != nil {
 		return types.EmptyJID, safeCallPreparationError("recipient", err)
 	}
-	lid, err := cached(ctx, requested)
+	lid, err := cached(ctx, canonical)
 	if err != nil {
 		return types.EmptyJID, safeCallPreparationError("recipient", err)
 	}

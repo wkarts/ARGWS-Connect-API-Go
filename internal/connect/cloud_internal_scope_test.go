@@ -87,7 +87,7 @@ func TestNativeDefaultsAndExternalIsolation(t *testing.T) {
 	t.Setenv("FINDHUB_NATIVE_ENABLED", "false")
 	t.Setenv("SPEECH_ENABLED", "false")
 	enabled, _, _, _ = speechConfig()
-	if externalEnabled("websocket") || nativeFindHubEnabled() || enabled {
-		t.Fatal("explicit optional feature opt-out ignored")
+	if externalEnabled("websocket") || !nativeFindHubEnabled() || enabled {
+		t.Fatal("optional feature opt-out or mandatory native Find Hub invariant violated")
 	}
 }

@@ -14,7 +14,7 @@ import (
 func TestSendRecipientExactPhone(t *testing.T) {
 	ctx := context.Background()
 	requested := types.NewJID("5511999990000", types.DefaultUserServer)
-	other := types.NewJID("551199990000", types.DefaultUserServer)
+	other := types.NewJID("551199990001", types.DefaultUserServer)
 	lid := types.NewJID("1234567890", types.HiddenUserServer)
 	cases := []struct {
 		name   string

@@ -69,3 +69,12 @@ A comparação com WaCallManager.js original evidenciou a resolução do LID ant
 Testes com identidades fictícias e ACK sintéticos: LID confirmado, PN divergente, dispositivo estrangeiro, ausência de dispositivo, erro de preparação, rejeição sanitizada e ausência de confirmação. O resultado real de áudio e vídeo permanece dependente da homologação entre dispositivos autorizados.
 
 Find Hub: chamadas de inscrição no Manager selecionam a credencial administrativa em memória apenas após confirmar o adaptador de catálogo nativo; modo externo permanece com token da instância. Não há repetição automática. Isso não cria fluxo de autorização Google nem habilita localização, som ou rastreamento.
+
+## Candidato 0.6.10 — monitoramento local e progressão de chamadas
+
+- Mesmo servidor Go e Manager no Windows e Docker: monitoramento local nativo por padrão, sem contêiner ou agente obrigatório. O agente externo explicitamente configurado continua compatível. Amostras numéricas HTTP persistentes por minuto, retenção de 31 dias, períodos com lacunas não tratados como zero, consulta administrativa, exportação JSONL gzip. Não há dados recuperáveis para períodos anteriores à coleta.
+- Compara a referência Node.js `4610f24d`: preaccept do chamador após ACK, registro antecipado do relay, relaylatency e transporte 0/0 após preaccept remoto; atualização de assinaturas após atendimento, transporte 1/1 e mute. Sem reenvio de oferta e sem declarar mídia ativa antes da autenticação.
+- 9º dígito brasileiro: resolve somente o número exato informado pela consulta do WhatsApp; aceita forma canônica 8/9 dígitos se o próprio provedor confirmou a equivalência e gravou o LID. Não busca outra linha por tentativa.
+- Diagnóstico por etapas e estados, sem payloads ou segredos; tom de progresso local da interface somente enquanto a chamada confirmada estiver tocando, e rótulo de mídia separadamente.
+- Find Hub integrado e sempre disponível, sem caixa de habilitação e sem serviço obrigatório adicional. O catálogo exige autorização; login, localização, som, rastreamento e integração Google real ainda não foram homologados. Não confundir disponibilidade do módulo com paridade Google.
+- Regressões automatizadas locais para métricas com requisições reais, escopo e exportação, equivalência do PN, antecipação e cancelamento de registro e Manager; a chamada real bidirecional continua pendente de homologação.

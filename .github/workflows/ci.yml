@@ -178,9 +178,12 @@ jobs:
           $script = (Resolve-Path 'deploy\windows\ConnectApiGo.iss').Path
           & $iscc "/DPackageDir=$package" "/DProductVersion=$version" "/O$out" $script
           if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
-      - name: Validate fresh installation, update, uninstall and reinstall
+      - name: Validate fresh installation, same-version reinstall and service identity
         shell: pwsh
-        run: ./scripts/smoke-windows-installer.ps1 -Installer dist/ConnectApiGo-Setup-Windows-x64.exe
+        run: |
+          $version = [regex]::Match((Get-Content internal/connect/server.go -Raw),'const Version = "([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
+          if (!$version) { throw 'Version unavailable' }
+          ./scripts/smoke-windows-installer.ps1 -Installer dist/ConnectApiGo-Setup-Windows-x64.exe -ExpectedVersion $version
       - name: Hash native installer
         shell: pwsh
         run: |
@@ -300,3 +303,4 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == develop ]]; then flags+=(--prerelease); else flags+=(--latest); fi
           printf 'Imagem multi-arquitetura: `%s:%s`\n\nConsulte a matriz de compatibilidade antes da implantação.\n' "$IMAGE_NAME" "$RELEASE_TAG" > release-notes.md
           gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$RELEASE_TAG" --notes-file release-notes.md "${flags[@]}" deploy/compose.yaml deploy/.env.example deploy/deploy.sh docs/compatibilidade-rest.md dist/ConnectApiGo-Windows-x64.zip dist/ConnectApiGo-Windows-x64.zip.sha256 dist/ConnectApiGo-Setup-Windows-x64.exe dist/ConnectApiGo-Setup-Windows-x64.exe.sha256
+

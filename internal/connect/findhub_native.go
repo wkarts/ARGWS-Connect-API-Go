@@ -56,7 +56,7 @@ type nativeFindHubAccount struct {
 type nativeFindHubLister func(context.Context, string, string, string) (findhub.CatalogueResult, error)
 
 func nativeFindHubEnabled() bool {
-	return nativeDefaultEnabled("FINDHUB_NATIVE_ENABLED")
+	return true // native module is intrinsic; account enrollment remains authorized
 }
 func secureNativeFindHubRequest(r *http.Request) bool {
 	if r.TLS != nil {

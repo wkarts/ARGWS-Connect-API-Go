@@ -113,6 +113,8 @@ const applicationSchemaDDL = `
 CREATE TABLE IF NOT EXISTS storage_executions(id TEXT PRIMARY KEY,ts INTEGER NOT NULL,body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS diagnostic_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,ts INTEGER NOT NULL,level TEXT NOT NULL,category TEXT NOT NULL,code TEXT NOT NULL,trace TEXT NOT NULL,call TEXT NOT NULL,instance TEXT NOT NULL,body TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS diagnostic_ts ON diagnostic_events(ts);
+CREATE TABLE IF NOT EXISTS operation_samples(id TEXT PRIMARY KEY,ts INTEGER NOT NULL,requests INTEGER NOT NULL,errors INTEGER NOT NULL,duration_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS operation_samples_ts ON operation_samples(ts);
 CREATE TABLE IF NOT EXISTS speech_jobs(id TEXT PRIMARY KEY,instance_id TEXT NOT NULL,mode TEXT NOT NULL,status TEXT NOT NULL,idem TEXT NOT NULL,fingerprint TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL,body TEXT NOT NULL,audio BLOB,UNIQUE(instance_id,mode,idem));
 CREATE INDEX IF NOT EXISTS speech_queue ON speech_jobs(status,created);
 CREATE TABLE IF NOT EXISTS manager_settings(key TEXT PRIMARY KEY,version INTEGER NOT NULL,body TEXT NOT NULL);

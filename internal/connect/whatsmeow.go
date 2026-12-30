@@ -199,11 +199,15 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		}
 	case *events.CallPreAccept:
 		if tracker != nil {
-			tracker.observe("preaccept", v.BasicCallMeta)
+			if tracker.observe("preaccept", v.BasicCallMeta) {
+				w.callPhase(v.CallID, "remote-preaccept", nil)
+				w.sendInitialSignal(c, tracker, v.CallID)
+			}
 		}
 	case *events.CallAccept:
 		if tracker != nil {
 			if tracker.observeAccept(v.BasicCallMeta, v.Data) {
+				w.callPhase(v.CallID, "remote-accept", nil)
 				w.maybeStartNativeOutgoingMedia(c, tracker, v.CallID)
 			} else if c.Store != nil {
 				tracker.observeOwnCompanionAccept(v.BasicCallMeta, c.Store.GetJID(), c.Store.GetLID())
@@ -225,7 +229,9 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		}
 	case *events.CallTerminate:
 		if tracker != nil {
-			tracker.observe("terminate", v.BasicCallMeta)
+			if tracker.observe("terminate", v.BasicCallMeta) {
+				w.remoteTerminateDiagnostic(v.CallID, v.Reason)
+			}
 		}
 		w.mu.Lock()
 		if w.closed || w.generation != gen {

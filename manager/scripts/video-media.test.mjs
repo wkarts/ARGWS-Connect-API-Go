@@ -497,6 +497,7 @@ function viewHarness({
     } },
     '@/config/runtime': { featureEnabled: () => false },
     '@/services/errors': { friendlyError: error => error.message },
+    '@/services/call-tone': { CallProgressTone: class { unlock() {} start() {} stop() {} dispose() {} } },
     '@/services/findhub-channel': load(read('src/services/findhub-channel.ts')),
     '@/services/normalizers': { isCallActive: call => !['ended', 'failed'].includes(call.state) },
     '@/services/video-media': { VideoMediaSession: { async prepare() {
@@ -871,4 +872,24 @@ test('a disconnected instance cannot start an audio or video request', async () 
   await native.api.makeTestCall(false)
   await native.api.makeTestCall(true)
   assert.deepEqual(native.requests, [])
+})
+
+test('native outgoing progress tone runs only on explicit start after browser unlock and stops on teardown', async () => {
+  let starts=0,stops=0,closed=0,active
+  class AudioFixture {
+    state='suspended'
+    currentTime=0
+    destination={}
+    async resume(){this.state='running'}
+    async close(){closed++}
+    createGain(){return {gain:{value:0},connect(){},disconnect(){}}}
+    createOscillator(){return {frequency:{value:0},connect(){},disconnect(){},start(){starts++},stop(){stops++}}}
+  }
+  const {CallProgressTone}=load(read('src/services/call-tone.ts'),{AudioContext:AudioFixture,setInterval:cb=>{active=cb;return 1},clearInterval:()=>{active=undefined}})
+  const tone=new CallProgressTone()
+  tone.start();assert.equal(starts,0)
+  await tone.unlock();assert.equal(starts,0)
+  tone.start();tone.start();assert.equal(starts,1);assert.equal(typeof active,'function')
+  tone.stop();assert.equal(active,undefined);assert.ok(stops>=1)
+  tone.dispose();assert.equal(closed,1)
 })

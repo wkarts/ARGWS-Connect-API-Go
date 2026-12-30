@@ -10,6 +10,7 @@ import { connect } from '@/services/connect'
 import { isFindHub } from '@/services/findhub-channel'
 import { featureEnabled } from '@/config/runtime'
 import { friendlyError } from '@/services/errors'
+import { CallProgressTone } from '@/services/call-tone'
 import { isCallActive } from '@/services/normalizers'
 import type { ConnectionItem, ContactItem, WhatsAppCall } from '@/types/domain'
 import type { VoiceMediaSession, VoiceMediaState } from '@/services/voice-media'
@@ -62,6 +63,8 @@ const supportsVoice = computed(() => nativeWhatsMeow.value ? callCapabilities.va
 const selectedConnected = computed(() => nativeWhatsMeow.value && callCapabilities.value?.connected !== undefined ? callCapabilities.value.connected === true : selectedInstance.value?.status === 'connected')
 const supportsVideo = computed(() => callCapabilities.value?.video === true && callCapabilities.value?.videoCodec === 'h264')
 const activeCalls = computed(() => calls.value.filter(isCallActive))
+const recentEnded = computed(() => calls.value.filter(call => !isCallActive(call)).slice(0,5))
+const progressTone = new CallProgressTone()
 const rejectsIncoming = computed(() => Boolean(instanceSettings.value?.rejectCall))
 const mediaReady = computed(() => mediaState.value === 'ready')
 const activeVideoCall = computed(() => calls.value.find((call) => call.callId === mediaCallId.value))
@@ -178,6 +181,7 @@ function callAvatar(call: WhatsAppCall): string | undefined {
 let pendingNativeMedia: { callId: string; instanceId: string; preparation?: VideoMediaPreparation } | undefined
 
 function closeMedia() {
+  progressTone.stop()
   if (pendingNativeMedia) { releaseVideoPreparation(pendingNativeMedia.preparation); pendingNativeMedia = undefined }
   mediaGeneration += 1
   mediaCallMissingSince = 0
@@ -433,6 +437,8 @@ async function loadCalls(silent = false) {
     if (!current()) return
     instanceDetails.value = details
     calls.value = result
+    const ringing = result.some(call => call.callId === mediaCallId.value && call.direction === 'outgoing' && isCallActive(call) && (call.raw?.providerState === 'ringing' || (!nativeWhatsMeow.value && call.state === 'ringing')))
+    if (ringing) progressTone.start(); else progressTone.stop()
     if (pendingNativeMedia?.instanceId === instanceId) {
       const pending = pendingNativeMedia
       const active = result.find(call => call.callId === pending.callId)
@@ -484,6 +490,7 @@ async function makeTestCall(isVideo = false) {
   if (busy.value || disposed) return
   const normalized = number.value.replace(/\D/g, '')
   if (!normalized || !supportsCalls.value || !selectedConnected.value) return
+  void progressTone.unlock()
   busy.value = true
   error.value = ''
   feedback.value = ''
@@ -572,7 +579,8 @@ function stateLabel(state: string) {
   if (s === 'failed') return 'Falha na chamada'
   if (s === 'missed' || s === 'unanswered') return 'Não atendida'
   if (s.includes('ring')) return 'Chamando'
-  if (s.includes('accept') || s.includes('active') || s.includes('connect')) return 'Em andamento'
+  if (s.includes('connect')) return 'Conectando mídia'
+  if (s.includes('accept') || s.includes('active')) return 'Em andamento'
   if (s.includes('reject')) return 'Recusada'
   if (s.includes('end') || s.includes('termin') || s.includes('close')) return 'Encerrada'
   return state || 'Em andamento'
@@ -600,6 +608,7 @@ onBeforeUnmount(() => {
   disposed = true
   stopPolling()
   closeMedia()
+  progressTone.dispose()
 })
 </script>
 
@@ -656,7 +665,7 @@ onBeforeUnmount(() => {
                 <strong>{{ callName(call) }}</strong>
                 <span v-if="callNumber(call) && callNumber(call) !== callName(call)">{{ callNumber(call) }}</span>
                 <span v-else-if="call.raw?.identityResolved !== true">Número não identificado</span>
-                <span>{{ callDirection(call) }} · {{ call.isVideo ? 'Vídeo' : 'Voz' }} · {{ stateLabel(call.state) }}</span>
+                <span>{{ callDirection(call) }} · {{ call.isVideo ? 'Vídeo' : 'Voz' }} · {{ stateLabel(call.raw?.providerState || call.state) }}</span>
                 <small v-if="mediaCallId===call.callId">{{ mediaLabel }}</small>
               </div>
               <div class="call-actions">
@@ -668,6 +677,11 @@ onBeforeUnmount(() => {
                 <button class="btn danger compact" :disabled="busy" @click="action(call,'end')">Encerrar</button>
               </div>
             </div>
+          </div>
+          <div v-if="recentEnded.length" class="muted-block">
+            <strong>Chamadas encerradas recentemente</strong>
+            <div v-for="call in recentEnded" :key="call.callId">{{ callDirection(call) }} · {{ stateLabel(call.state) }} · {{ call.raw?.providerReason === 'connection-lost' ? 'Falha ao conectar mídia ou conexão interrompida' : call.raw?.providerReason === 'timeout' ? 'Tempo esgotado' : call.raw?.providerReason === 'rejected' ? 'Recusada' : 'Finalizada' }}</div>
+            <button class="btn compact" @click="router.push('/diagnostico')">Abrir diagnóstico técnico</button>
           </div>
         </PanelCard>
       </div>

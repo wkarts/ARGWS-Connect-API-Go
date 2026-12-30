@@ -16,7 +16,8 @@ import (
 // Match the proven CLI 0.4.2 prepareExactRecipient contract. Both
 // queries use the exact requested PN; the SDK must verify and persist
 // the PN -> LID mapping. Do not substitute another phone, guess a digit,
-// manually set a LID, or retry an actual send.
+// manually set a LID, or retry an actual send. The only canonicalization
+// exception is a provider-confirmed Brazilian ninth-digit equivalence.
 func resolveSendRecipient(ctx context.Context, requested types.JID,
 	cached func(context.Context, types.JID) (types.JID, error),
 	lookup func(context.Context, []string) ([]types.IsOnWhatsAppResponse, error),
@@ -55,31 +56,47 @@ func resolveSendRecipient(ctx context.Context, requested types.JID,
 	if pn.IsEmpty() && row.JID.Server == types.DefaultUserServer {
 		pn = row.JID
 	}
-	if pn != requested {
+	if pn != requested && !providerBrazilNinthDigit(requested, pn) {
 		return unconfirmed()
 	}
 	expected := row.JID
 	if expected.Server == types.DefaultUserServer {
-		if expected != requested {
+		if expected != pn {
 			return unconfirmed()
 		}
-		infos, err := userInfo(ctx, []types.JID{requested})
+		infos, err := userInfo(ctx, []types.JID{pn})
 		if err != nil {
 			return types.EmptyJID, classifySendFailure(err)
 		}
-		expected = infos[requested].LID
+		expected = infos[pn].LID
 	}
 	if !validLID(expected) {
 		return unconfirmed()
 	}
-	confirmed, err := cached(ctx, requested)
+	confirmed, err := cached(ctx, pn)
 	if err != nil {
 		return types.EmptyJID, classifySendFailure(err)
 	}
 	if confirmed != expected {
 		return unconfirmed()
 	}
-	return requested, nil
+	return pn, nil
+}
+
+// Accept only the exact ninth-digit variant explicitly returned by the provider
+// for the exact lookup query. Never manufacture or query an alternate number.
+func providerBrazilNinthDigit(a, b types.JID) bool {
+	if a.Server != types.DefaultUserServer || b.Server != types.DefaultUserServer || a.Device != 0 || b.Device != 0 || a.RawAgent != 0 || b.RawAgent != 0 {
+		return false
+	}
+	x, y := a.User, b.User
+	if len(x) > len(y) {
+		x, y = y, x
+	}
+	if len(x) != 12 || len(y) != 13 || !strings.HasPrefix(x, "55") || !phonePattern.MatchString(x) || !phonePattern.MatchString(y) {
+		return false
+	}
+	return x[:4] == y[:4] && y[4] == '9' && x[4] >= '6' && x[4] <= '9' && x[4:] == y[5:]
 }
 
 // Safe details only: SDK errors can contain phone numbers, message IDs, raw

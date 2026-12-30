@@ -6,6 +6,7 @@ type storageMigrationTable struct{ name, columns, key string }
 
 var storageMigrationTables = []storageMigrationTable{
 	{"storage_executions", "id:s,ts:i,body:s", "id"},
+	{"operation_samples", "id:s,ts:i,requests:i,errors:i,duration_ms:i", "id"},
 	{"diagnostic_events", "seq:i,ts:i,level:s,category:s,code:s,trace:s,call:s,instance:s,body:s", "seq"},
 	{"speech_jobs", "id:s,instance_id:s,mode:s,status:s,idem:s,fingerprint:s,created:i,updated:i,body:s,audio:b", "id"},
 	{"manager_settings", "key:s,version:i,body:s", "key"},
