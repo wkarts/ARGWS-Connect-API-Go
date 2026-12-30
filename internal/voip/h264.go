@@ -215,6 +215,7 @@ func (r *H264Receiver) flush() *VideoFrame {
 	var idrPPS uint32
 	nals, err := splitNALs(b, false)
 	if err != nil {
+		r.stats.MalformedNAL++
 		r.awaitIDR = true
 		return nil
 	}
@@ -267,6 +268,7 @@ func (r *H264Receiver) flush() *VideoFrame {
 	}
 	recovery := r.awaitIDR && key
 	if key {
+		r.stats.Keyframes++
 		r.awaitIDR = false
 	}
 	return &VideoFrame{Timestamp: r.timestamp, Data: b, KeyFrame: key, Discontinuity: recovery}
@@ -302,6 +304,9 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 					completed = append(completed, f)
 				}
 			} else {
+				if r.fragment {
+					r.stats.IncompleteFU++
+				}
 				r.awaitIDR = true
 			}
 		}
@@ -324,6 +329,7 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 		return completed
 	}
 	if len(payload) == 0 || payload[0]&128 != 0 {
+		r.stats.MalformedNAL++
 		r.discard()
 		return completed
 	}
@@ -333,18 +339,21 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 		r.add(payload, true)
 	case typ == 24 && !r.fragment:
 		if len(payload) < 4 {
+			r.stats.MalformedNAL++
 			r.discard()
 			break
 		}
 		// Validate whole aggregate first; truncated or invalid NAL invalidates it.
 		for i := 1; i < len(payload); {
 			if len(payload)-i < 2 {
+				r.stats.MalformedNAL++
 				r.discard()
 				break
 			}
 			n := int(binary.BigEndian.Uint16(payload[i : i+2]))
 			i += 2
 			if n == 0 || n > len(payload)-i || payload[i]&128 != 0 || payload[i]&31 == 0 || payload[i]&31 > 23 {
+				r.stats.MalformedNAL++
 				r.discard()
 				break
 			}
@@ -355,6 +364,7 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 		}
 	case typ == 28:
 		if len(payload) < 3 {
+			r.stats.MalformedNAL++
 			r.discard()
 			break
 		}
@@ -362,12 +372,14 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 		start, end := h&128 != 0, h&64 != 0
 		nt := h & 31
 		if h&32 != 0 || nt == 0 || nt > 23 || start && end {
+			r.stats.MalformedNAL++
 			r.discard()
 			break
 		}
 		reconstructed := payload[0]&0xe0 | nt
 		if start {
 			if r.fragment {
+				r.stats.FragmentMismatch++
 				r.discard()
 				break
 			}
@@ -377,6 +389,7 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 				break
 			}
 		} else if !r.fragment || r.nalHeader != reconstructed {
+			r.stats.FragmentMismatch++
 			r.discard()
 			break
 		}
@@ -387,10 +400,12 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 			r.fragment = false
 		}
 	default:
+		r.stats.MalformedNAL++
 		r.discard()
 	}
 	if marker {
 		if r.fragment {
+			r.stats.IncompleteFU++
 			r.discard()
 		}
 		if f := r.flush(); f != nil {

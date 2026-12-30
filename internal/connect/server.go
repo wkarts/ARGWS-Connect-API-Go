@@ -25,7 +25,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.25"
+const Version = "0.6.26"
 const maxBody = 30 << 20
 
 // Keep an explicit fan-out bound; the primary is part of this total.
@@ -379,7 +379,7 @@ func (s *Server) event(i Instance, e Event) {
 					}
 				}
 				if phase == "video-receive" {
-					for _, key := range []string{"videoRTP", "videoAuthenticated", "videoAuthFailed", "videoFrames", "videoFramesQueued", "videoTimestampFrames", "videoAssemblyGaps", "videoDamagedUnits", "videoAwaitIDR", "videoLatePackets", "videoReorderBuffered", "videoReorderExpired", "videoQueueDrops", "videoStreamSwitches", "videoRTX", "videoFeedback", "videoReplay", "registeredRelays"} {
+					for _, key := range []string{"videoRTP", "videoAuthenticated", "videoAuthFailed", "videoFrames", "videoFramesQueued", "videoTimestampFrames", "videoAssemblyGaps", "videoDamagedUnits", "videoAwaitIDR", "videoLatePackets", "videoReorderBuffered", "videoReorderExpired", "videoQueueDrops", "videoStreamSwitches", "videoRTX", "videoFeedback", "videoReplay", "registeredRelays", "videoNALSingle", "videoNALSTAP", "videoNALFU", "videoNALOther", "videoKeyframeHints", "videoKeyframesAssembled", "videoIncompleteFU", "videoMalformedNAL", "videoFragmentMismatch", "videoFeedbackTargets"} {
 						if n, ok := v[key].(uint64); ok && n <= 1<<40 {
 							details[key] = n
 						}

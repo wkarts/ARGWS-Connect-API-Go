@@ -124,7 +124,7 @@ func (c *NovaClient) ListDevices(ctx context.Context) (CatalogueResult, error) {
 		if primary.status == http.StatusUnauthorized || primary.status == http.StatusForbidden {
 			return out, &AuthFailure{Code: "invalid_credentials", Status: primary.status}
 		}
-		return out, primary.err
+		return out, &AuthFailure{Code: "rate_limited", Status: primary.status}
 	}
 	selectors := []Catalog{CatalogAndroid, CatalogAuto, CatalogFastPair, CatalogSupervised}
 	responses := make([]catalogueResponse, len(selectors)+1)
@@ -161,7 +161,12 @@ func (c *NovaClient) ListDevices(ctx context.Context) (CatalogueResult, error) {
 		}
 	}
 	if available == 0 {
-		return out, errors.New("Google Find Hub did not return a readable device catalogue")
+		for _, failure := range out.Failures {
+			if failure.StatusCode == http.StatusTooManyRequests {
+				return CatalogueResult{}, &AuthFailure{Code: "rate_limited", Status: failure.StatusCode}
+			}
+		}
+		return CatalogueResult{}, &AuthFailure{Code: "service_unavailable"}
 	}
 	out.Devices = make([]Device, 0)
 	byID := map[string]int{}

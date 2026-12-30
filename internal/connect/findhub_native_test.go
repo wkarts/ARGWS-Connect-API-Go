@@ -165,3 +165,104 @@ func TestNativeFindHubEmailIntentAndEnrollment(t *testing.T) {
 	}
 	nativeWant(t, s, "POST", "/findhub/auth/import/email-intent", adminKey, string(b), 401)
 }
+
+func TestNativeFindHubSynchronizationFailureAndRecovery(t *testing.T) {
+	t.Setenv("FINDHUB_UPSTREAM_URL", "")
+	s, _ := setup(t)
+	outcome := "initial"
+	s.nativeCatalogue = func(_ context.Context, email, android, token string) (findhub.CatalogueResult, error) {
+		if email != "fixture@example.invalid" || android != "987654" || token != "fixture-account-token" {
+			t.Fatal("provider account scope changed")
+		}
+		switch outcome {
+		case "initial":
+			return findhub.CatalogueResult{Devices: []findhub.Device{
+				{GoogleDeviceID: "owned-fixture", AccessInformation: []findhub.Access{{ThisAccount: true, HasAccess: true, IsOwner: true}}},
+			}}, nil
+		case "temporary":
+			return findhub.CatalogueResult{}, &findhub.AuthFailure{Code: "rate_limited", Status: 429}
+		case "reauthorize":
+			return findhub.CatalogueResult{}, &findhub.AuthFailure{Code: "account_mismatch", Status: 200}
+		default:
+			return findhub.CatalogueResult{Devices: []findhub.Device{}}, nil
+		}
+	}
+	const token = "scoped-local-fixture"
+	const name = "sync-fixture"
+	nativeWant(t, s, "POST", "/instance/create", adminKey, `{"instanceName":"sync-fixture","token":"scoped-local-fixture","integration":"GOOGLE-FIND-HUB","findHubMode":"native"}`, 201)
+	enroll := func() {
+		raw := nativeWant(t, s, "POST", "/findhub/auth/start/"+name, adminKey, `{"email":"fixture@example.invalid"}`, 201)
+		var challenge Object
+		if json.Unmarshal(raw, &challenge) != nil {
+			t.Fatal("invalid challenge")
+		}
+		body, _ := json.Marshal(Object{"sessionId": str(challenge, "sessionId"), "bridgeToken": str(challenge, "bridgeToken"), "email": "fixture@example.invalid", "androidId": "987654", "accountToken": "fixture-account-token", "authorizedAccount": true})
+		nativeWant(t, s, "POST", "/findhub/auth/import/"+name, adminKey, string(body), 200)
+	}
+	enroll()
+	status := func() string {
+		return string(nativeWant(t, s, "GET", "/findhub/auth/status/"+name, token, "", 200))
+	}
+	wait := func() {
+		i, _ := s.store.Get(name)
+		a, cipher, e := s.store.nativeFindHubRead(i.ID)
+		if e != nil {
+			t.Fatal(e)
+		}
+		a.LastAttempt = time.Now().Add(-2 * time.Minute).Unix()
+		if _, e = s.store.nativeFindHubCAS(i.ID, cipher, a); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if raw := status(); !strings.Contains(raw, `"catalogueCount":1`) || !strings.Contains(raw, `"refreshAvailable":false`) {
+		t.Fatal("initial status mismatch")
+	}
+	wait()
+	if !strings.Contains(status(), `"refreshAvailable":true`) {
+		t.Fatal("refresh unavailable after throttle")
+	}
+	outcome = "temporary"
+	nativeWant(t, s, "POST", "/findhub/devices/refresh/"+name, token, "", 503)
+	if raw := status(); !strings.Contains(raw, `"state":"CATALOGUE_STALE"`) || !strings.Contains(raw, `"failureCode":"rate_limited"`) || !strings.Contains(raw, `"linked":true`) {
+		t.Fatal("temporary failure lost account or diagnostics")
+	}
+	if raw := string(nativeWant(t, s, "GET", "/findhub/devices/"+name, token, "", 200)); !strings.Contains(raw, `"catalogueStale":true`) || !strings.Contains(raw, `"ownerVerified":false`) {
+		t.Fatal("stale catalogue retained ownership proof")
+	}
+	wait()
+	outcome = "reauthorize"
+	nativeWant(t, s, "POST", "/findhub/devices/refresh/"+name, token, "", 503)
+	if raw := status(); !strings.Contains(raw, `"state":"AUTH_REQUIRED"`) || !strings.Contains(raw, `"failureCode":"account_mismatch"`) || !strings.Contains(raw, `"linked":false`) || strings.Contains(raw, "catalogueCount") {
+		t.Fatal("revoked account retained authority")
+	}
+	i, _ := s.store.Get(name)
+	a, _, e := s.store.nativeFindHubRead(i.ID)
+	if e != nil || a.AccountToken != "" || a.AndroidID != "" || len(a.Catalogue) != 0 {
+		t.Fatal("revoked credentials or metadata retained")
+	}
+	nativeWant(t, s, "GET", "/findhub/devices/"+name, token, "", 409)
+	outcome = "empty"
+	enroll()
+	if raw := status(); !strings.Contains(raw, `"catalogueCount":0`) || !strings.Contains(raw, `"failureCode":""`) {
+		t.Fatal("new verified empty catalogue not respected")
+	}
+}
+
+func TestNativeFindHubPartialAndConflictingOwnerProof(t *testing.T) {
+	prev, err := projectNativeCatalogue("fixture", findhub.CatalogueResult{Devices: []findhub.Device{{GoogleDeviceID: "old", AccessInformation: []findhub.Access{{ThisAccount: true, HasAccess: true, IsOwner: true}}}}}, nil)
+	if err != nil || !prev[0].OwnerVerified {
+		t.Fatal("initial ownership fixture invalid")
+	}
+	out, err := projectNativeCatalogue("fixture", findhub.CatalogueResult{
+		Failures: []findhub.CatalogueFailure{{Selector: findhub.CatalogAuto, StatusCode: 503}},
+		Devices:  []findhub.Device{{GoogleDeviceID: "new", AccessInformation: []findhub.Access{{ThisAccount: true, HasAccess: true, IsOwner: true}, {ThisAccount: true, HasAccess: false, IsOwner: true}}}},
+	}, prev)
+	if err != nil || len(out) != 2 {
+		t.Fatal("partial catalogue retention failed")
+	}
+	for _, device := range out {
+		if device.OwnerVerified || (device.GoogleDeviceID == "old") != device.CatalogueStale {
+			t.Fatal("ambiguous or stale proof accepted")
+		}
+	}
+}

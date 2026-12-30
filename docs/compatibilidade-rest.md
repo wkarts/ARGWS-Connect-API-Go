@@ -6,7 +6,7 @@ Referência develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249 head `46
 
 - 108 core Go/WhatsMeow/SQLite.
 - 133 executores Go condicionados a configuração/provedor opcional (speech, chatbots, brokers, S3 e VoIP experimental).
-- 49 rotas historicamente classificadas como adapters (44 Find Hub, 5 Operations); seis das rotas Find Hub/Traccar também têm execução REST nativa limitada, sem encaminhamento de posição.
+- 49 rotas historicamente classificadas como adapters (44 Find Hub, 5 Operations); seis das rotas Find Hub/Traccar também têm execução REST nativa limitada, sem encaminhamento de posição; GET/PUT do avatar são nativos locais, além do catálogo autorizado.
 - 4 não implementadas e 8 externas Meta fora do escopo.
 
 Nenhuma homologação real inferida. Opções não implementadas são explicitamente recusadas.
@@ -59,7 +59,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `GET /dify/find/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `GET /findhub/auth/extension/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `GET /findhub/auth/status/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
-| `GET /findhub/device/avatar/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/device/avatar/{deviceId}/{instanceName}` | external-adapter | Avatar local nativo e adaptador externo: PNG limitado, escopo de conta/dispositivo; sem requisição Google ou URL externa. |
 | `GET /findhub/device/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `GET /findhub/devices/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `GET /findhub/positions/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
@@ -305,7 +305,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `PUT /connectBot/update/{connectBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `PUT /diagnostics/settings` | native-core | Go nativo; homologação real pendente |
 | `PUT /dify/update/{difyId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
-| `PUT /findhub/device/avatar/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `PUT /findhub/device/avatar/{deviceId}/{instanceName}` | external-adapter | Avatar local nativo e adaptador externo: PNG limitado, escopo de conta/dispositivo; sem requisição Google ou URL externa. |
 | `PUT /findhub/traccar/configuration/{instanceName}` | external-adapter | REST nativo opcional para Traccar configurado e autorizado; sem envio de posições nem exclusão remota. Adaptador antigo preservado. |
 | `PUT /findhub/traccar/{deviceId}/{instanceName}` | external-adapter | REST nativo opcional para Traccar configurado e autorizado; sem envio de posições nem exclusão remota. Adaptador antigo preservado. |
 | `PUT /findhub/tracking/settings/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |

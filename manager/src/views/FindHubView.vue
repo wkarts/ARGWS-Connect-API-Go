@@ -8,6 +8,7 @@ import PanelCard from '@/components/PanelCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import AppModal from '@/components/AppModal.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import StatusPill from '@/components/StatusPill.vue'
 import InstanceToken from '@/components/InstanceToken.vue'
 import FindHubBrowserAuth from '@/components/FindHubBrowserAuth.vue'
 import NativeFindHubEnrollment from '@/components/NativeFindHubEnrollment.vue'
@@ -27,7 +28,7 @@ import { connect } from '@/services/connect'
 import { friendlyError } from '@/services/errors'
 import { featureEnabled } from '@/config/runtime'
 import { findHubPath, isFindHub } from '@/services/findhub-channel'
-import { nativeCataloguePresentation, officialFindHubUrl, externalTrackingAllowed } from '@/services/findhub-native-state'
+import { nativeCataloguePresentation, officialFindHubUrl, externalTrackingAllowed, nativeFindHubNavigation, nativeFindHubSection, nativeCatalogueStamp, filterNativeDevices } from '@/services/findhub-native-state'
 const route = useRoute(), router = useRouter()
 const id = computed(() => String(route.params.id))
 const section = computed(() => String(route.params.section || 'conta'))
@@ -37,6 +38,13 @@ const nativeMode = computed(() => auth.value?.adapter === 'native_catalogue')
 const externalMode = computed(() => externalTrackingAllowed(auth.value))
 const nativePresentation = computed(() => nativeCataloguePresentation(auth.value))
 const nativeCatalogueLoaded = ref(false)
+const nativeDeviceSearch=ref('')
+const nativeRoutes=nativeFindHubNavigation()
+const nativeSection=computed(()=>nativeFindHubSection(section.value))
+const nativeVisibleDevices=computed(()=>filterNativeDevices(devices.value,nativeDeviceSearch.value))
+const nativeDeviceCount=computed(()=>nativeCatalogueLoaded.value?devices.value.length:nativePresentation.value.count)
+const nativePreviousCount=computed(()=>devices.value.filter(d=>d.catalogueStale===true).length)
+function nativeNavigate(key:string) { if(nativeFindHubSection(key).supported)void router.push(findHubPath(id.value,key)) }
 const busy = ref(false), error = ref(''), feedback = ref(''), chosen = ref(''), confirm = ref<'disconnect'|'delete'|null>(null)
 const reconciliationBusy = ref(false), reconciliationResult = ref<any>(null)
 function reconciliationTimestamp(value: any) { return Date.parse(value?.completedAt || value?.startedAt || '') || 0 }
@@ -82,6 +90,7 @@ function startStream() {
   void open()
 }
 let sequence = 0
+let loadGeneration=0
 let snapshotRefreshSequence = 0
 async function reloadSnapshot() {
   const requestId = sequence
@@ -92,6 +101,17 @@ async function reloadSnapshot() {
   if (requestId !== sequence || refreshId !== snapshotRefreshSequence || currentId !== id.value) return
   snapshot.value = applyFindHubUpdate(snapshot.value, { event: 'snapshot', data: incoming }, currentId)
   devices.value = snapshot.value.devices
+}
+
+let nativeReloadSequence=0
+async function reloadNativeCatalogue() {
+  if(!nativeMode.value || !nativePresentation.value.canRead)return
+  const currentId=id.value, request=++nativeReloadSequence, generation=loadGeneration
+  try {
+    const catalogue=await connect.findHubDevices(currentId)
+    if(currentId!==id.value || generation!==loadGeneration || request!==nativeReloadSequence)return
+    devices.value=catalogue;nativeCatalogueLoaded.value=true
+  } catch { if(currentId===id.value && generation===loadGeneration && request===nativeReloadSequence)await load() }
 }
 
 const historyAvatar = useFindHubAvatar(() => id.value, () => devices.value.find(d => d.id===chosen.value))
@@ -150,13 +170,15 @@ const protocolStatusLabel = (value: string) => ({
 const protocolArtifacts = computed<any[]>(() => protocolInventory.value?.artifacts || [])
 const protocolSchemas = computed<any[]>(() => protocolInventory.value?.schemas || [])
 async function load() {
-  const currentId = id.value
+  const currentId = id.value, generation=++loadGeneration
+  const current=()=>currentId===id.value&&generation===loadGeneration
   busy.value = true; error.value = ''
   try {
     const data = await connect.connection(currentId)
+    if(!current())return
     if (!isFindHub(data)) { await router.replace('/findhub'); return }
     const status = await connect.findHubAuthStatus(currentId)
-    if (currentId !== id.value) return
+    if (!current()) return
     if (status?.adapter === 'native_catalogue') {
       stopStream()
       instance.value=data; auth.value=status; protocolInventory.value=null; snapshot.value=null
@@ -164,7 +186,7 @@ async function load() {
       devices.value=[]
       if (nativeCataloguePresentation(status).canRead) {
         const catalogue = await connect.findHubDevices(currentId)
-        if (currentId !== id.value) return
+        if (!current()) return
         devices.value = catalogue
         nativeCatalogueLoaded.value = true
       }
@@ -179,14 +201,15 @@ async function load() {
       connect.findHubDevices(currentId),
       connect.findHubProtocolInventory(currentId).catch(() => null),
     ])
-    if (currentId !== id.value) return
+    if (!current()) return
     instance.value = data; auth.value = status; devices.value = list; protocolInventory.value = protocols
     if (!list.some(d => d.id === chosen.value)) chosen.value = list[0]?.id || ''
     await reloadSnapshot()
+    if(!current())return
     await loadSelected()
-    startStream()
-  } catch (e) { if(currentId===id.value) error.value = friendlyError(e) }
-  finally { if(currentId===id.value) busy.value = false }
+    if(current())startStream()
+  } catch (e) { if(current())error.value = friendlyError(e) }
+  finally { if(current())busy.value = false }
 }
 async function loadSelected() {
   history.value = []
@@ -325,80 +348,111 @@ async function accountAction() {
   } catch (e) { error.value = friendlyError(e) }
   finally { busy.value = false }
 }
-watch(id, () => { stopStream(); auth.value=null;instance.value=null; snapshot.value=null; devices.value=[]; nativeCatalogueLoaded.value=false; chosen.value=''; reconciliationResult.value=null; error.value=''; feedback.value=''; void load() })
+watch(id, () => { stopStream(); auth.value=null;instance.value=null; snapshot.value=null; devices.value=[]; nativeCatalogueLoaded.value=false; nativeDeviceSearch.value=''; chosen.value=''; reconciliationResult.value=null; error.value=''; feedback.value=''; void load() })
 watch(section, () => { error.value=''; feedback.value=''; void loadSelected() })
 onMounted(() => { void load() })
-onBeforeUnmount(() => { sequence++; stopStream() })
+onBeforeUnmount(() => { sequence++; loadGeneration++; stopStream() })
 </script>
 <template>
   <FindHubShell>
     <template v-if="nativeMode">
-      <PageHeader :title="section==='conta' ? instance?.name || 'Google Find Hub' : section==='integracoes' ? 'Integração Traccar' : 'Dispositivos'" description="Google Find Hub · catálogo nativo">
-        <button v-if="section!=='conta'" class="btn ghost" @click="router.push(findHubPath(id,'conta'))">Voltar</button>
-        <button class="btn ghost" :disabled="busy" @click="load"><AppIcon name="refresh" :size="16"/>Atualizar</button>
-        <button v-if="section==='conta'" class="btn ghost" @click="router.push(findHubPath(id,'dispositivos'))">Dispositivos</button>
-        <button v-if="section==='conta'" class="btn ghost" @click="router.push(findHubPath(id,'integracoes'))">Traccar externo</button>
-        <button v-if="section==='conta'" class="btn ghost" :disabled="busy || !nativePresentation.linked" @click="confirm='disconnect'">Desvincular Google</button>
+      <PageHeader :title="section==='conta' ? instance?.name || 'Google Find Hub' : nativeSection.label" description="Google Find Hub · catálogo nativo">
+        <div class="native-header-actions">
+          <button class="btn ghost" @click="router.push('/findhub')">Minhas contas</button>
+          <button class="btn ghost" :disabled="busy" @click="load"><AppIcon name="refresh" :size="16"/>Atualizar estado</button>
+          <button v-if="section==='conta'||section==='dispositivos'" class="btn primary" :disabled="busy || !nativePresentation.canRefresh" @click="refreshDevices"><AppIcon name="refresh" :size="16"/>Sincronizar catálogo</button>
+        </div>
       </PageHeader>
       <div v-if="error" class="alert error" role="alert">{{ error }}</div>
       <div v-if="feedback" class="alert" role="status">{{ feedback }}</div>
-      <template v-if="section==='conta'">
-        <section class="provider-hero"><div class="provider-hero-icon"><AppIcon name="location" :size="22"/></div><div><small>Provider atual</small><strong>Google Find Hub</strong><p>{{ nativePresentation.label }}</p></div></section>
-        <div class="detail-grid">
-          <PanelCard title="Conta e conexão">
-            <div class="detail-list">
-              <div><span>Conta Google</span><strong>{{ auth?.email || 'Ainda não vinculada' }}</strong></div>
-              <div><span>Conexão do catálogo</span><strong>{{ nativePresentation.label }}</strong></div>
-              <div><span>Última verificação</span><strong>{{ stamp(auth?.verifiedAt) }}</strong></div>
-              <div><span>Histórico de posições</span><strong>Indisponível no modo nativo</strong></div>
+      <section class="provider-hero" :class="{ 'native-hero': true }">
+        <div class="provider-hero-icon"><AppIcon name="location" :size="22"/></div>
+        <div class="native-hero-main"><small>Canal de catálogo Google</small><strong>{{ instance?.name || 'Google Find Hub' }}</strong><p>{{ auth?.email || 'Conta ainda não indicada' }}</p></div>
+        <StatusPill :status="nativePresentation.tone" :label="nativePresentation.label"/>
+      </section>
+      <div class="config-layout native-layout top-gap">
+        <aside class="config-nav native-navigation" aria-label="Recursos disponíveis do catálogo Google">
+          <button v-for="item in nativeRoutes" :key="item.key" :class="['config-nav-item',{active:section===item.key}]" :aria-current="section===item.key?'page':undefined" @click="nativeNavigate(item.key)"><span><AppIcon :name="item.icon" :size="17"/></span><div><strong>{{ item.label }}</strong><small>{{ item.description }}</small></div></button>
+        </aside>
+        <section class="config-workspace">
+          <div v-if="nativePresentation.failure" class="alert" role="status">{{ nativePresentation.failure }}</div>
+          <div v-if="nativePresentation.stale || nativePresentation.partial" class="alert" role="status">{{ nativePresentation.stale ? 'O catálogo salvo está desatualizado. Não confirma a disponibilidade atual dos aparelhos.' : 'Catálogo parcial: registros anteriores podem estar preservados e não foram confirmados na última consulta.' }}</div>
+          <template v-if="section==='conta'">
+            <div class="native-account-grid">
+              <PanelCard title="Conta e conexão">
+                <div class="detail-list native-details">
+                  <div><span>Conta Google</span><strong>{{ auth?.email || 'Ainda não indicada' }}</strong></div>
+                  <div><span>Vínculo autorizado</span><strong>{{ nativePresentation.linked ? 'Credencial armazenada' : 'Aguardando autorização' }}</strong></div>
+                  <div><span>Catálogo</span><strong>{{ nativePresentation.label }}</strong></div>
+                  <div><span>Última verificação</span><strong>{{ nativeCatalogueStamp(auth?.verifiedAt) }}</strong></div>
+                  <div v-if="auth?.lastAttemptAt"><span>Última consulta</span><strong>{{ nativeCatalogueStamp(auth.lastAttemptAt) }}</strong></div>
+                </div>
+                <InstanceToken :instance-id="id" :instance-name="instance?.name || id" />
+                <small v-if="nativePresentation.canRead&&!nativePresentation.canRefresh" class="muted">Nova sincronização temporariamente indisponível. Atualize o estado antes de solicitar outra consulta.</small>
+              </PanelCard>
+              <PanelCard title="Dispositivos da conta" description="Metadados da última consulta autorizada.">
+                <div class="native-count"><span><AppIcon name="channels" :size="22"/></span><div><b>{{ nativeDeviceCount ?? '—' }}</b><small>{{ nativePresentation.partial || nativePresentation.stale ? 'Registros do catálogo salvo' : 'Dispositivos do catálogo' }}</small></div></div>
+                <p v-if="!nativeCatalogueLoaded" class="muted">Catálogo ainda não carregado.</p>
+                <p v-else-if="!devices.length" class="muted">Nenhum dispositivo retornado pelo provider.</p>
+                <div v-else class="native-preview-list"><div v-for="device in devices.slice(0,4)" :key="device.id"><AppIcon name="channels" :size="17"/><div><strong>{{ device.name || 'Dispositivo sem nome' }}</strong><small>{{ deviceType(device.deviceType || 'UNKNOWN') }}{{ device.catalogueStale ? ' · registro anterior' : '' }}</small></div></div></div>
+                <button class="btn ghost top-gap" @click="nativeNavigate('dispositivos')">Ver todos os dispositivos <AppIcon name="arrow" :size="16"/></button>
+              </PanelCard>
             </div>
-            <InstanceToken :instance-id="id" :instance-name="instance?.name || id" />
-            <p v-if="!nativePresentation.canRead" class="muted">A conta configurada ainda não está autorizada. Conclua o vínculo abaixo.</p>
+            <NativeFindHubEnrollment v-if="!nativePresentation.verified" :key="id" class="top-gap" :instance-id="id" :initial-email="auth?.email || ''" :available="auth?.enrollmentAvailable === true" :pending="auth?.enrollmentPending === true" :pending-until="auth?.enrollmentExpiresAt || ''" @updated="load" />
+            <div class="instance-shortcuts top-gap">
+              <button class="shortcut-card" @click="nativeNavigate('dispositivos')"><span><AppIcon name="channels" :size="22"/></span><div><strong>Dispositivos</strong><small>Catálogo e metadados do provider.</small></div><AppIcon name="arrow" :size="18"/></button>
+              <button class="shortcut-card" @click="nativeNavigate('integracoes')"><span><AppIcon name="workflow" :size="22"/></span><div><strong>Traccar externo</strong><small>Conexão REST opcional.</small></div><AppIcon name="arrow" :size="18"/></button>
+            </div>
+            <PanelCard title="Localização pelo Google" class="top-gap">
+              <p>Mapa, histórico de localização, som remoto, rastreamento e eventos de posições ainda não estão disponíveis no catálogo nativo.</p>
+              <a class="btn ghost native-official" :href="officialFindHubUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Abrir Google Find Hub oficial <AppIcon name="arrow" :size="16"/></a>
+              <p class="muted top-gap">O acesso oficial não vincula esta instância, não importa posições e não transmite credenciais ao Connect|API.</p>
+            </PanelCard>
+            <PanelCard title="Gerenciar vínculo" class="top-gap">
+              <p>Desvincular remove as credenciais locais e preserva os dados cifrados desta instância. Não altera os dispositivos físicos no Google.</p>
+              <button class="btn ghost" :disabled="busy || !nativePresentation.linked" @click="confirm='disconnect'">Desvincular conta Google</button>
+            </PanelCard>
+          </template>
+          <PanelCard v-else-if="section==='dispositivos'" title="Dispositivos" description="Somente metadados efetivamente retornados pela conta autorizada.">
+            <div v-if="!nativeCatalogueLoaded" class="alert">{{ nativePresentation.canRead ? 'O catálogo ainda não foi carregado.' : 'Vincule uma conta autorizada para consultar os dispositivos.' }} <button v-if="!nativePresentation.canRead" class="text-button" @click="nativeNavigate('conta')">Abrir autorização</button></div>
+            <div v-if="nativeCatalogueLoaded" class="native-device-toolbar"><label class="field"><span>Buscar dispositivo</span><input v-model="nativeDeviceSearch" type="search" placeholder="Nome, fabricante, modelo ou identificador"/></label><small class="muted">{{ nativeVisibleDevices.length }} de {{ devices.length }} registros<span v-if="nativePreviousCount"> · {{ nativePreviousCount }} anteriores não confirmados</span></small></div>
+            <EmptyState v-if="!nativeVisibleDevices.length && nativeCatalogueLoaded" icon="location" :title="devices.length?'Nenhum dispositivo encontrado':'Nenhum dispositivo sincronizado'" :description="devices.length?'Altere a busca para localizar outros aparelhos.':'O catálogo consultado não retornou aparelhos.'"/>
+            <div class="native-device-grid" v-else-if="nativeVisibleDevices.length">
+              <article v-for="device in nativeVisibleDevices" :key="device.id" class="native-device-card">
+                <header><span class="native-device-icon"><AppIcon :name="device.deviceType==='PHONE'?'phone':'channels'" :size="24"/></span><div><h3>{{ device.name || 'Dispositivo sem nome' }}</h3><p>{{ deviceType(device.deviceType || 'UNKNOWN') }}<span v-if="device.manufacturer || device.model"> · {{ [device.manufacturer,device.model].filter(Boolean).join(' ') }}</span><span v-if="device.familyLinkManaged"> · Family Link</span></p></div><StatusPill :status="device.catalogueStale?'attention':'ok'" :label="device.catalogueStale?'Registro anterior':'No catálogo'"/></header>
+                <FindHubDeviceAvatar v-if="nativePresentation.verified && !device.catalogueStale" :instance-id="id" :device="device" @changed="reloadNativeCatalogue" />
+                <div class="detail-list native-details">
+                  <div><span>Propriedade validada</span><strong>{{ device.ownerVerified && !device.catalogueStale ? 'Confirmada pelo provider' : 'Não confirmada' }}</strong></div>
+                  <div><span>Bateria (faixa)</span><strong>{{ batteryTierLabel(device.batteryTier) }}</strong></div>
+                  <div><span>Último status do provider</span><strong>{{ nativeCatalogueStamp(device.providerStatusAt) }}</strong></div>
+                  <div><span>Resposta do catálogo</span><strong>{{ nativeCatalogueStamp(device.providerResponseAt) }}</strong></div>
+                </div>
+                <details class="device-metadata"><summary>Metadados técnicos</summary><div class="detail-list native-details">
+                  <div><span>ID interno Connect|API</span><strong>{{ device.id }}</strong></div>
+                  <div><span>Google Device ID</span><strong>{{ device.googleDeviceId || 'Não informado' }}</strong></div>
+                  <div><span>Tipo do identificador</span><strong>{{ device.identifierType || 'Não informado' }}</strong></div>
+                  <div><span>Operadora</span><strong>{{ device.carrier || 'Não informado' }}</strong></div>
+                  <div><span>Codinome</span><strong>{{ device.deviceCodename || 'Não informado' }}</strong></div>
+                  <div><span>Produto</span><strong>{{ device.productName || 'Não informado' }}</strong></div>
+                  <div><span>Android SDK</span><strong>{{ device.androidSdkVersion ?? 'Não informado' }}</strong></div>
+                  <div><span>Google Play Services</span><strong>{{ device.gmsCoreVersionCode ?? 'Não informado' }}</strong></div>
+                  <div><span>Primeiro registro</span><strong>{{ nativeCatalogueStamp(device.providerRegisteredAt) }}</strong></div>
+                  <div><span>Fast Pair Model ID</span><strong>{{ device.fastPairModelId || 'Não informado' }}</strong></div>
+                  <div><span>Pareado em</span><strong>{{ nativeCatalogueStamp(device.pairedAt) }}</strong></div>
+                </div></details>
+                <p class="muted">O catálogo não informa posição atual, estado online ou rastreamento.</p>
+              </article>
+            </div>
           </PanelCard>
-          <PanelCard title="Dispositivos desta conta">
-            <div class="summary-tiles"><div><b>{{ nativeCatalogueLoaded ? devices.length : '—' }}</b><span>Dispositivos no catálogo</span></div><div><b>—</b><span>Rastreamentos nativos</span></div></div>
-            <p v-if="nativePresentation.stale" class="alert">Catálogo desatualizado. Não confirma a disponibilidade atual dos dispositivos.</p>
-            <p v-if="auth?.cataloguePartial && nativePresentation.canRead" class="muted">Catálogo parcial: dispositivos anteriores preservados.</p>
-            <div v-for="device in devices" :key="device.id" class="top-gap"><strong>{{ device.name }}</strong><FindHubPositionDetails :device="device" compact /></div>
-            <p v-if="!nativeCatalogueLoaded" class="muted">Catálogo verificado não disponível.</p>
+          <FindHubTraccarConnection v-else-if="section==='integracoes'" :key="id" :instance-id="id" :devices="devices" />
+          <PanelCard v-else :title="nativeSection.label" description="Recurso indisponível neste modo.">
+            <EmptyState icon="location" title="Disponível somente com transporte compatível" :description="nativeSection.description"/>
+            <button class="btn ghost" @click="nativeNavigate('conta')">Voltar à conta</button>
+            <a class="btn ghost native-official" :href="officialFindHubUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Abrir Google Find Hub oficial</a>
           </PanelCard>
-        </div>
-        <div class="instance-shortcuts top-gap">
-          <button class="shortcut-card" @click="router.push(findHubPath(id,'dispositivos'))"><span><AppIcon name="channels" :size="22"/></span><div><strong>Dispositivos</strong><small>Catálogo e metadados do provider.</small></div><AppIcon name="arrow" :size="18"/></button>
-          <button class="shortcut-card" @click="router.push(findHubPath(id,'integracoes'))"><span><AppIcon name="workflow" :size="22"/></span><div><strong>Traccar externo</strong><small>Conexão REST opcional.</small></div><AppIcon name="arrow" :size="18"/></button>
-        </div>
-        <NativeFindHubEnrollment v-if="!nativePresentation.verified" :key="id" :instance-id="id" :initial-email="auth?.email || ''" :available="auth?.enrollmentAvailable === true" :pending="auth?.enrollmentPending === true" :pending-until="auth?.enrollmentExpiresAt || ''" @updated="load" />
-        <PanelCard title="Acesso pelo navegador">
-          <a class="btn ghost" :href="officialFindHubUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Abrir Google Find Hub oficial</a>
-          <p class="muted top-gap">O acesso oficial não vincula esta instância, não importa posições e não transmite credenciais ao Connect|API.</p>
-
-        </PanelCard>
-      </template>
-      <FindHubTraccarConnection v-else-if="section==='integracoes'" :key="id" :instance-id="id" :devices="devices" />
-      <PanelCard v-else title="Dispositivos" description="Somente metadados retornados pelo provider da conta autorizada.">
-        <div class="toolbar"><button class="btn primary" :disabled="busy || !nativePresentation.canRefresh" @click="refreshDevices">Sincronizar dispositivos</button><span class="muted">{{ nativePresentation.label }}</span></div>
-        <EmptyState v-if="!devices.length" icon="location" title="Nenhum dispositivo sincronizado" description="Aguardando catálogo autorizado." />
-        <div class="instance-grid top-gap"><article v-for="device in devices" :key="device.id" class="instance-card">
-          <h3>{{ device.name }}</h3><p>{{ deviceType(device.deviceType) }} · {{ [device.manufacturer,device.model].filter(Boolean).join(' ') }}<span v-if="device.familyLinkManaged"> · Family Link</span></p>
-          <div class="detail-list">
-            <div><span>ID interno Connect|API</span><strong>{{ device.id }}</strong></div>
-            <div><span>Google Device ID</span><strong>{{ device.googleDeviceId || 'Não informado' }}</strong></div>
-            <div><span>Tipo do identificador</span><strong>{{ device.identifierType || 'Não informado' }}</strong></div>
-            <div><span>Bateria (faixa)</span><strong>{{ batteryTierLabel(device.batteryTier) }}</strong></div>
-            <div><span>Operadora</span><strong>{{ device.carrier || 'Não informado' }}</strong></div>
-            <div><span>Codinome</span><strong>{{ device.deviceCodename || 'Não informado' }}</strong></div>
-            <div><span>Produto</span><strong>{{ device.productName || 'Não informado' }}</strong></div>
-            <div><span>Android SDK</span><strong>{{ device.androidSdkVersion ?? 'Não informado' }}</strong></div>
-            <div><span>Google Play Services</span><strong>{{ device.gmsCoreVersionCode ?? 'Não informado' }}</strong></div>
-            <div><span>Primeiro registro no provider</span><strong>{{ stamp(device.providerRegisteredAt) }}</strong></div>
-            <div><span>Último status do provider</span><strong>{{ stamp(device.providerStatusAt) }}</strong></div>
-            <div><span>Resposta do catálogo</span><strong>{{ stamp(device.providerResponseAt) }}</strong></div>
-            <div><span>Conta proprietária validada</span><strong>{{ device.ownerVerified ? 'Sim' : 'Não confirmada' }}</strong></div>
-            <div><span>Localização e rastreamento</span><strong>Indisponível no modo nativo</strong></div>
-          </div>
-        </article></div>
-      </PanelCard>
-      <AppModal :open="confirm==='disconnect'" title="Desvincular conta Google" @close="confirm=null"><p>Remove as credenciais locais e preserva os dados cifrados desta instância.</p><template #footer><button class="btn ghost" @click="confirm=null">Cancelar</button><button class="btn primary" :disabled="busy" @click="accountAction">Desvincular</button></template></AppModal>
+        </section>
+      </div>
+      <AppModal :open="confirm==='disconnect'" title="Desvincular conta Google" :dismissible="!busy" @close="confirm=null"><p>Remove as credenciais locais e preserva os dados cifrados desta instância. Nenhum dispositivo físico é apagado.</p><template #footer><button class="btn ghost" :disabled="busy" @click="confirm=null">Cancelar</button><button class="btn primary" :disabled="busy" @click="accountAction">Desvincular</button></template></AppModal>
     </template>
     <template v-else-if="externalMode">
     <PageHeader :title="section==='conta' ? instance?.name || 'Google Find Hub' : editableSection ? 'Configurações da instância' : activeNavigation?.label || 'Google Find Hub'" :description="section==='conta' ? 'Conexão, dispositivos, integrações e configurações desta instância.' : `${instance?.name || 'Google Find Hub'} · Google Find Hub`">
@@ -533,6 +587,7 @@ onBeforeUnmount(() => { sequence++; stopStream() })
       <PanelCard v-else-if="section==='protocol-lab'" title="Protocol Lab indisponível" description="O laboratório está desabilitado nesta instalação. Em develop use FINDHUB_PROTOCOL_LAB_ENABLED=true; em produção mantenha false/auto para ocultar também os endpoints." />
       <FindHubTraccarConnection ref="editor" header-actions v-else-if="section==='integracoes' && featureEnabled('traccar',false)" :key="id" :instance-id="id" :devices="devices" />
       <FindHubEvents ref="editor" header-actions :transport="eventTransport" v-else-if="section==='eventos'" :key="id+eventTransport" :instance-id="id" />
+      <PanelCard v-else title="Recurso indisponível" description="Esta seção não está habilitada ou o serviço externo ainda não forneceu os dados necessários."/>
     </template>
       </section>
     </div>
@@ -550,4 +605,26 @@ onBeforeUnmount(() => { sequence++; stopStream() })
 </template>
 <style scoped>
 .findhub-table{overflow:auto;margin-top:20px}.device-metadata summary{cursor:pointer;font-weight:600}.device-metadata strong{overflow-wrap:anywhere}.sound-actions{align-self:end;margin-bottom:2px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:12px;border-bottom:1px solid var(--border)}.instance-card h3{margin:0}.instance-card footer{margin-top:20px}.device-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.device-actions .btn{flex:1 0 auto;min-height:36px;margin:0;white-space:nowrap;justify-content:center}.reconciliation-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:12px}.reconciliation-metrics span{display:flex;flex-direction:column;gap:2px}.reconciliation-details{margin-top:12px}.reconciliation-details summary{cursor:pointer;font-weight:600}
+
+.native-header-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;min-width:0}
+.native-hero{flex-wrap:wrap;gap:12px}.native-hero-main{flex:1;min-width:160px;overflow-wrap:anywhere}.native-hero .status-pill{max-width:100%;white-space:normal}
+.native-layout .config-workspace{min-width:0}.native-navigation{min-width:0}.native-navigation .config-nav-item{min-width:0}
+.native-account-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.native-count{display:flex;align-items:center;gap:12px;margin:12px 0}
+.native-count>span,.native-device-icon{display:grid;place-items:center;flex:none;background:var(--surface-2);color:var(--primary);border-radius:12px;width:44px;height:44px}
+.native-count b{display:block;font-size:1.7rem}.native-count small,.native-preview-list small{display:block;color:var(--muted)}
+.native-preview-list{display:grid;gap:3px}.native-preview-list>div{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--border)}
+.native-preview-list>div:last-child{border-bottom:0}.native-preview-list>div>div{min-width:0;overflow-wrap:anywhere}
+.native-details>div{gap:12px;align-items:flex-start;min-width:0}.native-details strong{max-width:62%;overflow-wrap:anywhere;text-align:right;white-space:normal}
+.native-device-toolbar{display:flex;align-items:end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}.native-device-toolbar .field{flex:1;min-width:0}.native-device-toolbar input{min-width:0;width:100%}
+.native-device-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.native-device-card{display:grid;gap:14px;min-width:0;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);padding:16px}
+.native-device-card header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.native-device-card header>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.native-device-card h3{margin:0;font-size:1rem}.native-device-card header p{margin:.3rem 0;color:var(--muted);font-size:.83rem}
+.native-device-card>.muted{margin:0}.native-device-card summary{cursor:pointer;color:var(--primary);font-weight:600}
+.native-official{max-width:100%;white-space:normal;margin-right:5px}
+@media(max-width:1250px){.native-header-actions{justify-content:flex-start}.native-account-grid,.native-device-grid{grid-template-columns:1fr}}
+@media(min-width:1500px){.native-device-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){.native-header-actions>.btn{flex:1;white-space:normal}.native-device-card header .status-pill{margin-left:0}.native-hero-main{min-width:0}.native-device-grid{grid-template-columns:1fr}.native-device-card{padding:12px}.native-device-toolbar{align-items:stretch}.native-device-toolbar .field{min-width:100%}}
 </style>

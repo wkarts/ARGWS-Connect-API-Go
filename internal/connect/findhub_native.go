@@ -49,6 +49,8 @@ type nativeFindHubDevice struct {
 	FastPairModelID      string  `json:"fastPairModelId,omitempty"`
 	PairedAt             *string `json:"pairedAt"`
 	OwnerVerified        bool    `json:"ownerVerified"`
+	CatalogueStale       bool    `json:"catalogueStale,omitempty"`
+	AvatarVersion        *string `json:"avatarVersion,omitempty"`
 	ProviderStatusAt     *string `json:"providerStatusAt"`
 	LocateSupported      bool    `json:"locateSupported"` // always false until native location transport exists
 	TrackingEnabled      bool    `json:"trackingEnabled"`
@@ -64,6 +66,7 @@ type nativeFindHubAccount struct {
 	Partial      bool                    `json:"partial"`
 	VerifiedAt   string                  `json:"verified_at,omitempty"`
 	LastAttempt  int64                   `json:"last_attempt,omitempty"`
+	FailureCode  string                  `json:"failure_code,omitempty"`
 }
 type nativeFindHubLister func(context.Context, string, string, string) (findhub.CatalogueResult, error)
 
@@ -215,7 +218,38 @@ func nativeCatalogueStatus(a nativeFindHubAccount) Object {
 		expires = time.Unix(a.Challenge.Expires, 0).UTC().Format(time.RFC3339)
 	}
 	available := a.State != "CATALOGUE_READY" && !((a.State == "VERIFYING" || a.State == "REFRESHING") && now.Unix()-a.LastAttempt < 120)
-	return Object{"state": a.State, "email": a.Email, "linked": a.AccountToken != "", "ready": false, "catalogueReady": a.State == "CATALOGUE_READY", "cataloguePartial": a.Partial, "verifiedAt": a.VerifiedAt, "adapter": nativeFindHubMode, "enrollmentAvailable": available, "enrollmentPending": pending, "enrollmentExpiresAt": expires, "capabilities": Object{"catalogue": true, "location": false, "sound": false, "tracking": false, "browserAuth": false}}
+	out := Object{"state": a.State, "lastAttemptAt": nativeCatalogueAttemptAt(a.LastAttempt), "failureCode": a.FailureCode, "email": a.Email, "linked": a.AccountToken != "", "ready": false, "catalogueReady": a.State == "CATALOGUE_READY", "cataloguePartial": a.Partial, "verifiedAt": a.VerifiedAt, "adapter": nativeFindHubMode, "enrollmentAvailable": available, "enrollmentPending": pending, "enrollmentExpiresAt": expires, "capabilities": Object{"catalogue": true, "location": false, "sound": false, "tracking": false, "browserAuth": false}}
+	canRefresh := a.AccountToken != "" && (a.State == "CATALOGUE_READY" || a.State == "CATALOGUE_STALE" || a.State == "REFRESHING" && now.Unix()-a.LastAttempt >= 120)
+	out["refreshAvailable"] = canRefresh && now.Unix()-a.LastAttempt >= 60
+	if a.AccountToken != "" && (a.State == "CATALOGUE_READY" || a.State == "CATALOGUE_STALE") {
+		out["catalogueCount"] = len(a.Catalogue)
+	}
+	return out
+}
+
+// Only fixed diagnostic codes may cross the API or enter persistent state.
+// Provider responses, credentials and raw error messages are never exposed.
+func nativeCatalogueAttemptAt(value int64) string {
+	if value <= 0 {
+		return ""
+	}
+	return time.Unix(value, 0).UTC().Format(time.RFC3339)
+}
+
+func nativeCatalogueFailure(err error) (string, bool) {
+	var auth *findhub.AuthFailure
+	if errors.As(err, &auth) {
+		switch auth.Code {
+		case "invalid_credentials", "interactive_auth_required", "integrity_required", "account_mismatch", "token_missing", "authorization_required":
+			return auth.Code, true
+		case "rate_limited", "service_unavailable", "invalid_response", "invalid_request":
+			return auth.Code, false
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return "request_interrupted", false
+	}
+	return "catalogue_unavailable", false
 }
 
 func (s *Server) nativeFindHubCatalogue(ctx context.Context, email, id, token string) (findhub.CatalogueResult, error) {
@@ -240,6 +274,8 @@ func projectNativeCatalogue(instance string, result findhub.CatalogueResult, pre
 	// A partial provider response is never authority to remove earlier devices.
 	if len(result.Failures) > 0 {
 		for _, d := range previous {
+			d.OwnerVerified = false // stale metadata cannot prove current authorization
+			d.CatalogueStale = true
 			items[d.ID] = d
 		}
 	}
@@ -248,12 +284,18 @@ func projectNativeCatalogue(instance string, result findhub.CatalogueResult, pre
 			return nil, errors.New("invalid provider device identity")
 		}
 		id := "fh_" + digest(instance + "\x00" + d.GoogleDeviceID)[:32]
-		ownerVerified := false
+		ownerVerified, conflictingAccess := false, false
 		for _, access := range d.AccessInformation {
-			if access.ThisAccount && access.IsOwner && access.HasAccess {
+			if !access.ThisAccount {
+				continue
+			}
+			if access.IsOwner && access.HasAccess {
 				ownerVerified = true
+			} else {
+				conflictingAccess = true
 			}
 		}
+		ownerVerified = ownerVerified && !conflictingAccess
 		items[id] = nativeFindHubDevice{ID: id, GoogleDeviceID: d.GoogleDeviceID, Name: d.Name, IdentifierType: d.IdentifierType, DeviceType: d.DeviceType, Manufacturer: d.Manufacturer, Model: d.Model, BatteryTier: d.BatteryTier, ProviderStatusAt: d.ProviderStatusAt,
 			BatteryTierSource: d.BatteryTierSource, DeviceCodename: d.DeviceCodename, ProductName: d.ProductName,
 			Carrier: d.Carrier, AndroidSDKVersion: d.AndroidSDKVersion, GMSCoreVersionCode: d.GMSCoreVersionCode,
@@ -350,6 +392,7 @@ func (s *Server) nativeFindHubAuthImport(w http.ResponseWriter, r *http.Request,
 	// Single-use challenge is consumed atomically before any provider request.
 	a.Challenge = nil
 	a.State = "VERIFYING"
+	a.FailureCode = ""
 	a.LastAttempt = time.Now().Unix()
 	next, e := s.store.nativeFindHubCAS(i.ID, cipher, a)
 	if e != nil {
@@ -361,20 +404,27 @@ func (s *Server) nativeFindHubAuthImport(w http.ResponseWriter, r *http.Request,
 	result, e := s.nativeFindHubCatalogue(ctx, b.Email, b.AndroidID, b.AccountToken)
 	if e == nil {
 		var projected []nativeFindHubDevice
-		projected, e = projectNativeCatalogue(i.ID, result, a.Catalogue)
+		projected, e = projectNativeCatalogue(i.ID, result, nil)
 		if e == nil {
 			a.Catalogue = projected
 		}
 	}
 	if e != nil {
 		a.State = "AUTH_REQUIRED"
+		a.FailureCode, _ = nativeCatalogueFailure(e)
 		a.AccountToken = ""
 		a.AndroidID = ""
-		_, _ = s.store.nativeFindHubCAS(i.ID, next, a)
+		a.Catalogue = []nativeFindHubDevice{}
+		a.Partial = false
+		if _, saveErr := s.store.nativeFindHubCAS(i.ID, next, a); saveErr != nil {
+			writeError(w, saveErr)
+			return
+		}
 		writeError(w, &ResponseError{409, "Provider catalogue authorization failed; start a new enrollment"})
 		return
 	}
 	a.State = "CATALOGUE_READY"
+	a.FailureCode = ""
 	a.Email = nativeEmail(b.Email)
 	a.AndroidID = b.AndroidID
 	a.AccountToken = b.AccountToken
@@ -384,6 +434,7 @@ func (s *Server) nativeFindHubAuthImport(w http.ResponseWriter, r *http.Request,
 		writeError(w, e)
 		return
 	}
+	s.event(i, Event{Name: "findhub.devices.updated", Data: Object{"devices": s.nativeFindHubAvatarVersions(i.ID, a.Catalogue)}})
 	write(w, 200, nativeCatalogueStatus(a))
 }
 
@@ -405,6 +456,14 @@ func (s *Server) nativeFindHubRoute(w http.ResponseWriter, r *http.Request, i In
 		a.AndroidID = ""
 		a.AccountToken = ""
 		a.State = "WAITING_AUTH"
+		// Node disconnect preserves local device metadata; revoke all current
+		// provider authority and hide the encrypted catalogue until a new verified link.
+		for idx := range a.Catalogue {
+			a.Catalogue[idx].OwnerVerified = false
+			a.Catalogue[idx].CatalogueStale = true
+		}
+		a.Partial = false
+		a.FailureCode = ""
 		if _, e := s.store.nativeFindHubCAS(i.ID, cipher, a); e != nil {
 			writeError(w, e)
 			return
@@ -420,11 +479,12 @@ func (s *Server) nativeFindHubRoute(w http.ResponseWriter, r *http.Request, i In
 		} else {
 			w.Header().Set("X-Connect-FindHub-Catalogue", map[bool]string{true: "partial", false: "complete"}[a.Partial])
 		}
+		devices := s.nativeFindHubAvatarVersions(i.ID, a.Catalogue)
 		if r.PathValue("deviceId") == "" {
-			write(w, 200, a.Catalogue)
+			write(w, 200, devices)
 			return
 		}
-		for _, device := range a.Catalogue {
+		for _, device := range devices {
 			if device.ID == r.PathValue("deviceId") {
 				write(w, 200, device)
 				return
@@ -441,6 +501,7 @@ func (s *Server) nativeFindHubRoute(w http.ResponseWriter, r *http.Request, i In
 			return
 		}
 		a.State = "REFRESHING"
+		a.FailureCode = ""
 		a.LastAttempt = time.Now().Unix()
 		next, e := s.store.nativeFindHubCAS(i.ID, cipher, a)
 		if e != nil {
@@ -459,15 +520,29 @@ func (s *Server) nativeFindHubRoute(w http.ResponseWriter, r *http.Request, i In
 		}
 		if e != nil {
 			a.State = "CATALOGUE_STALE"
-			var auth *findhub.AuthFailure
-			if errors.As(e, &auth) && (auth.Code == "invalid_credentials" || auth.Code == "interactive_auth_required" || auth.Code == "integrity_required") {
+			var reauthorize bool
+			a.FailureCode, reauthorize = nativeCatalogueFailure(e)
+			if reauthorize {
 				a.State = "AUTH_REQUIRED"
+				a.AccountToken = ""
+				a.AndroidID = ""
+				a.Catalogue = []nativeFindHubDevice{}
+				a.Partial = false
+			} else {
+				for idx := range a.Catalogue {
+					a.Catalogue[idx].OwnerVerified = false
+					a.Catalogue[idx].CatalogueStale = true
+				}
 			}
-			_, _ = s.store.nativeFindHubCAS(i.ID, next, a)
+			if _, saveErr := s.store.nativeFindHubCAS(i.ID, next, a); saveErr != nil {
+				writeError(w, saveErr)
+				return
+			}
 			writeError(w, &ResponseError{503, "Provider catalogue unavailable; verification required"})
 			return
 		}
 		a.State = "CATALOGUE_READY"
+		a.FailureCode = ""
 		a.VerifiedAt = nowISO()
 		a.Partial = len(result.Failures) > 0
 		if _, e = s.store.nativeFindHubCAS(i.ID, next, a); e != nil {
@@ -475,7 +550,9 @@ func (s *Server) nativeFindHubRoute(w http.ResponseWriter, r *http.Request, i In
 			return
 		}
 		w.Header().Set("X-Connect-FindHub-Catalogue", map[bool]string{true: "partial", false: "complete"}[a.Partial])
-		write(w, 200, a.Catalogue)
+		devices := s.nativeFindHubAvatarVersions(i.ID, a.Catalogue)
+		s.event(i, Event{Name: "findhub.devices.updated", Data: Object{"devices": devices}})
+		write(w, 200, devices)
 	default:
 		writeError(w, &ResponseError{501, "Native Find Hub currently supports authorized device catalogue only"})
 	}

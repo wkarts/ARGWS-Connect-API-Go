@@ -14,6 +14,7 @@ const h264ReorderWait = 45 * time.Millisecond
 
 type H264ReceiveStats struct {
 	Gaps, Damaged, AwaitIDR, Late, ReorderBuffered, ReorderExpired uint64
+	Keyframes, IncompleteFU, MalformedNAL, FragmentMismatch        uint64
 }
 type bufferedH264Packet struct {
 	payload []byte
