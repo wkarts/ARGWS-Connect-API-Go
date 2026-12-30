@@ -25,7 +25,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.23"
+const Version = "0.6.24"
 const maxBody = 30 << 20
 
 // Keep an explicit fan-out bound; the primary is part of this total.
@@ -43,6 +43,8 @@ type Server struct {
 	bots              *BotRuntime
 	proxyMu           sync.Mutex
 	flowCfgMu         sync.Mutex
+	miniappEpoch      string
+	miniappWake       chan struct{}
 	storage           *ManagerStorage
 	diagnostics       *Diagnostics
 	operationsNative  *nativeOperations
@@ -109,7 +111,13 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	s.sockets = newSocketRuntime(s)
 	s.callMedia = newMediaGateway(s)
 	s.graphMediaTickets = newGraphDownloadTickets()
+	s.miniappEpoch = uuid.NewString()
+	s.miniappWake = make(chan struct{}, 4)
 	s.routes()
+	s.wg.Add(3)
+	for range 3 {
+		go s.miniappWorker()
+	}
 	s.wg.Add(1)
 	go s.speech.worker()
 	s.wg.Add(1)
@@ -472,7 +480,9 @@ func (s *Server) event(i Instance, e Event) {
 		}
 	}
 	if e.Name == "messages.upsert" && e.Message != nil {
-		s.bots.enqueue(i, *e.Message)
+		if !s.miniappInput(i, *e.Message) {
+			s.bots.enqueue(i, *e.Message)
+		}
 	}
 	if e.Message != nil && (e.Name == "messages.upsert" && !boolv(e.Message.Key, "fromMe") || e.Name == "send.message") {
 		s.cwQueue(i, *e.Message)
@@ -583,6 +593,7 @@ func state(i Instance, e Engine) Object {
 	return out
 }
 func (s *Server) routes() {
+	s.miniappRoutes()
 	s.mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, s.rootInfo(r))
 	})

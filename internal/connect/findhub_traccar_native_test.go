@@ -147,14 +147,26 @@ func TestNativeTraccarConfigAndScopedBinding(t *testing.T) {
 		t.Fatal("device scope denial reached external transport")
 	}
 	a.Partial = true
-	accountCipher, _ = s.store.nativeFindHubCAS(i.ID, accountCipher, a)
+	updatedAccountCipher, accountErr := s.store.nativeFindHubCAS(i.ID, accountCipher, a)
+	if accountErr != nil {
+		t.Fatal("account fixture update failed")
+	}
+	accountCipher = updatedAccountCipher
 	nativeWant(t, s, "POST", provision, adminKey, "", 409)
 	a.Partial = false
 	a.VerifiedAt = time.Now().Add(-20 * time.Minute).UTC().Format(time.RFC3339)
-	accountCipher, _ = s.store.nativeFindHubCAS(i.ID, accountCipher, a)
+	updatedAccountCipher, accountErr = s.store.nativeFindHubCAS(i.ID, accountCipher, a)
+	if accountErr != nil {
+		t.Fatal("account fixture update failed")
+	}
+	accountCipher = updatedAccountCipher
 	nativeWant(t, s, "POST", provision, adminKey, "", 409)
 	a.VerifiedAt = nowISO()
-	accountCipher, _ = s.store.nativeFindHubCAS(i.ID, accountCipher, a)
+	updatedAccountCipher, accountErr = s.store.nativeFindHubCAS(i.ID, accountCipher, a)
+	if accountErr != nil {
+		t.Fatal("account fixture update failed")
+	}
+	accountCipher = updatedAccountCipher
 	if calls != 2 {
 		t.Fatal("stale/partial catalogue reached external transport")
 	}
@@ -226,5 +238,53 @@ func TestNativeTraccarRejectsConcurrentAccountChange(t *testing.T) {
 	result := nativeWant(t, s, "GET", route, "race-fixture-token", "", 200)
 	if !strings.Contains(string(result), `"mode":"disabled"`) || strings.Contains(string(result), restToken) {
 		t.Fatal("stale account configuration persisted")
+	}
+}
+
+// Runs with the same real disposable SQLite/PostgreSQL/MySQL contract suites.
+// This explicitly covers update (not just initial insertion), and refuses
+// either stale config or stale account without altering the retained record.
+func TestNativeTraccarCASExistingConfig(t *testing.T) {
+	t.Setenv("FINDHUB_UPSTREAM_URL", "")
+	s, _ := setup(t)
+	i, a, accountCipher := traccarFixtureAccount(t, s, "traccar-cas", "fixture-cas-token")
+	cfg := nativeTraccarDefault()
+	if e := s.store.nativeTraccarCAS(i.ID, "", accountCipher, cfg); e != nil {
+		t.Fatal("initial CAS", e)
+	}
+	_, old, e := s.store.nativeTraccarRead(i.ID)
+	if e != nil || old == "" {
+		t.Fatal("initial CAS unreadable")
+	}
+	cfg.TimeoutMS = 20000
+	if e = s.store.nativeTraccarCAS(i.ID, old, accountCipher, cfg); e != nil {
+		t.Fatal("existing configuration CAS", e)
+	}
+	current, fresh, e := s.store.nativeTraccarRead(i.ID)
+	if e != nil || fresh == old || current.TimeoutMS != 20000 {
+		t.Fatal("updated configuration mismatch")
+	}
+	cfg.TimeoutMS = 30000
+	if e = s.store.nativeTraccarCAS(i.ID, old, accountCipher, cfg); e == nil {
+		t.Fatal("stale config overwrite")
+	}
+	a.Partial = true
+	nextAccount, e := s.store.nativeFindHubCAS(i.ID, accountCipher, a)
+	if e != nil || nextAccount == accountCipher {
+		t.Fatal("account CAS fixture failed")
+	}
+	if e = s.store.nativeTraccarCAS(i.ID, fresh, accountCipher, cfg); e == nil {
+		t.Fatal("stale account overwrite")
+	}
+	current, still, e := s.store.nativeTraccarRead(i.ID)
+	if e != nil || still != fresh || current.TimeoutMS != 20000 {
+		t.Fatal("failed CAS mutated retained configuration")
+	}
+	if e = s.store.nativeTraccarCAS(i.ID, fresh, nextAccount, cfg); e != nil {
+		t.Fatal("fresh account/config CAS", e)
+	}
+	current, final, e := s.store.nativeTraccarRead(i.ID)
+	if e != nil || final == fresh || current.TimeoutMS != 30000 {
+		t.Fatal("fresh CAS not persisted")
 	}
 }

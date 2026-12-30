@@ -207,6 +207,7 @@ export const eventOptions = [
   ['QRCODE_UPDATED', 'QR Code atualizado'],
   ['MESSAGES_SET', 'Mensagens carregadas'],
   ['MESSAGES_UPSERT', 'Nova mensagem'],
+  ['MINIAPP_TRANSITION', 'Transição de miniaplicativo'],
   ['MESSAGES_EDITED', 'Mensagem editada'],
   ['MESSAGES_UPDATE', 'Mensagem atualizada'],
   ['MESSAGES_DELETE', 'Mensagem excluída'],

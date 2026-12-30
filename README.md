@@ -2,7 +2,7 @@
 
 Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local por padrão, admite PostgreSQL e MySQL 8.4 externos opcionais para os metadados e mantém as sessões no armazenamento local do próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
 
-## Escopo desta versão candidata 0.6.23
+## Escopo desta versão candidata 0.6.24
 
 O fluxo de chamadas trata o encerramento remoto e a recusa explícita como terminais; o Manager fecha câmera, áudio e modal ao receber o estado atualizado. Recuperação de vídeo remoto usa candidatos verificados do interlocutor, parametrização H.264 por fluxo e diagnóstico técnico local sem mídia. O receptor H.264 também admite uma fronteira de timestamp RTP contígua quando o NAL está completo, como no Node, sem relaxar autenticação ou proteção contra perdas. A homologação real de vídeo bidirecional segue necessária.
 
@@ -16,6 +16,8 @@ CONSENT=
 ```
 
 Altere apenas as chaves desejadas para `true` e preencha `CONSENT=CONCORDO EM HABILITAR A VISUALIZACAO DE DADOS PRIVADOS`. Em seguida recarregue o Manager. Conversas inclui as mensagens da conversa; o menu Mensagens é independente. Contatos habilita também a seleção de contatos nos testes. Não há opção no Configurador visual. O menu Status e os controles de publicar/remover status na instância não dependem desses parâmetros. A configuração não revoga acesso REST/Graph autorizado nem altera armazenamento ou integrações.
+
+O [Template Studio](docs/TEMPLATE-STUDIO.md) oferece editor visual, catálogo histórico e prévia, sem aprovação Meta fictícia. [Miniaplicativos locais](docs/MINIAPPS-LOCAIS.md) são jornadas opcionais por instância, ativadas por comando explícito (#13456), com botões/listas nativos; não são WhatsApp Flows oficiais.
 
 O Find Hub nativo apresenta catálogo e metadados verificados por conta, com organização de telas baseada no Node.js. A integração opcional [Traccar externo](docs/FINDHUB-TRACCAR.md) configura e vincula dispositivos via REST; localização, vínculo Google pelo navegador e encaminhamento de posições nativos ainda não estão disponíveis. O assistente de ZIP existente não é uma extensão pronta de vinculação.
 

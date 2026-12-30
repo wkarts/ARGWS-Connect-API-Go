@@ -187,3 +187,9 @@ A migração de sessões usa envelope offline autenticado, verifica chaves, assi
 - Logo expandido 188px proporcional ao asset (height auto), compacto 34px; alinhamento topbar mantido.
 - CI 0.6.22: suíte Linux e container aprovadas, Windows falhou no teste de importação por ACL herdada da pasta de fixture. Criação da fixture com DACL privativa, mantendo verificação de segurança.
 - Windows: URI SQLite de disco local com autoridade vazia e ACL privada atômica para staging/session; preflight do binário real e testes críticos antes de FFmpeg, com suíte integral depois. Validação do novo pacote Windows ainda pendente.
+
+## Candidato 0.6.24 — Template Studio e miniaplicativos locais
+
+- Editor visual e prévia com variáveis, modelos históricos (100 exatos, 85 aptos a iniciar rascunhos locais, 15 referência sem simulação de envio), versionamento e envio guiado explicitamente confirmado; sem Meta externa. 
+- Miniaplicativos por instância desativados por padrão, comando #numérico exato, versões imutáveis, respostas correlacionadas com mensagem e contato, botões/listas nativos, sessão cifrada e transição atômica sem repetição incerta; webhook de ação simbólica.
+- Testes de catálogo, contrato REST, isolamento, concorrência e Manager usam fixtures. Renderização real no cliente WhatsApp segue pendente.

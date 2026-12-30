@@ -11,7 +11,7 @@ import (
 func TestNativeDocumentationEmbedded(t *testing.T) {
 	s, _ := setup(t)
 	t.Setenv("MANAGER_DIR", t.TempDir())
-	for _, path := range []string{"", "docs.js", "docs.css", "openapi.json", "openapi-graph-compat.json", "openapi-meta-templates.json"} {
+	for _, path := range []string{"", "docs.js", "docs.css", "openapi.json", "openapi-graph-compat.json", "openapi-meta-templates.json", "openapi-miniapps.json"} {
 		req := httptest.NewRequest("GET", "/manager/docs/"+path, nil)
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, req)

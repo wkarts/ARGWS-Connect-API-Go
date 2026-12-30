@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/layouts/AppShell.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -9,6 +9,11 @@ import { connect } from '@/services/connect'
 import { friendlyError } from '@/services/errors'
 import { instanceTokenSupported } from '@/services/instance-token'
 import { archiveLocalTemplate, listLocalTemplates, saveLocalTemplate, sendLocalTemplate, type LocalTemplate, type LocalTemplateButton } from '@/services/local-templates'
+
+import {characterCount, placeholders, substitute, validateDraft, otpText, createDeliveryInput, compileDelivery, deliveryField, type DeliveryInput} from '@/services/template-studio'
+import presets from '@/data/template-presets.pt-BR.json'
+import capabilities from '@/data/template-capabilities.json'
+import referenceSurface from '@/data/template-reference-surface.json'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +30,8 @@ const selected = ref<LocalTemplate | null>(null)
 const archive = ref<LocalTemplate | null>(null)
 const sending = ref<LocalTemplate | null>(null)
 const recipient = ref('')
+const delivery = ref<DeliveryInput | null>(null)
+const manualJSON = ref(false)
 const argumentsJSON = ref('[]')
 const sendConfirmed = ref(false)
 const name = ref('')
@@ -42,7 +49,54 @@ const available = computed(() => instanceTokenSupported() && ['WHATSAPP-WHATSMEO
 const instanceName = computed(() => String(instance.value?.name || instance.value?.instanceName || ''))
 const instanceId = computed(() => String(instance.value?.id || instance.value?.instanceId || id.value))
 const filtered = computed(() => records.value.filter(item => `${item.name} ${item.language}`.toLowerCase().includes(search.value.toLowerCase())))
-const preview = computed(() => [!otpMode.value && headerFormat.value === 'TEXT' ? header.value : '', otpMode.value && !body.value.trim() ? 'Mensagem de verificação no idioma do modelo (código {{1}}).' : body.value, otpMode.value && securityRecommendation.value ? 'Aviso de segurança no idioma do modelo.' : '', otpMode.value ? (expirationMinutes.value ? `Validade informada: ${expirationMinutes.value} min.` : '') : footer.value].filter(value => value.trim()).join('\n\n'))
+const examples = ref<string[]>([])
+const bodyInput = ref<HTMLTextAreaElement | null>(null)
+const presetSearch = ref('')
+const presetOpen = ref(false)
+const presetCategory = ref('ALL')
+const supportedPresets = new Set(['STANDARD_TEXT','STANDARD_MEDIA','COUPON_COPY_CODE','QUICK_REPLY','AUTH_COPY_CODE'])
+const supportedCapabilities = new Set(['standard_text','text_header','image_header','video_header','document_header','quick_reply','url_cta','phone_number_cta','coupon_copy_code','auth_copy_code'])
+const filteredPresets = computed(() => presets.filter(p => (presetCategory.value==='ALL' || p.category===presetCategory.value) && (p.title+' '+p.key).toLowerCase().includes(presetSearch.value.toLowerCase())))
+const bodyVars = computed(() => placeholders(body.value))
+const draft = computed(() => ({name:name.value,language:language.value,headerFormat:headerFormat.value,header:header.value,body:body.value,footer:footer.value,buttons:buttons.value,securityRecommendation:securityRecommendation.value,expirationMinutes:expirationMinutes.value===null||String(expirationMinutes.value)===''?null:expirationMinutes.value}))
+const validation = computed(() => validateDraft(draft.value))
+const otpPreview = computed(() => otpText(language.value,body.value,securityRecommendation.value,expirationMinutes.value))
+const previewBody = computed(() => substitute(otpMode.value ? otpPreview.value.body : body.value,examples.value))
+const previewFooter = computed(() => otpMode.value ? otpPreview.value.footer : footer.value)
+const sendButtons = computed(() => sending.value?.components.find(c=>c.type==='BUTTONS')?.buttons || [])
+const sendHeader = computed(() => sending.value?.components.find(c=>c.type==='HEADER'))
+const sendOTP = computed(() => sending.value?.category==='AUTHENTICATION' || sendButtons.value.some(b=>b.type==='OTP'))
+const sendCompiled = computed(() => sending.value && delivery.value ? compileDelivery(sending.value,delivery.value) : {args:[],errors:['Selecione o modelo.']})
+const sendPreview = computed(() => {
+  const item=sending.value, values=delivery.value
+  if (!item || !values) return ''
+  const b=item.components.find(c=>c.type==='BODY'), f=item.components.find(c=>c.type==='FOOTER')
+  if (sendOTP.value) { const l=otpText(item.language,b?.text||'',!!b?.add_security_recommendation,f?.code_expiration_minutes??null); return [substitute(l.body,[values.otp]),l.footer].filter(Boolean).join('\n\n') }
+  return [sendHeader.value?.format==='TEXT' ? sendHeader.value.text : '',substitute(b?.text||'',values.body),f?.text].filter(Boolean).join('\n\n')
+})
+function insertVariable() {
+  if (bodyVars.value.error || bodyVars.value.count>=20) return
+  const token='{{'+(bodyVars.value.count+1)+'}}', input=bodyInput.value
+  const start=input?.selectionStart??body.value.length, end=input?.selectionEnd??start
+  body.value=body.value.slice(0,start)+token+body.value.slice(end)
+  void nextTick(()=>{input?.focus();input?.setSelectionRange(start+token.length,start+token.length)})
+}
+function usePreset(item: typeof presets[number]) {
+  if (!supportedPresets.has(item.kind)) return
+  edit()
+  name.value=item.key; body.value=item.body || ''; language.value='pt_BR'
+  if(item.kind==='STANDARD_MEDIA') headerFormat.value='IMAGE'
+  if(item.kind==='COUPON_COPY_CODE') buttons.value=[{type:'COPY_CODE',text:'Copiar código'}]
+  if(item.kind==='QUICK_REPLY') buttons.value=[{type:'QUICK_REPLY',text:'Confirmar'},{type:'QUICK_REPLY',text:'Cancelar'}]
+  if(item.kind==='AUTH_COPY_CODE') {buttons.value=[{type:'OTP',text:'Copiar código'}];securityRecommendation.value=true;expirationMinutes.value=10}
+  presetOpen.value=false
+}
+function duplicate(item: LocalTemplate) { edit(item); selected.value=null; name.value=item.name.slice(0,59)+'_copy' }
+watch(bodyVars, p=>{examples.value=Array.from({length:otpMode.value?1:p.count},(_,i)=>examples.value[i]||'')})
+watch(otpMode, value=>{if(value) examples.value=['']})
+watch([recipient,delivery,argumentsJSON,manualJSON],()=>{sendConfirmed.value=false},{deep:true})
+function switchArgumentMode() {if(!manualJSON.value) argumentsJSON.value=JSON.stringify(sendCompiled.value.args,null,2)}
+
 
 async function refresh() {
   const sequence = ++requestSequence
@@ -75,11 +129,13 @@ function edit(item: LocalTemplate | null = null) {
   footer.value = item?.components.find(c => c.type === 'FOOTER')?.text || ''
   buttons.value = (item?.components.find(c => c.type === 'BUTTONS')?.buttons || []).map(b => ({ ...b }))
   enabled.value = item?.enabled ?? true
+  examples.value = []
   error.value = ''
   editor.value = true
 }
 
 async function save() {
+  if (busy.value || validation.value.length) return
   busy.value = true
   error.value = ''; feedback.value = ''
   try {
@@ -110,6 +166,8 @@ function openSend(item: LocalTemplate) {
   sending.value = item
   recipient.value = ''
   // Start empty rather than invent values or credentials.
+  delivery.value=createDeliveryInput(item)
+  manualJSON.value=false
   argumentsJSON.value = '[]'
   sendConfirmed.value = false
   error.value = ''
@@ -122,15 +180,20 @@ async function submitSend() {
   const targetName = instanceName.value
   let parameters: unknown[]
   try {
+    if (!manualJSON.value) {
+      if (sendCompiled.value.errors.length) throw new Error('Preencha os argumentos obrigatórios.')
+      parameters=sendCompiled.value.args
+    } else {
     if (argumentsJSON.value.length > 100000) throw new Error('Parâmetros excedem o limite.')
     const parsed = JSON.parse(argumentsJSON.value)
     if (!Array.isArray(parsed)) throw new Error('Informe um array JSON.')
     parameters = parsed
+    }
   } catch {
-    error.value = 'Informe os argumentos como um array JSON válido.'
+    error.value = manualJSON.value ? 'Informe os argumentos como um array JSON válido.' : 'Preencha os argumentos obrigatórios.'
     return
   }
-  if (!/^[+]?[1-9][0-9]{6,14}$/.test(recipient.value)) {
+  if (!/^[+]?[1-9][0-9]{7,14}$/.test(recipient.value)) {
     error.value = 'Informe o número internacional, com DDI e DDD.'
     return
   }
@@ -152,7 +215,7 @@ async function submitSend() {
 }
 
 function addButton() {
-  if (buttons.value.length < 10) buttons.value.push({ type: 'QUICK_REPLY', text: '' })
+  if (!otpMode.value && buttons.value.length < 10) buttons.value.push({ type: 'QUICK_REPLY', text: '' })
 }
 function removeButton(index: number) { buttons.value.splice(index, 1) }
 
@@ -182,7 +245,7 @@ async function confirmArchive() {
 
 watch(id, () => {
   instance.value = null; records.value = []
-  editor.value = false; archive.value = null; sending.value = null; selected.value = null
+  editor.value = false; archive.value = null; sending.value = null; selected.value = null; delivery.value=null; presetOpen.value=false
   error.value = ''; feedback.value = ''
   void refresh()
 }, { immediate: true })
@@ -190,9 +253,10 @@ watch(id, () => {
 
 <template>
   <AppShell>
-    <PageHeader title="Modelos de mensagem" :description="instanceName || 'Modelos vinculados a esta instância.'">
+    <PageHeader title="Template Studio" :description="instanceName || 'Modelos vinculados a esta instância.'">
       <button class="btn ghost" @click="router.push(`/instancias/${encodeURIComponent(id)}`)">Voltar à instância</button>
       <button class="btn ghost" :disabled="busy" @click="refresh">Atualizar</button>
+      <button v-if="available" class="btn ghost" :disabled="busy" @click="presetOpen=true">Biblioteca de modelos</button>
       <button v-if="available" class="btn primary" :disabled="busy" @click="edit()">Novo modelo</button>
     </PageHeader>
     <div v-if="error && !editor && !archive && !sending" class="alert error" role="alert">{{ error }}</div>
@@ -201,12 +265,12 @@ watch(id, () => {
       <div class="catalog-tools"><input v-model="search" type="search" placeholder="Buscar por nome ou idioma" aria-label="Buscar modelos" /></div>
       <div class="catalog-scroll">
         <table class="catalog-table">
-          <thead><tr><th>Modelo</th><th>Idioma</th><th>Situação</th><th>Ações</th></tr></thead>
+          <thead><tr><th>Modelo</th><th>Idioma / versão</th><th>Situação</th><th>Ações</th></tr></thead>
           <tbody>
             <tr v-for="item in filtered" :key="item.id">
               <td><strong>{{ item.name }}</strong><p>{{ item.components.find(c => c.type === 'BODY')?.text }}</p><small v-if="item.category === 'AUTHENTICATION'">Autenticação local</small><small v-else-if="item.execution === 'native_media'">Modelo com mídia</small><small v-else-if="item.execution === 'native_interactive'">Modelo interativo</small></td>
-              <td>{{ item.language }}</td><td>{{ item.enabled ? 'Disponível' : 'Desabilitado' }}</td>
-              <td><div class="catalog-actions"><button v-if="item.enabled" class="btn primary" :disabled="busy" @click="openSend(item)">Enviar modelo</button><button class="btn ghost" :disabled="busy" @click="edit(item)">Editar</button><button class="btn ghost" :disabled="busy" @click="toggle(item)">{{ item.enabled ? 'Desabilitar' : 'Habilitar' }}</button><button class="btn danger" :disabled="busy" @click="archive = item; error = ''">Arquivar</button></div></td>
+              <td>{{ item.language }}<br /><small>v{{ item.version }}</small></td><td>{{ item.enabled ? 'Disponível' : 'Desabilitado' }}</td>
+              <td><div class="catalog-actions"><button v-if="item.enabled" class="btn primary" :disabled="busy" @click="openSend(item)">Enviar modelo</button><button class="btn ghost" :disabled="busy" @click="edit(item)">Editar</button><button class="btn ghost" :disabled="busy" @click="duplicate(item)">Duplicar</button><button class="btn ghost" :disabled="busy" @click="toggle(item)">{{ item.enabled ? 'Desabilitar' : 'Habilitar' }}</button><button class="btn danger" :disabled="busy" @click="archive = item; error = ''">Arquivar</button></div></td>
             </tr>
             <tr v-if="!filtered.length"><td colspan="4">{{ busy ? 'Carregando modelos…' : 'Nenhum modelo encontrado.' }}</td></tr>
           </tbody>
@@ -216,15 +280,15 @@ watch(id, () => {
     <div v-else-if="instance" class="alert">Modelos indisponíveis para esta integração.</div>
 
     <AppModal :open="editor" :title="selected ? 'Editar modelo' : 'Novo modelo'" :dismissible="!busy" wide @close="editor = false">
-      <form class="template-form" @submit.prevent="save">
+      <form class="template-form studio-grid" @submit.prevent="save"><section class="studio-fields">
         <div v-if="error" class="alert error" role="alert">{{ error }}</div>
         <label>Nome<input v-model="name" required pattern="[a-z][a-z0-9_]{0,63}" maxlength="64" :disabled="Boolean(selected) || busy" placeholder="confirmacao_atendimento" /></label>
         <label>Idioma<input v-model="language" required maxlength="16" :disabled="Boolean(selected) || busy" placeholder="pt_BR" /></label>
         <label v-if="!otpMode">Tipo de cabeçalho<select v-model="headerFormat" :disabled="busy"><option value="NONE">Sem cabeçalho</option><option value="TEXT">Texto</option><option value="IMAGE">Imagem</option><option value="VIDEO">Vídeo</option><option value="DOCUMENT">Documento</option></select></label>
         <label v-if="!otpMode && headerFormat === 'TEXT'">Texto do cabeçalho<input v-model="header" maxlength="60" :disabled="busy" /></label>
         <p v-else-if="!otpMode && headerFormat !== 'NONE'">A mídia é informada no envio pela API REST ou Cloud interna, por link ou ID local da instância.</p>
-        <label>Mensagem<textarea v-model="body" rows="5" :required="!otpMode" maxlength="4096" :disabled="busy" /></label>
-        <p v-pre>Na mensagem, use {{1}}, {{2}} e assim por diante, sem pular posições. Cabeçalhos de texto e rodapés são fixos.</p>
+        <label>Mensagem<textarea ref="bodyInput" v-model="body" rows="5" :required="!otpMode" maxlength="4096" :disabled="busy" /></label>
+        <div class="studio-inline"><small>{{ characterCount(body) }}/4096 caracteres</small><button type="button" class="btn ghost" :disabled="busy || otpMode || !!bodyVars.error || bodyVars.count>=20" @click="insertVariable">Inserir variável</button></div><p v-pre>Variáveis do corpo: {{1}}, {{2}} etc. Cabeçalho de texto e rodapé são fixos.</p>
         <label v-if="!otpMode">Rodapé opcional<input v-model="footer" maxlength="60" :disabled="busy" /></label>
         <div v-if="otpMode"><p>Autenticação local: um único botão de copiar código, sem cabeçalho. Deixe a mensagem vazia para português ou inglês, ou informe texto com o código na posição 1. O controle de validade é de responsabilidade do emissor.</p><label class="enabled-field"><input v-model="securityRecommendation" type="checkbox" :disabled="busy" /> Incluir aviso de segurança</label><label>Validade informativa em minutos (1–90)<input v-model.number="expirationMinutes" type="number" min="1" max="90" :disabled="busy" /></label></div>
         <fieldset class="button-editor">
@@ -241,8 +305,20 @@ watch(id, () => {
           <button type="button" class="btn ghost"  :disabled="busy || otpMode || buttons.length >= 10" @click="addButton">Adicionar botão</button>
         </fieldset>
         <label class="enabled-field"><input v-model="enabled" type="checkbox" :disabled="busy" /> Disponível para envio</label>
-        <div><strong>Prévia</strong><pre class="template-preview">{{ preview || 'Escreva a mensagem para visualizar.' }}</pre><div class="preview-buttons"><span v-for="(button, index) in buttons" :key="index">{{ button.text || 'Botão' }}</span></div></div>
-        <button class="btn primary" :disabled="busy || (!otpMode && !body.trim()) || (otpMode && buttons.length !== 1) || preview.length > 4096" type="submit">{{ busy ? 'Salvando…' : 'Salvar modelo' }}</button>
+        <ul v-if="validation.length" class="studio-validation"><li v-for="problem in validation" :key="problem">{{ problem }}</li></ul>
+        <button class="btn primary" :disabled="busy || validation.length>0" type="submit">{{ busy ? 'Salvando…' : 'Salvar modelo' }}</button>
+        </section>
+        <aside class="studio-preview"><strong>Prévia da mensagem</strong>
+          <p>Amostras somente na tela; não são salvas nem enviadas.</p>
+          <label v-for="n in (otpMode?1:bodyVars.count)" :key="n">Variável {{ n }} — amostra<input v-model="examples[n-1]" maxlength="1024" :placeholder="'Exemplo '+n" /></label>
+          <article class="chat-preview">
+            <div v-if="!otpMode && headerFormat==='TEXT'" class="chat-header">{{ header }}</div>
+            <div v-else-if="!otpMode && headerFormat!=='NONE'" class="chat-media">{{ {NONE:'',TEXT:'Texto',IMAGE:'Imagem',VIDEO:'Vídeo',DOCUMENT:'Documento'}[headerFormat] }} — mídia definida no envio</div>
+            <div class="chat-body">{{ previewBody || 'Escreva a mensagem para visualizar.' }}</div>
+            <small v-if="previewFooter">{{ previewFooter }}</small>
+            <div class="preview-buttons"><span v-for="(button, index) in buttons" :key="index">{{ button.text || 'Botão' }}</span></div>
+          </article>
+        </aside>
       </form>
     </AppModal>
     <PanelCard v-if="available" title="Interações locais" description="Jornadas de atendimento com respostas nativas.">
@@ -254,11 +330,43 @@ watch(id, () => {
         <div v-if="error" class="alert error" role="alert">{{ error }}</div>
         <p>{{ sending?.name }} · {{ sending?.language }} · versão {{ sending?.version }}</p>
         <label>Destinatário (DDI + DDD + número)<input v-model="recipient" required :disabled="busy" placeholder="5511999999999" /></label>
-        <label>Argumentos dos componentes (JSON)<textarea v-model="argumentsJSON" rows="5" :disabled="busy" /></label>
-        <p>Para modelos sem variáveis ou botões que exigem parâmetros, mantenha <code>[]</code>. Para variáveis, informe os componentes e seus parâmetros conforme a documentação da API. Não é um envio de demonstração.</p>
+        <template v-if="delivery">
+          <label v-if="sendOTP">Código de autenticação<input v-model="delivery.otp" maxlength="15" autocomplete="off" :disabled="busy" /></label>
+          <template v-else>
+            <label v-for="(_,index) in delivery.body" :key="index">Variável do corpo {{ index+1 }}<input v-model="delivery.body[index]" maxlength="1024" :disabled="busy" /></label>
+            <fieldset v-if="['IMAGE','VIDEO','DOCUMENT'].includes(sendHeader?.format || '')" class="button-editor"><legend>Mídia do cabeçalho</legend>
+              <label>Origem<select v-model="delivery.mediaSource" :disabled="busy"><option value="link">URL HTTP(S)</option><option value="id">ID local de mídia</option></select></label>
+              <label>Link ou identificador<input v-model="delivery.media" :disabled="busy" maxlength="4096" /></label>
+              <label>Nome do arquivo (opcional)<input v-model="delivery.filename" maxlength="255" :disabled="busy" /></label>
+              <label>Tipo MIME (opcional)<input v-model="delivery.mime" maxlength="127" :disabled="busy" /></label>
+              <small>A origem será resolvida pela API no envio, não pela prévia.</small>
+            </fieldset>
+            <template v-for="(button,index) in sendButtons" :key="index">
+              <label v-if="deliveryField(button)">{{ button.text }} — {{ deliveryField(button) }}<input v-model="delivery.buttons[index]" :disabled="busy" :maxlength="button.type==='URL'?1024:256" /></label>
+            </template>
+          </template>
+          <pre class="template-preview">{{ sendPreview }}</pre>
+          <details><summary>Argumentos avançados (JSON)</summary><button type="button" class="btn ghost" :disabled="busy" @click="switchArgumentMode(); manualJSON=!manualJSON">{{ manualJSON ? 'Voltar ao envio guiado' : 'Editar JSON' }}</button><textarea v-if="manualJSON" v-model="argumentsJSON" rows="6" :disabled="busy" /><small v-else>O Studio monta os argumentos conforme o modelo.</small></details>
+          <ul v-if="!manualJSON && sendCompiled.errors.length" class="studio-validation"><li v-for="problem in sendCompiled.errors" :key="problem">{{ problem }}</li></ul>
+        </template>
         <label><input v-model="sendConfirmed" type="checkbox" :disabled="busy" /> Confirmo o envio desta mensagem ao destinatário informado.</label>
-        <button type="submit" class="btn primary" :disabled="busy || !sendConfirmed || !recipient.trim()">{{ busy ? 'Enviando…' : 'Enviar mensagem' }}</button>
+        <button type="submit" class="btn primary" :disabled="busy || !sendConfirmed || !recipient.trim() || (!manualJSON && sendCompiled.errors.length>0)">{{ busy ? 'Enviando…' : 'Enviar mensagem' }}</button>
       </form>
+    </AppModal>
+    <AppModal :open="presetOpen" title="Biblioteca de modelos" wide @close="presetOpen=false">
+      <p>100 modelos de referência em português. Use como rascunho local; não são aprovação oficial nem mensagens prontas para disparo.</p>
+      <div class="studio-inline"><input v-model="presetSearch" placeholder="Buscar assunto" aria-label="Buscar biblioteca" /><select v-model="presetCategory" aria-label="Categoria"><option value="ALL">Todas</option><option value="MARKETING">Marketing</option><option value="UTILITY">Utilidade</option><option value="AUTHENTICATION">Autenticação</option></select></div>
+      <div class="preset-grid"><article v-for="preset in filteredPresets" :key="preset.key" class="preset-card">
+        <strong>{{ preset.title }}</strong><small>{{ preset.category }} · {{ preset.kind }}</small><p>{{ preset.body || 'Modelo de autenticação' }}</p>
+        <button v-if="supportedPresets.has(preset.kind)" class="btn ghost" @click="usePreset(preset)">Usar como rascunho</button><small v-else>Somente referência: execução local ainda indisponível.</small>
+      </article></div>
+      <details><summary>Famílias e recursos do contrato de referência</summary><div class="preset-grid"><article v-for="capability in capabilities" :key="capability.id" class="preset-card"><strong>{{ capability.id }}</strong><small>{{ capability.components.join(', ') }} {{ capability.buttons.join(', ') }}</small><p>{{ supportedCapabilities.has(capability.id) ? 'Suportado no catálogo local' : 'Referência — não executável neste catálogo local' }}</p></article></div></details>
+      <details><summary>Superfície histórica de referência (sem execução automática)</summary>
+        <h4>Famílias</h4><p>{{ referenceSurface.families.join(' · ') }}</p>
+        <h4>Tipos de botão</h4><p>{{ referenceSurface.buttons.join(' · ') }}</p><small>O editor local aceita somente QUICK_REPLY, URL, PHONE_NUMBER, COPY_CODE e OTP COPY_CODE.</small>
+        <h4>Formatos de execução relacionados</h4><p>{{ referenceSurface.runtimeFormats.join(' · ') }}</p><small>Referência do catálogo histórico; não são declarados como operações do Template Studio local.</small>
+        <h4>Definições de exemplo</h4><ul><li v-for="example in referenceSurface.examples" :key="example.name">{{ example.name }} — {{ example.category }} — {{ example.components.map(c=>c.type+(c.format?':'+c.format:'')).join(', ') }}</li></ul>
+      </details>
     </AppModal>
     <AppModal :open="Boolean(archive)" title="Arquivar modelo" :dismissible="!busy" @close="archive = null">
       <div v-if="error" class="alert error" role="alert">{{ error }}</div>
@@ -284,4 +392,19 @@ watch(id, () => {
 .button-row { display: grid; gap: .5rem; }
 .preview-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
 .preview-buttons span { padding: .4rem .8rem; border: 1px solid var(--border); border-radius: .4rem; }
+ .studio-grid { grid-template-columns: minmax(0,1.35fr) minmax(230px,1fr); align-items:start; }
+.studio-fields,.studio-preview { display:grid;gap:.85rem;min-width:0; }
+.studio-inline {display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;}
+.studio-preview {position:sticky;top:0; padding:1rem;border-radius:.6rem;background:var(--surface-2);border:1px solid var(--border);}
+.chat-preview {display:grid;gap: .75rem; padding:1rem;background:var(--surface);border:1px solid var(--border);border-radius:.7rem;box-shadow:var(--shadow);}
+.chat-header {font-weight:700;}
+.chat-media {padding:2rem .75rem;text-align:center;border-radius:.5rem;background:var(--surface-3);color:var(--muted);}
+.chat-body {white-space:pre-wrap;overflow-wrap:anywhere;}
+.preview-buttons {display:grid;grid-template-columns:1fr;}
+.preview-buttons span {text-align:center;color:var(--primary);}
+.studio-validation {padding:.65rem 1rem .65rem 2rem;color:var(--danger);white-space:normal;}
+.preset-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.7rem;margin:.8rem 0;}
+.preset-card {display:grid;gap:.45rem;border:1px solid var(--border);padding:.8rem;border-radius:.5rem;overflow-wrap:anywhere;}
+.preset-card p {white-space:pre-wrap;}
+@media(max-width:680px){.studio-grid{grid-template-columns:1fr}.studio-preview{position:static}}
 </style>

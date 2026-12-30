@@ -135,7 +135,7 @@ func (a *AuthorizedAccount) serviceToken(ctx context.Context, scope, app string)
 		return "", &AuthFailure{Code: "invalid_request"}
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", "ConnectApiGo/0.6.23")
+	req.Header.Set("User-Agent", "ConnectApiGo/0.6.24")
 	resp, e := a.client.Do(req)
 	if e != nil {
 		return "", &AuthFailure{Code: "service_unavailable"}

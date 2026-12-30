@@ -5,6 +5,7 @@ const specs = {
   rest: 'openapi.json',
   graph: 'openapi-graph-compat.json',
   templates: 'openapi-meta-templates.json',
+  miniapps: 'openapi-miniapps.json',
 }
 const byId = id => document.getElementById(id)
 const operations = byId('operations')
@@ -128,6 +129,8 @@ function showEvents() {
   addText(detail,'pre',JSON.stringify({webhook:{enabled:true,url:'https://seu-endpoint.example',events:['MESSAGES_UPSERT','CONNECTION_UPDATE']}},null,2))
   addText(detail,'h2','Socket.IO v4')
   addText(detail,'p','Engine.IO v4: polling e upgrade WebSocket; autenticação local e salas por instância. Os controles WEBSOCKET_ALLOWED_ORIGINS e WEBSOCKET_GLOBAL_EVENTS regulam origens e eventos globais. Não transmite mídia VoIP. Consulte /websocket/set/{instanceName} e /websocket/find/{instanceName} no contrato REST.')
+  addText(detail,'h2','Miniaplicativos locais')
+  addText(detail,'p','MINIAPP_TRANSITION (miniapp.transition no payload) correlaciona a etapa e a versão de uma jornada local, a resposta e a mensagem enviada. O terminal aceito pode fornecer um código de ação e as opções selecionadas. Não executa transações de negócio, não confirma entrega e não contorna filtros de telefone.')
   addText(detail,'h2','Suporte real')
   addText(detail,'p','Webhooks e Socket.IO são recursos nativos. Pusher, RabbitMQ e SQS requerem configuração explícita do serviço correspondente; não são dependências obrigatórias.')
 }

@@ -119,6 +119,12 @@ func (s *Store) nativeTraccarCAS(instance, old, accountCipher string, c nativeTr
 	var res sql.Result
 	if old == "" {
 		res, e = s.db.Exec("INSERT INTO integration_records(instance_id,record_kind,id,remote_id,record_name,cipher,created,updated) SELECT ?,?,?,?,?,?,?,? WHERE"+accountCheck+" AND NOT EXISTS (SELECT 1 FROM integration_records WHERE instance_id=? AND record_kind=? AND id=?)", instance, nativeTraccarKind, nativeTraccarRecord, "", "", next, nowISO(), nowISO(), instance, nativeFindHubKind, nativeFindHubRecordID, accountCipher, instance, nativeTraccarKind, nativeTraccarRecord)
+	} else if s.db.mysql {
+		// MySQL 8.4 refuses an UPDATE whose subquery directly reads
+		// the target table (ER_UPDATE_TABLE_USED / 1093). Join the exact
+		// account row instead: the old configuration and authorized
+		// account ciphertext are still compared in one atomic statement.
+		res, e = s.db.Exec("UPDATE integration_records AS cfg INNER JOIN integration_records AS acct ON acct.instance_id=cfg.instance_id AND acct.record_kind=? AND acct.id=? AND acct.cipher=? SET cfg.cipher=?,cfg.updated=? WHERE cfg.instance_id=? AND cfg.record_kind=? AND cfg.id=? AND cfg.cipher=?", nativeFindHubKind, nativeFindHubRecordID, accountCipher, next, nowISO(), instance, nativeTraccarKind, nativeTraccarRecord, old)
 	} else {
 		res, e = s.db.Exec("UPDATE integration_records SET cipher=?,updated=? WHERE instance_id=? AND record_kind=? AND id=? AND cipher=? AND"+accountCheck, next, nowISO(), instance, nativeTraccarKind, nativeTraccarRecord, old, instance, nativeFindHubKind, nativeFindHubRecordID, accountCipher)
 	}

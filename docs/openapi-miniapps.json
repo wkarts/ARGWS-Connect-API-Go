@@ -1,0 +1,674 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Connect|API — Miniaplicativos locais",
+    "version": "1.0.0",
+    "description": "Jornadas nativas de botões/listas com WhatsMeow e ativação voluntária por comando. Não são Flows oficiais WABA de múltiplas telas. Homologação no cliente WhatsApp real ainda pendente."
+  },
+  "security": [
+    {
+      "apiKey": []
+    }
+  ],
+  "paths": {
+    "/miniapps/{instanceName}/settings": {
+      "get": {
+        "tags": [
+          "Miniaplicativos locais"
+        ],
+        "summary": "Consultar ativação local",
+        "description": "Desabilitado por padrão.",
+        "x-connect-go-status": "native-core",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Instância não autorizada"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflito de versão/estado"
+          },
+          "501": {
+            "description": "Provider distinto de WhatsMeow"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Miniaplicativos locais"
+        ],
+        "summary": "Habilitar ou desabilitar",
+        "description": "Confirmação explícita obrigatória; não envia mensagens ao configurar. Apenas comandos exatos do contato iniciam uma jornada.",
+        "x-connect-go-status": "native-core",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Instância não autorizada"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflito de versão/estado"
+          },
+          "501": {
+            "description": "Provider distinto de WhatsMeow"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "confirm"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/miniapps/{instanceName}/definitions": {
+      "get": {
+        "tags": [
+          "Miniaplicativos locais"
+        ],
+        "summary": "Listar definições correntes",
+        "description": "Cada sessão usa a revisão em que iniciou.",
+        "x-connect-go-status": "native-core",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Definition"
+                      }
+                    },
+                    "mode": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Instância não autorizada"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflito de versão/estado"
+          },
+          "501": {
+            "description": "Provider distinto de WhatsMeow"
+          }
+        }
+      }
+    },
+    "/miniapps/{instanceName}/definitions/{code}": {
+      "put": {
+        "tags": [
+          "Miniaplicativos locais"
+        ],
+        "summary": "Salvar nova revisão",
+        "description": "Versão zero cria a definição; edição exige a versão corrente, sem alterar a anterior. Código é o comando recebido com prefixo #. Etapas alcançáveis, sem ciclos, ações simbólicas apenas em terminais.",
+        "x-connect-go-status": "native-core",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 16,
+              "pattern": "^[0-9]{1,16}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Definition"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Instância não autorizada"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflito de versão/estado"
+          },
+          "501": {
+            "description": "Provider distinto de WhatsMeow"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Definition"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/miniapps/{instanceName}/definitions/{code}/{version}": {
+      "get": {
+        "tags": [
+          "Miniaplicativos locais"
+        ],
+        "summary": "Consultar revisão imutável",
+        "description": "Sem efeito sobre sessão existente.",
+        "x-connect-go-status": "native-core",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 16,
+              "pattern": "^[0-9]{1,16}$"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 10,
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Definition"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Instância não autorizada"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflito de versão/estado"
+          },
+          "501": {
+            "description": "Provider distinto de WhatsMeow"
+          }
+        }
+      }
+    },
+    "/miniapps/{instanceName}/sessions": {
+      "get": {
+        "tags": [
+          "Miniaplicativos locais"
+        ],
+        "summary": "Consultar sessões recentes",
+        "description": "Até 100 sessões, sem telefone e sem histórico; status de envio não representa confirmação de entrega.",
+        "x-connect-go-status": "native-core",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Session"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Instância não autorizada"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflito de versão/estado"
+          },
+          "501": {
+            "description": "Provider distinto de WhatsMeow"
+          }
+        }
+      }
+    },
+    "/miniapps/{instanceName}/sessions/{sessionId}/cancel": {
+      "post": {
+        "tags": [
+          "Miniaplicativos locais"
+        ],
+        "summary": "Cancelar sessão",
+        "description": "Confirmação explícita, sem apagar mensagem enviada e sem interrupção de tentativa em curso.",
+        "x-connect-go-status": "native-core",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Instância não autorizada"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflito de versão/estado"
+          },
+          "501": {
+            "description": "Provider distinto de WhatsMeow"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "required": [
+                  "confirm"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "apikey"
+      }
+    },
+    "schemas": {
+      "Option": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 24
+          },
+          "next": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "next"
+        ]
+      },
+      "Step": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "options": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            }
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "options"
+        ]
+      },
+      "Definition": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 16,
+            "pattern": "^[0-9]{1,16}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "start": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          },
+          "nodes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "version",
+          "enabled",
+          "start",
+          "nodes"
+        ]
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local_native"
+            ]
+          },
+          "officialFlow": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 16,
+            "pattern": "^[0-9]{1,16}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "node": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sending",
+              "waiting",
+              "completed",
+              "uncertain",
+              "cancelled",
+              "expired",
+              "interrupted",
+              "disconnected",
+              "failed"
+            ]
+          },
+          "steps": {
+            "type": "integer"
+          },
+          "expires": {
+            "type": "integer"
+          },
+          "messageId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "inputId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "selectedOption": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                },
+                "option": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

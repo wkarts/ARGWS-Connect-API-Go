@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-//go:embed openapi.json openapi-graph-compat.json openapi-meta-templates.json web/*
+//go:embed openapi.json openapi-graph-compat.json openapi-meta-templates.json openapi-miniapps.json web/*
 var files embed.FS
 
 const Prefix = "/manager/docs/"
@@ -26,7 +26,7 @@ func Serve(w http.ResponseWriter, r *http.Request) {
 		rel = "web/index.html"
 	case "index.html", "docs.css", "docs.js":
 		rel = "web/" + rel
-	case "openapi.json", "openapi-graph-compat.json", "openapi-meta-templates.json":
+	case "openapi.json", "openapi-graph-compat.json", "openapi-meta-templates.json", "openapi-miniapps.json":
 	default:
 		http.NotFound(w, r)
 		return
