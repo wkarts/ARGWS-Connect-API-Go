@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/google/uuid"
+	"io"
+	"math"
 	"net/http"
 	"regexp"
 	"sort"
@@ -37,10 +39,10 @@ type LocalTemplate struct {
 }
 
 func (t LocalTemplate) public() Object {
-	return Object{"id": t.ID, "name": t.Name, "language": t.Language, "category": templateCategory(t), "components": t.Components, "status": "APPROVED", "approved": true, "source": "connectapi_local", "execution": templateExecution(t), "enabled": t.Enabled && !t.Deleted, "available": t.Enabled && !t.Deleted, "version": t.Version, "created_at": t.Created, "updated_at": t.Updated}
+	return Object{"id": t.ID, "name": t.Name, "language": t.Language, "category": templateCategory(t), "components": t.Components, "status": "APPROVED", "approved": true, "source": "connectapi_local", "execution": templateExecution(t), "approval_scope": "local", "official_approval": false, "enabled": t.Enabled && !t.Deleted, "available": t.Enabled && !t.Deleted, "version": t.Version, "created_at": t.Created, "updated_at": t.Updated}
 }
 func localTemplateMetadata(t LocalTemplate) Object {
-	return Object{"template": Object{"id": t.ID, "name": t.Name, "language": t.Language, "version": t.Version, "source": "connectapi_local", "execution": templateExecution(t), "status": "APPROVED", "approved": true}}
+	return Object{"template": Object{"id": t.ID, "name": t.Name, "language": t.Language, "version": t.Version, "source": "connectapi_local", "execution": templateExecution(t), "status": "APPROVED", "approved": true, "approval_scope": "local", "official_approval": false}}
 }
 func templateIdentity(name, language string) error {
 	if !templateName.MatchString(name) || !templateLanguage.MatchString(language) {
@@ -308,17 +310,46 @@ func (s *Store) TemplateUpdate(i, name, lang string, version int, components *[]
 	t.Updated = now
 	return t, nil
 }
+
+// Node validates an explicitly provided version rather than interpreting
+// malformed, zero, fractional or negative values as an omitted version.
+func localTemplateVersion(raw Object, fields ...string) (int, error) {
+	version := 0
+	for _, field := range fields {
+		value, exists := raw[field]
+		if !exists {
+			continue
+		}
+		n, ok := value.(float64)
+		if !ok || n < 1 || n > 2147483647 || math.Trunc(n) != n {
+			return 0, bad("template version must be a positive integer")
+		}
+		if version != 0 && int(n) != version {
+			return 0, bad("conflicting template versions")
+		}
+		version = int(n)
+	}
+	return version, nil
+}
+
 func (s *Server) localTemplatePage(w http.ResponseWriter, r *http.Request, i Instance) {
 	var e error
 	limit := 100
-	if v := r.URL.Query().Get("limit"); v != "" {
+	query := r.URL.Query()
+	for _, k := range []string{"limit", "after"} {
+		if values, ok := query[k]; ok && (len(values) != 1 || values[0] == "") {
+			writeError(w, bad("invalid template pagination"))
+			return
+		}
+	}
+	if v := query.Get("limit"); v != "" {
 		limit, e = strconv.Atoi(v)
 		if e != nil || limit < 1 || limit > 100 {
 			writeError(w, bad("invalid limit"))
 			return
 		}
 	}
-	after := r.URL.Query().Get("after")
+	after := query.Get("after")
 	if after != "" {
 		if !strings.HasPrefix(after, "lt_") {
 			writeError(w, bad("invalid cursor"))
@@ -345,7 +376,7 @@ func (s *Server) localTemplatePage(w http.ResponseWriter, r *http.Request, i Ins
 			break
 		}
 	}
-	res := Object{"data": data, "connect_api": Object{"source": "connectapi_local", "execution": execution, "status": "APPROVED", "approved": true}}
+	res := Object{"data": data, "connect_api": Object{"source": "connectapi_local", "execution": execution, "status": "APPROVED", "approved": true, "approval_scope": "local", "official_approval": false}}
 	if len(rows) > limit {
 		cursor := rows[limit-1].ID
 		res["paging"] = Object{"cursors": Object{"after": cursor}, "next": "?after=" + cursor + "&limit=" + strconv.Itoa(limit)}
@@ -377,8 +408,8 @@ func (s *Server) localTemplate(w http.ResponseWriter, r *http.Request, op string
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	if e = dec.Decode(&b); e != nil {
-		writeError(w, e)
+	if e = dec.Decode(&b); e != nil || dec.Decode(new(any)) != io.EOF {
+		writeError(w, bad("invalid template definition"))
 		return
 	}
 	if e = templateIdentity(b.Name, b.Language); e != nil {
@@ -478,7 +509,12 @@ func (s *Server) sendTemplate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, e)
 		return
 	}
-	if ver := intv(raw, "version"); ver > 0 && ver != t.Version {
+	ver, e := localTemplateVersion(raw, "version")
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	if ver > 0 && ver != t.Version {
 		writeError(w, conflict("template version changed"))
 		return
 	}
@@ -513,12 +549,10 @@ func (s *Server) sendTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.InstanceID = i.ID
-	if e = s.store.SaveMessage(i.ID, m); e != nil {
+	if e = s.persistTemplateSend(i, m); e != nil {
 		write(w, 202, Object{"key": m.Key, "warning": "Message accepted; local persistence failed, do not resend automatically"})
 		return
 	}
-	_ = s.store.SaveUpdate(i.ID, str(m.Key, "id"), str(m.Key, "remoteJid"), "SERVER_ACK")
-	s.enqueue(i, Event{Name: "send.message", Data: m})
 	b, _ := json.Marshal(m)
 	res := Object{}
 	_ = json.Unmarshal(b, &res)

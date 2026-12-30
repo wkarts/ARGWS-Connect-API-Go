@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go",
-    "version": "0.6.22",
+    "version": "0.6.23",
     "description": "Contrato de referência: 290 de 302 operações implementadas ou adaptadas, 4 pendentes, 8 operações externas Meta desativadas (501). Cloud API interna usa WhatsMeow e token local; VoIP experimental habilitado com codec MLow, sem homologação real. Find Hub nativo experimental permite apenas catálogo autorizado; as 44 rotas externas de compatibilidade permanecem separadas."
   },
   "servers": [
@@ -9049,7 +9049,7 @@
         ],
         "summary": "Consultar integração oficial Traccar",
         "operationId": "get_findhub_traccar_configuration_instancename",
-        "description": "Retorna modo, disponibilidade e hasToken. Segredo e endereço interno não são enviados ao frontend.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "description": "Retorna modo, disponibilidade e hasToken. Segredo e endereço interno não são enviados ao frontend.\n\nConnect API Go: integração REST externa opcional feita nativamente, sem outro serviço obrigatório. Modo catálogo não encaminha posições nem exclui dispositivos remotos; mutações exigem administrador, origem HTTPS permitida e catálogo/posse verificados quando aplicável.",
         "parameters": [
           {
             "name": "instanceName",
@@ -9099,18 +9099,15 @@
           },
           "503": {
             "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
-          },
-          "501": {
-            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
         "x-connect-go-status": "external-adapter",
         "x-connect-go-native-catalogue": {
           "experimental": true,
-          "enabledBy": "native module always available; authorized account enrollment required",
-          "supported": false,
-          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+          "enabledBy": "TRACCAR_ENABLED=true and explicitly authorized HTTPS origins",
+          "supported": true,
+          "behavior": "REST opcional, configuração e vinculação; sem encaminhamento de posições ou exclusão remota."
         }
       },
       "put": {
@@ -9119,7 +9116,7 @@
         ],
         "summary": "Configurar Traccar externo",
         "operationId": "put_findhub_traccar_configuration_instancename",
-        "description": "O servidor externo exige origens HTTPS previamente autorizadas pelo administrador e token protegido. Valida sessão oficial antes de salvar; alteração de destino invalida somente vínculos locais de forma transacional, preservando dispositivos e históricos remotos. Desabilitar não afeta o canal Google.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "description": "O servidor externo exige origens HTTPS previamente autorizadas pelo administrador e token protegido. Valida sessão oficial antes de salvar; alteração de destino invalida somente vínculos locais de forma transacional, preservando dispositivos e históricos remotos. Desabilitar não afeta o canal Google.\n\nConnect API Go: integração REST externa opcional feita nativamente, sem outro serviço obrigatório. Modo catálogo não encaminha posições nem exclui dispositivos remotos; mutações exigem administrador, origem HTTPS permitida e catálogo/posse verificados quando aplicável.",
         "parameters": [
           {
             "name": "instanceName",
@@ -9169,9 +9166,6 @@
           },
           "503": {
             "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
-          },
-          "501": {
-            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -9195,9 +9189,9 @@
         "x-connect-go-status": "external-adapter",
         "x-connect-go-native-catalogue": {
           "experimental": true,
-          "enabledBy": "native module always available; authorized account enrollment required",
-          "supported": false,
-          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+          "enabledBy": "TRACCAR_ENABLED=true and explicitly authorized HTTPS origins",
+          "supported": true,
+          "behavior": "REST opcional, configuração e vinculação; sem encaminhamento de posições ou exclusão remota."
         }
       }
     },
@@ -9208,7 +9202,7 @@
         ],
         "summary": "Provisionar dispositivo no Traccar e vincular",
         "operationId": "post_findhub_traccar_provision_deviceid_instancename",
-        "description": "Consulta/cria dispositivo pela API oficial usando identificador estável derivado de conta + dispositivo e valida a associação. Retorna vínculo local. Posições usam OsmAnd; eventos retornam por /api/socket com sessão exclusiva do backend e são filtrados por vínculo/conta.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "description": "Consulta/cria dispositivo pela API oficial usando identificador estável derivado de conta + dispositivo e valida a associação. Retorna vínculo local. Posições usam OsmAnd; eventos retornam por /api/socket com sessão exclusiva do backend e são filtrados por vínculo/conta.\n\nConnect API Go: integração REST externa opcional feita nativamente, sem outro serviço obrigatório. Modo catálogo não encaminha posições nem exclui dispositivos remotos; mutações exigem administrador, origem HTTPS permitida e catálogo/posse verificados quando aplicável.",
         "parameters": [
           {
             "name": "deviceId",
@@ -9268,18 +9262,15 @@
           },
           "503": {
             "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
-          },
-          "501": {
-            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
         "x-connect-go-status": "external-adapter",
         "x-connect-go-native-catalogue": {
           "experimental": true,
-          "enabledBy": "native module always available; authorized account enrollment required",
-          "supported": false,
-          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+          "enabledBy": "TRACCAR_ENABLED=true and explicitly authorized HTTPS origins",
+          "supported": true,
+          "behavior": "REST opcional, configuração e vinculação; sem encaminhamento de posições ou exclusão remota."
         }
       }
     },
@@ -9290,7 +9281,7 @@
         ],
         "summary": "Remover vínculo com o Traccar",
         "operationId": "delete_findhub_traccar_deviceid_instancename",
-        "description": "Remove apenas a integração desse dispositivo na instância. Não remove o smartphone do Google nem o cadastro remoto no Traccar.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "description": "Remove apenas a integração desse dispositivo na instância. Não remove o smartphone do Google nem o cadastro remoto no Traccar.\n\nConnect API Go: integração REST externa opcional feita nativamente, sem outro serviço obrigatório. Modo catálogo não encaminha posições nem exclui dispositivos remotos; mutações exigem administrador, origem HTTPS permitida e catálogo/posse verificados quando aplicável.",
         "parameters": [
           {
             "name": "deviceId",
@@ -9343,18 +9334,15 @@
           },
           "503": {
             "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
-          },
-          "501": {
-            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
         "x-connect-go-status": "external-adapter",
         "x-connect-go-native-catalogue": {
           "experimental": true,
-          "enabledBy": "native module always available; authorized account enrollment required",
-          "supported": false,
-          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+          "enabledBy": "TRACCAR_ENABLED=true and explicitly authorized HTTPS origins",
+          "supported": true,
+          "behavior": "REST opcional, configuração e vinculação; sem encaminhamento de posições ou exclusão remota."
         }
       },
       "get": {
@@ -9363,7 +9351,7 @@
         ],
         "summary": "Consultar vínculo Traccar do dispositivo",
         "operationId": "get_findhub_traccar_deviceid_instancename",
-        "description": "Retorna somente o vínculo local do dispositivo pertencente à instância autorizada, ou null quando não configurado. Não consulta o catálogo de dispositivos de outros canais nem fornece uma API de administração remota do Traccar.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "description": "Retorna somente o vínculo local do dispositivo pertencente à instância autorizada, ou null quando não configurado. Não consulta o catálogo de dispositivos de outros canais nem fornece uma API de administração remota do Traccar.\n\nConnect API Go: integração REST externa opcional feita nativamente, sem outro serviço obrigatório. Modo catálogo não encaminha posições nem exclui dispositivos remotos; mutações exigem administrador, origem HTTPS permitida e catálogo/posse verificados quando aplicável.",
         "parameters": [
           {
             "name": "deviceId",
@@ -9430,18 +9418,15 @@
           },
           "503": {
             "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
-          },
-          "501": {
-            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
         "x-connect-go-status": "external-adapter",
         "x-connect-go-native-catalogue": {
           "experimental": true,
-          "enabledBy": "native module always available; authorized account enrollment required",
-          "supported": false,
-          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+          "enabledBy": "TRACCAR_ENABLED=true and explicitly authorized HTTPS origins",
+          "supported": true,
+          "behavior": "REST opcional, configuração e vinculação; sem encaminhamento de posições ou exclusão remota."
         }
       },
       "put": {
@@ -9450,7 +9435,7 @@
         ],
         "summary": "Configurar vínculo com o Traccar",
         "operationId": "put_findhub_traccar_deviceid_instancename",
-        "description": "Modo legado: vínculo manual com receptor OsmAnd explicitamente autorizado em TRACCAR_ALLOWED_ORIGINS. Não provisiona cadastro remoto nem altera a configuração global; use provision para a integração oficial automática. Destino interno só é aceito quando habilitado.\n\nConnect API Go: Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo",
+        "description": "Modo legado: vínculo manual com receptor OsmAnd explicitamente autorizado em TRACCAR_ALLOWED_ORIGINS. Não provisiona cadastro remoto nem altera a configuração global; use provision para a integração oficial automática. Destino interno só é aceito quando habilitado.\n\nConnect API Go: integração REST externa opcional feita nativamente, sem outro serviço obrigatório. Modo catálogo não encaminha posições nem exclui dispositivos remotos; mutações exigem administrador, origem HTTPS permitida e catálogo/posse verificados quando aplicável.",
         "parameters": [
           {
             "name": "deviceId",
@@ -9510,9 +9495,6 @@
           },
           "503": {
             "description": "Modo nativo desabilitado ou provedor de catálogo temporariamente indisponível."
-          },
-          "501": {
-            "description": "Operação não suportada no modo catálogo nativo."
           }
         },
         "x-source-file": "src/api/integrations/channel/findhub/findhub.router.ts",
@@ -9534,9 +9516,9 @@
         "x-connect-go-status": "external-adapter",
         "x-connect-go-native-catalogue": {
           "experimental": true,
-          "enabledBy": "native module always available; authorized account enrollment required",
-          "supported": false,
-          "behavior": "Não suportado no modo native; retorna 501 sem encaminhar a provedor externo."
+          "enabledBy": "TRACCAR_ENABLED=true and explicitly authorized HTTPS origins",
+          "supported": true,
+          "behavior": "REST opcional, configuração e vinculação; sem encaminhamento de posições ou exclusão remota."
         }
       }
     },
@@ -12772,16 +12754,45 @@
     },
     "/manager-api/v1/findhub/deployer": {
       "get": {
-        "tags": ["FindHub"],
+        "tags": [
+          "FindHub"
+        ],
         "summary": "Baixar assistente local Windows para extensão Find Hub",
         "operationId": "get_manager_api_findhub_deployer",
         "description": "Download administrativo do EXE gerado durante a compilação; a integridade é verificada antes da entrega. O assistente instala apenas um ZIP selecionado explicitamente pelo operador, não coleta credenciais e não vincula a conta Google.",
-        "security": [{"apiKey": []}],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
         "responses": {
-          "200": {"description": "Executável Windows x64", "headers": {"X-Content-SHA256": {"schema": {"type": "string"}}}, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
-          "403": {"description": "Acesso administrativo exigido"},
-          "404": {"description": "Assistente não incluído nesta compilação"},
-          "503": {"description": "Integridade do assistente não confirmada"}
+          "200": {
+            "description": "Executável Windows x64",
+            "headers": {
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso administrativo exigido"
+          },
+          "404": {
+            "description": "Assistente não incluído nesta compilação"
+          },
+          "503": {
+            "description": "Integridade do assistente não confirmada"
+          }
         },
         "x-connect-go-status": "native"
       }
@@ -18522,16 +18533,37 @@
     },
     "/v1/speech/catalog": {
       "get": {
-        "tags": ["Speech"],
+        "tags": [
+          "Speech"
+        ],
         "summary": "Consultar modelos e idiomas do provedor de transcrição",
         "operationId": "get_v1_speech_catalog",
         "description": "Extensão nativa administrativa, sem upload de áudio. OpenAI: consulta autenticada de modelos visíveis compatíveis com transcrição de arquivos, idiomas sugeridos. Google: autenticação OAuth da conta de serviço e catálogo documentado V1; não prova acesso à inferência. A chave administrativa não é encaminhada ao provedor.",
-        "security": [{"apiKey": []}],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
         "responses": {
-          "200": {"description": "Catálogo do provedor", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SpeechProviderCatalog"}}}},
-          "403": {"description": "Acesso administrativo exigido"},
-          "429": {"description": "Consulta em andamento ou limite temporário"},
-          "503": {"description": "Credencial, provedor ou consulta indisponível"}
+          "200": {
+            "description": "Catálogo do provedor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechProviderCatalog"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso administrativo exigido"
+          },
+          "429": {
+            "description": "Consulta em andamento ou limite temporário"
+          },
+          "503": {
+            "description": "Credencial, provedor ou consulta indisponível"
+          }
         },
         "x-connect-go-status": "native-optional-provider"
       }
@@ -26801,30 +26833,80 @@
       "SpeechProviderCatalog": {
         "type": "object",
         "properties": {
-          "provider": {"type": "string"},
-          "source": {"type": "string"},
-          "credentialVerified": {"type": "boolean", "description": "Confirma apenas a consulta de modelos ou autenticação OAuth, não inferência."},
-          "recommendedModel": {"type": "string"},
-          "notice": {"type": "string"},
-          "models": {"type": "array", "items": {"type": "object", "properties": {
-            "id": {"type": "string"},
-            "deprecated": {"type": "boolean"},
-            "languages": {"type": "array", "items": {"type": "object", "properties": {"code": {"type": "string"}, "label": {"type": "string"}}}}
-          }}}
+          "provider": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "credentialVerified": {
+            "type": "boolean",
+            "description": "Confirma apenas a consulta de modelos ou autenticação OAuth, não inferência."
+          },
+          "recommendedModel": {
+            "type": "string"
+          },
+          "notice": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "deprecated": {
+                  "type": "boolean"
+                },
+                "languages": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "SpeechHealth": {
         "type": "object",
         "additionalProperties": true,
         "properties": {
-          "brokerRequired": {"type": "boolean"},
-          "configurationReason": {"type": "string"},
-          "configurationMessage": {"type": "string"},
-          "credentialConfigured": {"type": "boolean"},
-          "ffmpegAvailable": {"type": "boolean"},
-          "recognitionVerified": {"type": "boolean"},
-          "lastFailureCode": {"type": "string"},
-          "language": {"type": "string"},
+          "brokerRequired": {
+            "type": "boolean"
+          },
+          "configurationReason": {
+            "type": "string"
+          },
+          "configurationMessage": {
+            "type": "string"
+          },
+          "credentialConfigured": {
+            "type": "boolean"
+          },
+          "ffmpegAvailable": {
+            "type": "boolean"
+          },
+          "recognitionVerified": {
+            "type": "boolean"
+          },
+          "lastFailureCode": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           },

@@ -162,9 +162,10 @@ func (s *Server) graphTemplateOrFlow(w http.ResponseWriter, r *http.Request, i I
 		writeError(w, err)
 		return
 	}
-	version := intv(v, "connect_api_version")
-	if version == 0 {
-		version = intv(v, "version")
+	version, err := localTemplateVersion(v, "connect_api_version", "version")
+	if err != nil {
+		writeError(w, err)
+		return
 	}
 	if version > 0 && version != t.Version {
 		writeError(w, conflict("template version changed"))

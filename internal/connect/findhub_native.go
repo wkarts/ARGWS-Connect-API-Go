@@ -29,17 +29,29 @@ type nativeFindHubChallenge struct {
 	Expires   int64  `json:"expires"`
 }
 type nativeFindHubDevice struct {
-	ID               string  `json:"id"`
-	GoogleDeviceID   string  `json:"googleDeviceId"`
-	Name             string  `json:"name"`
-	IdentifierType   string  `json:"identifierType"`
-	DeviceType       string  `json:"deviceType"`
-	Manufacturer     string  `json:"manufacturer,omitempty"`
-	Model            string  `json:"model,omitempty"`
-	BatteryTier      string  `json:"batteryTier,omitempty"`
-	ProviderStatusAt *string `json:"providerStatusAt"`
-	LocateSupported  bool    `json:"locateSupported"` // always false until native location transport exists
-	TrackingEnabled  bool    `json:"trackingEnabled"`
+	ID                   string  `json:"id"`
+	GoogleDeviceID       string  `json:"googleDeviceId"`
+	Name                 string  `json:"name"`
+	IdentifierType       string  `json:"identifierType"`
+	DeviceType           string  `json:"deviceType"`
+	Manufacturer         string  `json:"manufacturer,omitempty"`
+	Model                string  `json:"model,omitempty"`
+	BatteryTier          string  `json:"batteryTier,omitempty"`
+	BatteryTierSource    string  `json:"batteryTierSource,omitempty"`
+	DeviceCodename       string  `json:"deviceCodename,omitempty"`
+	ProductName          string  `json:"productName,omitempty"`
+	Carrier              string  `json:"carrier,omitempty"`
+	AndroidSDKVersion    uint64  `json:"androidSdkVersion,omitempty"`
+	GMSCoreVersionCode   uint64  `json:"gmsCoreVersionCode,omitempty"`
+	ProviderRegisteredAt *string `json:"providerRegisteredAt"`
+	ProviderResponseAt   *string `json:"providerResponseAt"`
+	FamilyLinkManaged    bool    `json:"familyLinkManaged"`
+	FastPairModelID      string  `json:"fastPairModelId,omitempty"`
+	PairedAt             *string `json:"pairedAt"`
+	OwnerVerified        bool    `json:"ownerVerified"`
+	ProviderStatusAt     *string `json:"providerStatusAt"`
+	LocateSupported      bool    `json:"locateSupported"` // always false until native location transport exists
+	TrackingEnabled      bool    `json:"trackingEnabled"`
 }
 type nativeFindHubAccount struct {
 	Mode         string                  `json:"mode"`
@@ -213,7 +225,18 @@ func projectNativeCatalogue(instance string, result findhub.CatalogueResult, pre
 			return nil, errors.New("invalid provider device identity")
 		}
 		id := "fh_" + digest(instance + "\x00" + d.GoogleDeviceID)[:32]
-		items[id] = nativeFindHubDevice{ID: id, GoogleDeviceID: d.GoogleDeviceID, Name: d.Name, IdentifierType: d.IdentifierType, DeviceType: d.DeviceType, Manufacturer: d.Manufacturer, Model: d.Model, BatteryTier: d.BatteryTier, ProviderStatusAt: d.ProviderStatusAt}
+		ownerVerified := false
+		for _, access := range d.AccessInformation {
+			if access.ThisAccount && access.IsOwner && access.HasAccess {
+				ownerVerified = true
+			}
+		}
+		items[id] = nativeFindHubDevice{ID: id, GoogleDeviceID: d.GoogleDeviceID, Name: d.Name, IdentifierType: d.IdentifierType, DeviceType: d.DeviceType, Manufacturer: d.Manufacturer, Model: d.Model, BatteryTier: d.BatteryTier, ProviderStatusAt: d.ProviderStatusAt,
+			BatteryTierSource: d.BatteryTierSource, DeviceCodename: d.DeviceCodename, ProductName: d.ProductName,
+			Carrier: d.Carrier, AndroidSDKVersion: d.AndroidSDKVersion, GMSCoreVersionCode: d.GMSCoreVersionCode,
+			ProviderRegisteredAt: d.ProviderRegisteredAt, ProviderResponseAt: d.ProviderResponseAt,
+			FamilyLinkManaged: d.FamilyLinkManaged, FastPairModelID: d.FastPairModelID, PairedAt: d.PairedAt,
+			OwnerVerified: ownerVerified}
 	}
 	if len(items) > 10000 {
 		return nil, bad("Device catalogue exceeds limit")

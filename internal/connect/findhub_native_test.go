@@ -33,7 +33,7 @@ func TestNativeFindHubCatalogueAccountBoundary(t *testing.T) {
 		}
 		count++
 		if count == 1 {
-			return findhub.CatalogueResult{Devices: []findhub.Device{{GoogleDeviceID: "fixture-one", Name: "Meu telefone", DeviceType: "PHONE", LocateSupported: true, IMEI: "never-expose-fixture", AccessInformation: []findhub.Access{{Email: "another@example.invalid"}}}}}, nil
+			return findhub.CatalogueResult{Devices: []findhub.Device{{GoogleDeviceID: "fixture-one", Name: "Meu telefone", DeviceType: "PHONE", DeviceCodename: "fixture-codename", ProductName: "fixture-product", AndroidSDKVersion: 36, BatteryTier: "HIGH", LocateSupported: true, IMEI: "never-expose-fixture", AccessInformation: []findhub.Access{{Email: "another@example.invalid", IsOwner: true, HasAccess: true}, {ThisAccount: true, IsOwner: true, HasAccess: true}}}}}, nil
 		}
 		return findhub.CatalogueResult{Devices: []findhub.Device{{GoogleDeviceID: "fixture-two", Name: "Outro dispositivo", DeviceType: "KEYS"}}, Failures: []findhub.CatalogueFailure{{Selector: findhub.CatalogFastPair, StatusCode: 429}}}, nil
 	}
@@ -80,7 +80,7 @@ func TestNativeFindHubCatalogueAccountBoundary(t *testing.T) {
 		t.Fatal("account encryption failed")
 	}
 	b = nativeWant(t, s, "GET", "/findhub/devices/native", "native-fixture-token", "", 200)
-	if strings.Contains(string(b), "never-expose-fixture") || strings.Contains(string(b), "another@example.invalid") || !strings.Contains(string(b), `"locateSupported":false`) {
+	if strings.Contains(string(b), "never-expose-fixture") || strings.Contains(string(b), "another@example.invalid") || !strings.Contains(string(b), `"locateSupported":false`) || !strings.Contains(string(b), `"ownerVerified":true`) || !strings.Contains(string(b), `"deviceCodename":"fixture-codename"`) || !strings.Contains(string(b), `"androidSdkVersion":36`) {
 		t.Fatal("privacy or capability violation")
 	}
 	nativeWant(t, s, "GET", "/findhub/devices/native", "other-fixture-token", "", 401)
@@ -98,5 +98,14 @@ func TestNativeFindHubCatalogueAccountBoundary(t *testing.T) {
 	nativeWant(t, s, "POST", "/findhub/auth/start/native", adminKey, `{"email":"different@example.invalid"}`, 409)
 	if count != 2 {
 		t.Fatal("unexpected provider traffic")
+	}
+}
+
+func TestNativeFindHubOwnerVerification(t *testing.T) {
+	for _, access := range []findhub.Access{{ThisAccount: true, HasAccess: true}, {IsOwner: true, HasAccess: true}, {ThisAccount: true, IsOwner: true}} {
+		devices, err := projectNativeCatalogue("fixture", findhub.CatalogueResult{Devices: []findhub.Device{{GoogleDeviceID: "fixture", AccessInformation: []findhub.Access{access}}}}, nil)
+		if err != nil || len(devices) != 1 || devices[0].OwnerVerified {
+			t.Fatal("unverified ownership")
+		}
 	}
 }

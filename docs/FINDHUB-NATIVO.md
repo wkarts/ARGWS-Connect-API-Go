@@ -80,3 +80,13 @@ O código original Node inclui extensão experimental e artefatos de autenticaç
 As opções empresariais são integrações distintas, exigem inscrição e autorização próprias e não estão implementadas por este ajuste. Não foi encontrado um contrato público de OAuth/API que permita a um backend Go de terceiros vincular uma conta pessoal Find Hub e ler sua localização. Não se anuncia paridade de rastreamento com a referência Node. O adaptador externo preexistente permanece separado e somente disponível quando explicitamente configurado pelo administrador.
 
 O fluxo realtime só inicia quando o status autenticado identifica explicitamente o adaptador externo configurado. Catálogo nativo, modo desconhecido e erro de autenticação não abrem SSE, não consultam posições e não repetem respostas 501. Isso evita chamadas inválidas em cartões, popups e telas de instância.
+
+## Extensão de catálogo e integração externa opcional
+O Manager utiliza a organização de conta e dispositivos da versão de referência
+com metadados realmente recebidos do provider. Não divulga IMEI, e-mails de
+terceiros ou identificadores de chaves. Propriedade verificada é derivada
+somente das três evidências de acesso do provider. Posições e estado de
+rastreamento não são simulados. Consulte [Traccar externo](FINDHUB-TRACCAR.md)
+para configuração e vínculo REST; o encaminhamento de posições permanece
+indisponível até a implementação de uma fonte de localização autorizada.
+O assistente ZIP de extensão existente não é uma extensão de autenticação.

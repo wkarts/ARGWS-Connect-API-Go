@@ -6,7 +6,7 @@ Referência develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249 head `46
 
 - 108 core Go/WhatsMeow/SQLite.
 - 133 executores Go condicionados a configuração/provedor opcional (speech, chatbots, brokers, S3 e VoIP experimental).
-- 49 adapters de compatibilidade externos (44 Find Hub, 5 Operations), sem afirmar implementação nativa.
+- 49 rotas historicamente classificadas como adapters (44 Find Hub, 5 Operations); seis das rotas Find Hub/Traccar também têm execução REST nativa limitada, sem encaminhamento de posição.
 - 4 não implementadas e 8 externas Meta fora do escopo.
 
 Nenhuma homologação real inferida. Opções não implementadas são explicitamente recusadas.
@@ -19,7 +19,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `DELETE /connectAI/delete/{connectAIId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `DELETE /connectBot/delete/{connectBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `DELETE /dify/delete/{difyId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
-| `DELETE /findhub/traccar/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `DELETE /findhub/traccar/{deviceId}/{instanceName}` | external-adapter | REST nativo opcional para Traccar configurado e autorizado; sem envio de posições nem exclusão remota. Adaptador antigo preservado. |
 | `DELETE /flowise/delete/{flowiseId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `DELETE /group/leaveGroup/{instanceName}` | native-core | Go nativo; homologação real pendente |
 | `DELETE /instance/delete/{instanceName}` | native-core | Go nativo; homologação real pendente |
@@ -67,8 +67,8 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `GET /findhub/protocol/flow/stream/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `GET /findhub/protocol/inventory/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `GET /findhub/protocol/state/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
-| `GET /findhub/traccar/configuration/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
-| `GET /findhub/traccar/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `GET /findhub/traccar/configuration/{instanceName}` | external-adapter | REST nativo opcional para Traccar configurado e autorizado; sem envio de posições nem exclusão remota. Adaptador antigo preservado. |
+| `GET /findhub/traccar/{deviceId}/{instanceName}` | external-adapter | REST nativo opcional para Traccar configurado e autorizado; sem envio de posições nem exclusão remota. Adaptador antigo preservado. |
 | `GET /findhub/tracking/settings/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `GET /findhub/tracking/snapshot/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `GET /findhub/tracking/stream/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
@@ -214,7 +214,7 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /findhub/protocol/capture/request/security-unlock/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `POST /findhub/sound/start/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `POST /findhub/sound/stop/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
-| `POST /findhub/traccar/provision/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `POST /findhub/traccar/provision/{deviceId}/{instanceName}` | external-adapter | REST nativo opcional para Traccar configurado e autorizado; sem envio de posições nem exclusão remota. Adaptador antigo preservado. |
 | `POST /findhub/tracking/start/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `POST /findhub/tracking/stop/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `POST /flowise/changeStatus/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
@@ -306,8 +306,8 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `PUT /diagnostics/settings` | native-core | Go nativo; homologação real pendente |
 | `PUT /dify/update/{difyId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `PUT /findhub/device/avatar/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
-| `PUT /findhub/traccar/configuration/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
-| `PUT /findhub/traccar/{deviceId}/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
+| `PUT /findhub/traccar/configuration/{instanceName}` | external-adapter | REST nativo opcional para Traccar configurado e autorizado; sem envio de posições nem exclusão remota. Adaptador antigo preservado. |
+| `PUT /findhub/traccar/{deviceId}/{instanceName}` | external-adapter | REST nativo opcional para Traccar configurado e autorizado; sem envio de posições nem exclusão remota. Adaptador antigo preservado. |
 | `PUT /findhub/tracking/settings/{instanceName}` | external-adapter | Adapter externo: serviço Find Hub compatível/verificado e token de instância dedicado; não é protocolo Google nativo |
 | `PUT /flowise/update/{flowiseId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `PUT /manager-api/v1/embedding` | native-core | Go nativo; homologação real pendente |

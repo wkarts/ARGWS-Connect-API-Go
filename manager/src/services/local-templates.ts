@@ -19,6 +19,8 @@ export interface LocalTemplate {
   available: boolean
   status: 'APPROVED'
   approved: true
+  approval_scope?: 'local'
+  official_approval?: false
   source: 'connectapi_local'
   execution: 'rendered_text' | 'native_media' | 'native_interactive'
   version: number
@@ -27,10 +29,11 @@ export interface LocalTemplate {
 async function request(instanceId: string, instanceName: string, action: string, method: string, body?: unknown, after?: string) {
   const session = getCurrentAccessCode()
   const token = await readInstanceToken(instanceId)
-  const url = new URL(`${runtime.apiBaseUrl}/localTemplate/${action}/${encodeURIComponent(instanceName)}`)
+  const route = action === 'sendTemplate' ? '/message/sendTemplate/' : `/localTemplate/${action}/`
+  const url = new URL(`${runtime.apiBaseUrl}${route}${encodeURIComponent(instanceName)}`)
   if (after) url.searchParams.set('after', after)
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), runtime.requestTimeoutMs || 30000)
+  const timer = setTimeout(() => controller.abort(), action === 'sendTemplate' ? 100000 : runtime.requestTimeoutMs || 30000)
   try {
     const response = await fetch(url, {
       method, cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal: controller.signal,
@@ -73,4 +76,9 @@ export function saveLocalTemplate(instanceId: string, instanceName: string, payl
 
 export function archiveLocalTemplate(instanceId: string, instanceName: string, template: LocalTemplate) {
   return request(instanceId, instanceName, 'delete', 'DELETE', { name: template.name, language: template.language, version: template.version })
+}
+
+// One explicit request; uncertain sends are never retried automatically.
+export function sendLocalTemplate(instanceId: string, instanceName: string, item: LocalTemplate, number: string, components: unknown[]) {
+  return request(instanceId, instanceName, 'sendTemplate', 'POST', { name: item.name, language: item.language, version: item.version, number, components })
 }

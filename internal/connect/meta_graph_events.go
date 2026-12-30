@@ -135,6 +135,33 @@ func graphWebhookContent(id string, v Object, declared string) Object {
 			return Object{"type": "reaction", "reaction": Object{"message_id": mid, "emoji": emoji}}
 		}
 	}
+	// The paired provider emits actual NativeFlow quick_reply responses,
+	// not the legacy ButtonsResponseMessage. Forward the selected ID and
+	// display text only; never treat unknown native actions as official Forms.
+	if m := asObject(v["interactiveResponseMessage"]); m != nil {
+		n := asObject(m["nativeFlowResponseMessage"])
+		if str(n, "name") == "quick_reply" {
+			raw := str(n, "paramsJSON")
+			if len(raw) > 0 && len(raw) <= 8192 {
+				var params Object
+				if json.Unmarshal([]byte(raw), &params) == nil {
+					selected := str(params, "id")
+					title := str(asObject(m["body"]), "text")
+					if title == "" {
+						title = str(params, "display_text")
+					}
+					if strings.TrimSpace(selected) != "" && len(selected) <= 1024 && len(title) <= 4096 && !strings.ContainsRune(selected, 0) && !strings.ContainsRune(title, 0) {
+						out := Object{"type": "interactive", "interactive": Object{"type": "button_reply", "button_reply": Object{"id": selected, "title": title}}}
+						if stanza := str(asObject(m["contextInfo"]), "stanzaID"); stanza != "" && len(stanza) <= 1024 && !strings.ContainsRune(stanza, 0) {
+							out["context"] = Object{"id": stanza}
+						}
+						return out
+					}
+				}
+			}
+		}
+		return nil
+	}
 	if m := asObject(v["buttonsResponseMessage"]); m != nil {
 		if id := str(m, "selectedButtonId"); id != "" {
 			return Object{"type": "interactive", "interactive": Object{"type": "button_reply", "button_reply": Object{"id": id, "title": str(m, "selectedDisplayText")}}}

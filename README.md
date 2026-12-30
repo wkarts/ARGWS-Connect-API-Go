@@ -2,7 +2,7 @@
 
 Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local por padrão, admite PostgreSQL e MySQL 8.4 externos opcionais para os metadados e mantém as sessões no armazenamento local do próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
 
-## Escopo desta versão candidata 0.6.22
+## Escopo desta versão candidata 0.6.23
 
 O fluxo de chamadas trata o encerramento remoto e a recusa explícita como terminais; o Manager fecha câmera, áudio e modal ao receber o estado atualizado. Recuperação de vídeo remoto usa candidatos verificados do interlocutor, parametrização H.264 por fluxo e diagnóstico técnico local sem mídia. O receptor H.264 também admite uma fronteira de timestamp RTP contígua quando o NAL está completo, como no Node, sem relaxar autenticação ou proteção contra perdas. A homologação real de vídeo bidirecional segue necessária.
 
@@ -16,6 +16,8 @@ CONSENT=
 ```
 
 Altere apenas as chaves desejadas para `true` e preencha `CONSENT=CONCORDO EM HABILITAR A VISUALIZACAO DE DADOS PRIVADOS`. Em seguida recarregue o Manager. Conversas inclui as mensagens da conversa; o menu Mensagens é independente. Contatos habilita também a seleção de contatos nos testes. Não há opção no Configurador visual. O menu Status e os controles de publicar/remover status na instância não dependem desses parâmetros. A configuração não revoga acesso REST/Graph autorizado nem altera armazenamento ou integrações.
+
+O Find Hub nativo apresenta catálogo e metadados verificados por conta, com organização de telas baseada no Node.js. A integração opcional [Traccar externo](docs/FINDHUB-TRACCAR.md) configura e vincula dispositivos via REST; localização, vínculo Google pelo navegador e encaminhamento de posições nativos ainda não estão disponíveis. O assistente de ZIP existente não é uma extensão pronta de vinculação.
 
 O Manager oferece backup criptografado, verificação e restauração em área isolada, sem sobrescrever a instalação ativa. Consulte [Backup e portabilidade](docs/BACKUP.md), incluindo a migração offline de sessões Node quando forem integralmente representáveis.
 
@@ -41,7 +43,7 @@ O driver de videochamadas da Connect API é a referência para uma implementaç�
 
 ### Limitações explícitas
 
-As quatro operações ainda não implementadas são os internos criptográficos Baileys e migração de sessão. A paridade comportamental do VoIP ainda precisa de homologação real. Implementação não equivale a homologação: 108 operações de core Go, 141 executores Go com serviços/recursos opcionais, 49 adapters externos de compatibilidade (44 Find Hub e 5 Operations). Não inclui Windows CLI, conversão geral de mídia WhatsApp ou link preview automático.
+As quatro operações ainda não implementadas são os internos criptográficos Baileys e migração de sessão. A paridade comportamental do VoIP ainda precisa de homologação real. Implementação não equivale a homologação: 108 operações de core Go, 141 executores Go com serviços/recursos opcionais, 49 adapters externos de compatibilidade (44 Find Hub e 5 Operations). Não inclui Windows CLI ou conversão geral de mídia WhatsApp. Link preview local condicionado à consulta pública autorizada e segura.
 
 Notas de voz exigem OGG/Opus já normalizado, stickers WebP e fotos do perfil/grupo JPEG. Limite de mídia: 20 MiB; enriquecimento base64 opcional de webhook até 10 MiB. Não modifica codec, não efetua pagamentos e não converte listas em catálogo de produtos. Status requer allContacts=true e sem lista de números explícita, respeitando privacidade da conta. Importa apenas histórico efetivamente recebido quando opt-in; consultas usam registros locais, não o histórico remoto completo. Filtros avançados podem retornar 501. A semântica e apresentação de dados, mídia interativa, perfil, privacidade, grupos, status, chamadas e eventos precisam ser aferidas com conta WhatsApp de homologação. Nenhum envio real foi feito.
 

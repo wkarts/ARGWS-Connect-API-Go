@@ -106,7 +106,14 @@ test('zero input is not converted into sixty seconds by UI fallback',()=>{
  }
 });
 
-test('overview hero is unique and outside PageHeader actions',()=>{const source=readFileSync(new URL('../src/views/FindHubView.vue',import.meta.url),'utf8');assert.equal((source.match(/class="provider-hero"/g)||[]).length,1);assert.ok(!source.split('<PageHeader')[1].split('</PageHeader>')[0].includes('provider-hero'));});
+test('overview hero is unique per mutually exclusive provider mode and outside PageHeader actions',()=>{
+ const source=readFileSync(new URL('../src/views/FindHubView.vue',import.meta.url),'utf8');
+ const [native,external]=source.split('<template v-if="nativeMode">')[1].split('<template v-else-if="externalMode">');
+ for(const branch of [native,external]){
+  assert.equal((branch.match(/class="provider-hero"/g)||[]).length,1);
+  assert.ok(!branch.split('<PageHeader')[1].split('</PageHeader>')[0].includes('provider-hero'));
+ }
+});
 
 test('zero interval from realtime is not discarded',()=>{const s=snapshot();s.devices[0].trackingIntervalSeconds=60;applyFindHubUpdate(s,{instanceId:'a',data:{deviceId:'one',intervalSeconds:0}},'a');assert.equal(s.devices[0].trackingIntervalSeconds,0)});
 test('mouse wheel zoom preserves the point beneath the cursor',()=>{

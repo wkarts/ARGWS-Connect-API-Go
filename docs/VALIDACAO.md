@@ -170,3 +170,14 @@ O CI 0.6.20 compilou Windows mas o smoke de download do deployer retornou 503. O
 Backup criptografado por chunks autenticados; fixture real com metadados SQLite, mensagens, arquivos e sessão nativa offline, verificação e recuperação em área isolada com bloqueio de ativação. O controlador HTTP testa o ciclo completo de criação, fechamento/reabertura do servidor sem conexão real, download, upload, verificação e restauração sem sobrescrever a origem. Testes de senha incorreta, adulteração, truncamento, nomes inseguros e proxy não autorizado. Originais S3 externos e configuração DPAPI não são exportados como parte do arquivo.
 
 A migração de sessões usa envelope offline autenticado, verifica chaves, assinaturas, serialização Signal, contadores, identidade e inventário antes de escrever no sqlstore nativo. O exportador Node (ZIP embutido na distribuição Go, executado exclusivamente na cópia Node restaurada) verifica o backup original e escopo; fixtures da biblioteca 0.1.1 aprovadas, PostgreSQL integrado bloqueado por socket local neste ambiente. O importador Go funciona com fixture e CLI real; conversões com perdas críticas ou destino existente são recusadas. Não foi executada reconexão real. O preview de links nativo foi alinhado ao Node: resolução pública restrita, metadados reais, fallback para texto único, sem consultas a hosts privados.
+
+
+## Candidato 0.6.23 — catálogo e Traccar, templates locais
+
+- Projeção nativa de metadados já decodificados, sem IMEI, e-mails de terceiros ou chaves;
+  três flags de acesso exigidas para confirmar propriedade; layout equivalente de catálogo sem posição fictícia.
+- Traccar opcional: seis rotas REST nativas, allowlist HTTPS, token dedicado cifrado,
+  vínculo idempotente e exclusivamente local ao desvincular. Testes usam servidor fictício.
+  Nenhum rastreamento/encaminhamento de posições ou autenticação Google real foi homologado.
+- Catálogo e envio de templates locais pelo Manager e webhook de resposta quick_reply nativa
+  correlacionado à mensagem de origem. Sem aprovação Meta fictícia nem WhatsApp Flows de múltiplas telas.

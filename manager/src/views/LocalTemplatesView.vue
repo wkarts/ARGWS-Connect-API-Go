@@ -8,7 +8,7 @@ import AppModal from '@/components/AppModal.vue'
 import { connect } from '@/services/connect'
 import { friendlyError } from '@/services/errors'
 import { instanceTokenSupported } from '@/services/instance-token'
-import { archiveLocalTemplate, listLocalTemplates, saveLocalTemplate, type LocalTemplate, type LocalTemplateButton } from '@/services/local-templates'
+import { archiveLocalTemplate, listLocalTemplates, saveLocalTemplate, sendLocalTemplate, type LocalTemplate, type LocalTemplateButton } from '@/services/local-templates'
 
 const route = useRoute()
 const router = useRouter()
@@ -23,6 +23,10 @@ const search = ref('')
 const editor = ref(false)
 const selected = ref<LocalTemplate | null>(null)
 const archive = ref<LocalTemplate | null>(null)
+const sending = ref<LocalTemplate | null>(null)
+const recipient = ref('')
+const argumentsJSON = ref('[]')
+const sendConfirmed = ref(false)
 const name = ref('')
 const language = ref('pt_BR')
 const header = ref('')
@@ -102,6 +106,51 @@ async function save() {
   finally { busy.value = false }
 }
 
+function openSend(item: LocalTemplate) {
+  sending.value = item
+  recipient.value = ''
+  // Start empty rather than invent values or credentials.
+  argumentsJSON.value = '[]'
+  sendConfirmed.value = false
+  error.value = ''
+}
+async function submitSend() {
+  if (!sending.value || !sendConfirmed.value || busy.value) return
+  const item = sending.value
+  const target = id.value
+  const targetID = instanceId.value
+  const targetName = instanceName.value
+  let parameters: unknown[]
+  try {
+    if (argumentsJSON.value.length > 100000) throw new Error('Parâmetros excedem o limite.')
+    const parsed = JSON.parse(argumentsJSON.value)
+    if (!Array.isArray(parsed)) throw new Error('Informe um array JSON.')
+    parameters = parsed
+  } catch {
+    error.value = 'Informe os argumentos como um array JSON válido.'
+    return
+  }
+  if (!/^[+]?[1-9][0-9]{6,14}$/.test(recipient.value)) {
+    error.value = 'Informe o número internacional, com DDI e DDD.'
+    return
+  }
+  busy.value = true; error.value = ''; feedback.value = ''
+  try {
+    const response = await sendLocalTemplate(targetID, targetName, item, recipient.value, parameters)
+    if (target !== id.value) return
+    sending.value = null
+    feedback.value = response?.warning
+      ? 'Envio aceito; a gravação local não foi confirmada. Não reenvie automaticamente.'
+      : 'Envio aceito pelo provedor. A entrega ainda não está confirmada.'
+  } catch (e) {
+    if (target !== id.value) return
+    // A network failure may occur after provider acceptance. Avoid enabling a
+    // repeated send from the same modal and instruct explicit verification.
+    sending.value = null
+    error.value = friendlyError(e) + ' Verifique o histórico antes de tentar outro envio.'
+  } finally { if (target === id.value) { busy.value = false; sendConfirmed.value = false } }
+}
+
 function addButton() {
   if (buttons.value.length < 10) buttons.value.push({ type: 'QUICK_REPLY', text: '' })
 }
@@ -133,7 +182,7 @@ async function confirmArchive() {
 
 watch(id, () => {
   instance.value = null; records.value = []
-  editor.value = false; archive.value = null; selected.value = null
+  editor.value = false; archive.value = null; sending.value = null; selected.value = null
   error.value = ''; feedback.value = ''
   void refresh()
 }, { immediate: true })
@@ -146,9 +195,9 @@ watch(id, () => {
       <button class="btn ghost" :disabled="busy" @click="refresh">Atualizar</button>
       <button v-if="available" class="btn primary" :disabled="busy" @click="edit()">Novo modelo</button>
     </PageHeader>
-    <div v-if="error && !editor && !archive" class="alert error" role="alert">{{ error }}</div>
+    <div v-if="error && !editor && !archive && !sending" class="alert error" role="alert">{{ error }}</div>
     <div v-if="feedback" class="alert success" role="status">{{ feedback }}</div>
-    <PanelCard v-if="available" title="Catálogo desta instância" description="Templates da Connect|API disponíveis para esta instância.">
+    <PanelCard v-if="available" title="Catálogo desta instância" description="Modelos locais: texto, mídias, botões e autenticação por copiar código. A disponibilidade não equivale à aprovação oficial Meta.">
       <div class="catalog-tools"><input v-model="search" type="search" placeholder="Buscar por nome ou idioma" aria-label="Buscar modelos" /></div>
       <div class="catalog-scroll">
         <table class="catalog-table">
@@ -157,7 +206,7 @@ watch(id, () => {
             <tr v-for="item in filtered" :key="item.id">
               <td><strong>{{ item.name }}</strong><p>{{ item.components.find(c => c.type === 'BODY')?.text }}</p><small v-if="item.category === 'AUTHENTICATION'">Autenticação local</small><small v-else-if="item.execution === 'native_media'">Modelo com mídia</small><small v-else-if="item.execution === 'native_interactive'">Modelo interativo</small></td>
               <td>{{ item.language }}</td><td>{{ item.enabled ? 'Disponível' : 'Desabilitado' }}</td>
-              <td><div class="catalog-actions"><button class="btn ghost" :disabled="busy" @click="edit(item)">Editar</button><button class="btn ghost" :disabled="busy" @click="toggle(item)">{{ item.enabled ? 'Desabilitar' : 'Habilitar' }}</button><button class="btn danger" :disabled="busy" @click="archive = item; error = ''">Arquivar</button></div></td>
+              <td><div class="catalog-actions"><button v-if="item.enabled" class="btn primary" :disabled="busy" @click="openSend(item)">Enviar modelo</button><button class="btn ghost" :disabled="busy" @click="edit(item)">Editar</button><button class="btn ghost" :disabled="busy" @click="toggle(item)">{{ item.enabled ? 'Desabilitar' : 'Habilitar' }}</button><button class="btn danger" :disabled="busy" @click="archive = item; error = ''">Arquivar</button></div></td>
             </tr>
             <tr v-if="!filtered.length"><td colspan="4">{{ busy ? 'Carregando modelos…' : 'Nenhum modelo encontrado.' }}</td></tr>
           </tbody>
@@ -194,6 +243,21 @@ watch(id, () => {
         <label class="enabled-field"><input v-model="enabled" type="checkbox" :disabled="busy" /> Disponível para envio</label>
         <div><strong>Prévia</strong><pre class="template-preview">{{ preview || 'Escreva a mensagem para visualizar.' }}</pre><div class="preview-buttons"><span v-for="(button, index) in buttons" :key="index">{{ button.text || 'Botão' }}</span></div></div>
         <button class="btn primary" :disabled="busy || (!otpMode && !body.trim()) || (otpMode && buttons.length !== 1) || preview.length > 4096" type="submit">{{ busy ? 'Salvando…' : 'Salvar modelo' }}</button>
+      </form>
+    </AppModal>
+    <PanelCard v-if="available" title="Interações locais" description="Jornadas de atendimento com respostas nativas.">
+      <p>Use modelos de resposta rápida e listas na Cloud interna para receber escolhas pelo webhook. Cada resposta de botão informa seu identificador; um sistema integrado pode decidir o próximo passo. Formulários oficiais de múltiplas telas do WhatsApp não fazem parte desta integração local.</p>
+      <p>As listas usam mensagens interativas na Cloud interna. Os modelos deste catálogo usam os botões configurados acima.</p>
+    </PanelCard>
+    <AppModal :open="Boolean(sending)" title="Enviar modelo local" :dismissible="!busy" @close="sending = null">
+      <form class="template-form" @submit.prevent="submitSend">
+        <div v-if="error" class="alert error" role="alert">{{ error }}</div>
+        <p>{{ sending?.name }} · {{ sending?.language }} · versão {{ sending?.version }}</p>
+        <label>Destinatário (DDI + DDD + número)<input v-model="recipient" required :disabled="busy" placeholder="5511999999999" /></label>
+        <label>Argumentos dos componentes (JSON)<textarea v-model="argumentsJSON" rows="5" :disabled="busy" /></label>
+        <p>Para modelos sem variáveis ou botões que exigem parâmetros, mantenha <code>[]</code>. Para variáveis, informe os componentes e seus parâmetros conforme a documentação da API. Não é um envio de demonstração.</p>
+        <label><input v-model="sendConfirmed" type="checkbox" :disabled="busy" /> Confirmo o envio desta mensagem ao destinatário informado.</label>
+        <button type="submit" class="btn primary" :disabled="busy || !sendConfirmed || !recipient.trim()">{{ busy ? 'Enviando…' : 'Enviar mensagem' }}</button>
       </form>
     </AppModal>
     <AppModal :open="Boolean(archive)" title="Arquivar modelo" :dismissible="!busy" @close="archive = null">

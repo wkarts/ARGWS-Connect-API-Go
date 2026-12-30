@@ -666,10 +666,10 @@ export const current = {
     return withInstance(id, async (_item, name, token) => api<any>(`/findhub/tracking/settings/${encodeURIComponent(name)}`, { token, method: data ? 'PUT' : 'GET', data }))
   },
   async findHubTraccarConnection(id: string, data?: any) {
-    return withInstance(id, async (_item, name, token) => api<any>(`/findhub/traccar/configuration/${encodeURIComponent(name)}`, { token, method: data ? 'PUT' : 'GET', data, timeout: 65000 }))
+    return withInstance(id, async (_item, name, token) => api<any>(`/findhub/traccar/configuration/${encodeURIComponent(name)}`, { token: data ? await findHubEnrollmentToken(name,token) : token, method: data ? 'PUT' : 'GET', data, timeout: 65000 }))
   },
   async findHubTraccarProvision(id: string, deviceId: string) {
-    return withInstance(id, async (_item, name, token) => api<any>(`/findhub/traccar/provision/${encodeURIComponent(deviceId)}/${encodeURIComponent(name)}`, { token, method: 'POST', timeout: 125000 }))
+    return withInstance(id, async (_item, name, token) => api<any>(`/findhub/traccar/provision/${encodeURIComponent(deviceId)}/${encodeURIComponent(name)}`, { token: await findHubEnrollmentToken(name,token), method: 'POST', timeout: 125000 }))
   },
   async findHubStream(id: string, signal: AbortSignal, onEvent: (event: any) => void) {
     return withInstance(id, async (_item, name, token) => {
@@ -715,7 +715,7 @@ export const current = {
     return withInstance(id, async (_item, name, token) => api(`/findhub/disconnect/${encodeURIComponent(name)}`, { method: 'POST', token }))
   },
   async findHubTraccar(id: string, deviceId: string, method: 'GET' | 'PUT' | 'DELETE' = 'GET', data?: any) {
-    return withInstance(id, async (_item, name, token) => api<any>(`/findhub/traccar/${encodeURIComponent(deviceId)}/${encodeURIComponent(name)}`, { method, token, data }))
+    return withInstance(id, async (_item, name, token) => api<any>(`/findhub/traccar/${encodeURIComponent(deviceId)}/${encodeURIComponent(name)}`, { method, token: method==='GET' ? token : await findHubEnrollmentToken(name,token), data }))
   },
 
   async findHubAuthStart(id: string, email: string) {

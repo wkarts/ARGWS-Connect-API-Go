@@ -52,6 +52,19 @@ test('enrollment failure is not retried with alternate credentials',async()=>{
   assert.equal(h.requests.filter(r=>r.path.includes('/auth/start/')).length,1)
 })
 
+test('native Traccar configuration and provisioning use the admin only for scoped mutations', async () => {
+  for (const adapter of ['native_catalogue','external']) {
+    const h=harness({adapter})
+    await h.api.findHubTraccarConnection('own')
+    await h.api.findHubTraccarConnection('own',{mode:'external'})
+    await h.api.findHubTraccarProvision('own','fixture-device')
+    await h.api.findHubTraccar('own','fixture-device','DELETE')
+    const calls=h.requests.filter(r=>r.path.includes('/traccar/'))
+    assert.equal(calls.length,4)
+    assert.equal(calls[0].token,'fixture-instance')
+    assert.ok(calls.slice(1).every(r=>r.token===(adapter==='native_catalogue'?'fixture-admin':'fixture-instance')))
+  }
+})
 const nativeStateSource = stripTypeScriptTypes(readFileSync(new URL('../src/services/findhub-native-state.ts', import.meta.url), 'utf8'), { mode: 'transform' })
   .replace(/^export /gm, '')
 const nativeStateContext = {}

@@ -340,35 +340,69 @@ onBeforeUnmount(() => { sequence++; stopStream() })
 <template>
   <FindHubShell>
     <template v-if="nativeMode">
-      <PageHeader :title="instance?.name || 'Google Find Hub'" description="Catálogo nativo experimental · sem rastreamento integrado">
-        <button class="btn ghost" :disabled="busy" @click="load">Atualizar estado</button>
-        <button class="btn primary" :disabled="busy || !nativePresentation.canRefresh" @click="refreshDevices">Consultar catálogo</button>
-        <button class="btn ghost" :disabled="busy || !nativePresentation.linked" @click="confirm='disconnect'">Desvincular</button>
+      <PageHeader :title="section==='conta' ? instance?.name || 'Google Find Hub' : section==='integracoes' ? 'Integração Traccar' : 'Dispositivos'" description="Google Find Hub · catálogo nativo">
+        <button v-if="section!=='conta'" class="btn ghost" @click="router.push(findHubPath(id,'conta'))">Voltar</button>
+        <button class="btn ghost" :disabled="busy" @click="load"><AppIcon name="refresh" :size="16"/>Atualizar</button>
+        <button v-if="section==='conta'" class="btn ghost" @click="router.push(findHubPath(id,'dispositivos'))">Dispositivos</button>
+        <button v-if="section==='conta'" class="btn ghost" @click="router.push(findHubPath(id,'integracoes'))">Traccar externo</button>
+        <button v-if="section==='conta'" class="btn ghost" :disabled="busy || !nativePresentation.linked" @click="confirm='disconnect'">Desvincular Google</button>
       </PageHeader>
       <div v-if="error" class="alert error" role="alert">{{ error }}</div>
-      <PanelCard title="Autorização da conta" description="Este catálogo roda no próprio Connect|API Go, sem serviço adicional no Windows ou Docker.">
-        <div class="detail-list">
-          <div><span>{{ nativePresentation.linked ? 'Conta cadastrada' : 'Conta indicada' }}</span><strong>{{ auth?.email || 'Nenhuma' }}</strong></div>
-          <div><span>Estado</span><strong>{{ nativePresentation.label }}</strong></div>
-          <div><span>Última verificação</span><strong>{{ stamp(auth?.verifiedAt) }}</strong></div>
+      <div v-if="feedback" class="alert" role="status">{{ feedback }}</div>
+      <template v-if="section==='conta'">
+        <section class="provider-hero"><div class="provider-hero-icon"><AppIcon name="location" :size="22"/></div><div><small>Provider atual</small><strong>Google Find Hub</strong><p>{{ nativePresentation.label }}</p></div></section>
+        <div class="detail-grid">
+          <PanelCard title="Conta e conexão">
+            <div class="detail-list">
+              <div><span>Conta Google</span><strong>{{ auth?.email || 'Ainda não vinculada' }}</strong></div>
+              <div><span>Conexão do catálogo</span><strong>{{ nativePresentation.label }}</strong></div>
+              <div><span>Última verificação</span><strong>{{ stamp(auth?.verifiedAt) }}</strong></div>
+              <div><span>Histórico de posições</span><strong>Indisponível no modo nativo</strong></div>
+            </div>
+            <InstanceToken :instance-id="id" :instance-name="instance?.name || id" />
+            <p v-if="!nativePresentation.canRead" class="muted">Aguarda provisionamento autorizado. O vínculo pelo navegador ainda não está disponível no runtime Go.</p>
+          </PanelCard>
+          <PanelCard title="Dispositivos desta conta">
+            <div class="summary-tiles"><div><b>{{ nativeCatalogueLoaded ? devices.length : '—' }}</b><span>Dispositivos no catálogo</span></div><div><b>—</b><span>Rastreamentos nativos</span></div></div>
+            <p v-if="nativePresentation.stale" class="alert">Catálogo desatualizado. Não confirma a disponibilidade atual dos dispositivos.</p>
+            <p v-if="auth?.cataloguePartial && nativePresentation.canRead" class="muted">Catálogo parcial: dispositivos anteriores preservados.</p>
+            <div v-for="device in devices" :key="device.id" class="top-gap"><strong>{{ device.name }}</strong><FindHubPositionDetails :device="device" compact /></div>
+            <p v-if="!nativeCatalogueLoaded" class="muted">Catálogo verificado não disponível.</p>
+          </PanelCard>
         </div>
-        <p v-if="nativePresentation.stale" class="alert">O catálogo local está desatualizado; os dados exibidos não confirmam a disponibilidade atual dos dispositivos.</p>
-        <p v-if="auth?.cataloguePartial && nativePresentation.canRead" class="muted">Catálogo parcial: dispositivos anteriores são preservados.</p>
-        <p v-if="!nativePresentation.canRead" class="muted">Ainda não há autorização verificada disponível para consulta. O login integrado não está implementado: o Google não disponibiliza uma API pública de catálogo pessoal para este tipo de aplicação. Uma integração que já tenha provisionamento legítimo e autorizado pode utilizar o contrato administrativo existente, mas esta tela não coleta senhas, cookies ou tokens Google.</p>
-        <InstanceToken :instance-id="id" :instance-name="instance?.name || id" />
-      </PanelCard>
-      <PanelCard title="Assistente da extensão" description="Instalação local no Chrome ou Edge, sem cadastro em loja e sem alterar políticas do navegador.">
-        <button class="btn primary" type="button" :disabled="deployerBusy" @click="downloadDeployer"><AppIcon name="download" :size="16"/>{{ deployerBusy ? 'Baixando…' : 'Baixar instalador Windows da extensão' }}</button>
-        <p class="muted top-gap">Execute no computador que utiliza o navegador. Selecione o ZIP original da extensão de uma origem em que confia. O assistente prepara os arquivos; a ativação ou atualização permanece sob seu controle no navegador. Este download não vincula a conta Google nem habilita a captura de credenciais.</p>
-      </PanelCard>
-      <PanelCard title="Acessar sua conta no Google" description="Use o serviço oficial para localizar ou tocar seus próprios dispositivos autorizados.">
-        <a class="btn primary" :href="officialFindHubUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Abrir Google Find Hub oficial</a>
-        <p class="muted top-gap">Abre o site Google em outra aba. A autenticação ocorre diretamente com o Google; não vincula esta instância, não transmite credenciais ao Connect|API e não importa dispositivos ou posições. Localização, som e rastreamento nativos permanecem indisponíveis neste modo.</p>
-      </PanelCard>
-      <PanelCard title="Dispositivos da conta">
-        <div v-if="nativeCatalogueLoaded && devices.length" class="findhub-table"><table><thead><tr><th>Nome</th><th>Tipo</th><th>Modelo</th><th>Bateria</th></tr></thead><tbody><tr v-for="device in devices" :key="device.id"><td>{{ device.name }}</td><td>{{ deviceType(device.deviceType) }}</td><td>{{ device.model || 'Não informado' }}</td><td>{{ batteryTierLabel(device.batteryTier) }}</td></tr></tbody></table></div>
-        <p v-else-if="nativeCatalogueLoaded">Nenhum dispositivo retornado no catálogo {{ nativePresentation.stale ? 'local' : 'verificado' }}.</p>
-        <p v-else>Catálogo verificado não disponível para exibição.</p>
+        <div class="instance-shortcuts top-gap">
+          <button class="shortcut-card" @click="router.push(findHubPath(id,'dispositivos'))"><span><AppIcon name="channels" :size="22"/></span><div><strong>Dispositivos</strong><small>Catálogo e metadados do provider.</small></div><AppIcon name="arrow" :size="18"/></button>
+          <button class="shortcut-card" @click="router.push(findHubPath(id,'integracoes'))"><span><AppIcon name="workflow" :size="22"/></span><div><strong>Traccar externo</strong><small>Conexão REST opcional.</small></div><AppIcon name="arrow" :size="18"/></button>
+        </div>
+        <PanelCard title="Acesso pelo navegador">
+          <a class="btn ghost" :href="officialFindHubUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Abrir Google Find Hub oficial</a>
+          <p class="muted top-gap">O acesso oficial não vincula esta instância, não importa posições e não transmite credenciais ao Connect|API.</p>
+          <details class="top-gap"><summary>Assistente opcional para ZIP de extensão existente</summary><button class="btn ghost top-gap" type="button" :disabled="deployerBusy" @click="downloadDeployer"><AppIcon name="download" :size="16"/>{{ deployerBusy ? 'Baixando…' : 'Baixar assistente Windows' }}</button><p class="muted">Este assistente exige ZIP de extensão já existente. Não contém uma extensão de vinculação.</p></details>
+        </PanelCard>
+      </template>
+      <FindHubTraccarConnection v-else-if="section==='integracoes'" :key="id" :instance-id="id" :devices="devices" />
+      <PanelCard v-else title="Dispositivos" description="Somente metadados retornados pelo provider da conta autorizada.">
+        <div class="toolbar"><button class="btn primary" :disabled="busy || !nativePresentation.canRefresh" @click="refreshDevices">Sincronizar dispositivos</button><span class="muted">{{ nativePresentation.label }}</span></div>
+        <EmptyState v-if="!devices.length" icon="location" title="Nenhum dispositivo sincronizado" description="Aguardando catálogo autorizado." />
+        <div class="instance-grid top-gap"><article v-for="device in devices" :key="device.id" class="instance-card">
+          <h3>{{ device.name }}</h3><p>{{ deviceType(device.deviceType) }} · {{ [device.manufacturer,device.model].filter(Boolean).join(' ') }}<span v-if="device.familyLinkManaged"> · Family Link</span></p>
+          <div class="detail-list">
+            <div><span>ID interno Connect|API</span><strong>{{ device.id }}</strong></div>
+            <div><span>Google Device ID</span><strong>{{ device.googleDeviceId || 'Não informado' }}</strong></div>
+            <div><span>Tipo do identificador</span><strong>{{ device.identifierType || 'Não informado' }}</strong></div>
+            <div><span>Bateria (faixa)</span><strong>{{ batteryTierLabel(device.batteryTier) }}</strong></div>
+            <div><span>Operadora</span><strong>{{ device.carrier || 'Não informado' }}</strong></div>
+            <div><span>Codinome</span><strong>{{ device.deviceCodename || 'Não informado' }}</strong></div>
+            <div><span>Produto</span><strong>{{ device.productName || 'Não informado' }}</strong></div>
+            <div><span>Android SDK</span><strong>{{ device.androidSdkVersion ?? 'Não informado' }}</strong></div>
+            <div><span>Google Play Services</span><strong>{{ device.gmsCoreVersionCode ?? 'Não informado' }}</strong></div>
+            <div><span>Primeiro registro no provider</span><strong>{{ stamp(device.providerRegisteredAt) }}</strong></div>
+            <div><span>Último status do provider</span><strong>{{ stamp(device.providerStatusAt) }}</strong></div>
+            <div><span>Resposta do catálogo</span><strong>{{ stamp(device.providerResponseAt) }}</strong></div>
+            <div><span>Conta proprietária validada</span><strong>{{ device.ownerVerified ? 'Sim' : 'Não confirmada' }}</strong></div>
+            <div><span>Localização e rastreamento</span><strong>Indisponível no modo nativo</strong></div>
+          </div>
+        </article></div>
       </PanelCard>
       <AppModal :open="confirm==='disconnect'" title="Desvincular conta Google" @close="confirm=null"><p>Remove as credenciais locais e preserva os dados cifrados desta instância.</p><template #footer><button class="btn ghost" @click="confirm=null">Cancelar</button><button class="btn primary" :disabled="busy" @click="accountAction">Desvincular</button></template></AppModal>
     </template>
