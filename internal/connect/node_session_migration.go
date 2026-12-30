@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -365,7 +366,13 @@ func sessionAddress(raw string) error {
 	return nil
 }
 func sessionSQLite(path string, readOnly bool) string {
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
+	// On Windows C:/... must be a path, not a URI authority. Keep the
+	// empty authority and leading slash (file:///C:/...), like storage migration.
+	slash := filepath.ToSlash(path)
+	if filepath.VolumeName(path) != "" && !strings.HasPrefix(slash, "/") {
+		slash = "/" + slash
+	}
+	u := url.URL{Scheme: "file", Path: slash}
 	q := url.Values{"_foreign_keys": {"on"}, "_busy_timeout": {"1000"}}
 	if readOnly {
 		q.Set("mode", "ro")
@@ -438,6 +445,26 @@ func sessionTarget(ctx context.Context, dir string, e sessionEnvelope) (string, 
 	return dest, nil
 }
 
+// Use the same atomic private DACL/mode as portable backup staging, not
+// os.MkdirTemp (0700 does not create a private Windows ACL). A preexisting
+// path is never reused or re-permissioned.
+func createPrivateNodeSessionStage(parent string) (string, error) {
+	for i := 0; i < 4; i++ {
+		var suffix [16]byte
+		if _, e := rand.Read(suffix[:]); e != nil {
+			return "", sessionErr("private staging unavailable")
+		}
+		path := filepath.Join(parent, ".node-session-stage-"+hex.EncodeToString(suffix[:]))
+		if e := CreatePrivateBackupDirectory(path); os.IsExist(e) {
+			continue
+		} else if e != nil {
+			return "", sessionErr("private staging unavailable")
+		}
+		return path, nil
+	}
+	return "", sessionErr("private staging unavailable")
+}
+
 // ValidateNodeSessionTargetDirectory refuses unsafe paths before the CLI lock.
 func ValidateNodeSessionTargetDirectory(dir string) error {
 	return checkSessionPath(dir, true)
@@ -492,7 +519,7 @@ func MigrateNodeSession(ctx context.Context, o NodeSessionMigrationOptions) (Nod
 	if o.ExpectedPlan != "" && o.ExpectedPlan != plan {
 		return r, sessionErr("preflight digest changed")
 	}
-	stage, e := os.MkdirTemp(o.DataDir, ".node-session-stage-")
+	stage, e := createPrivateNodeSessionStage(o.DataDir)
 	if e != nil {
 		return r, sessionErr("private staging unavailable")
 	}
@@ -510,7 +537,7 @@ func MigrateNodeSession(ctx context.Context, o NodeSessionMigrationOptions) (Nod
 		return r, e
 	}
 	parent := filepath.Dir(dest)
-	if e = os.Mkdir(parent, 0700); e != nil && !os.IsExist(e) {
+	if e = CreatePrivateBackupDirectory(parent); e != nil && !os.IsExist(e) {
 		return r, sessionErr("session directory create")
 	}
 	if e = checkSessionPath(parent, true); e != nil {

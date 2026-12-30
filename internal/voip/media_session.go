@@ -53,8 +53,9 @@ func mediaDevice(j types.JID) (string, error) {
 }
 
 type MediaStats struct {
-	AudioSent, AudioReceived, VideoSent, VideoReceived, Rejected, Dropped                                                                          uint64
-	VideoRTP, VideoAuthenticated, VideoAuthFailed, VideoFramesQueued, VideoRTX, VideoFeedback, VideoReplay, RegisteredRelays, VideoTimestampFrames uint64
+	AudioSent, AudioReceived, VideoSent, VideoReceived, Rejected, Dropped                                                                                  uint64
+	VideoRTP, VideoAuthenticated, VideoAuthFailed, VideoFramesQueued, VideoRTX, VideoFeedback, VideoReplay, RegisteredRelays, VideoTimestampFrames         uint64
+	VideoAssemblyGaps, VideoDamagedUnits, VideoAwaitIDR, VideoLatePackets, VideoReorderBuffered, VideoReorderExpired, VideoQueueDrops, VideoStreamSwitches uint64
 }
 type MediaSession struct {
 	call     *Call
@@ -84,25 +85,29 @@ type MediaSession struct {
 	// Receive-loop owned assemblers/subscriptions. The active video target
 	// is published only after a complete authenticated IDR; send-side RTCP
 	// reads it atomically without exposing unauthenticated SSRCs.
-	videoReceivers                                                                                                               map[uint32]*H264Receiver
-	peerVideoCandidates                                                                                                          []uint32
-	peerRTXPrimary                                                                                                               map[uint32]uint32
-	videoTarget                                                                                                                  atomic.Uint32
-	feedbackTarget                                                                                                               atomic.Uint32
-	videoTimestampOwners                                                                                                         map[uint32]uint32
-	videoTimestampOrder                                                                                                          []uint32
-	videoStreams                                                                                                                 RelayStreams
-	selfStreams                                                                                                                  map[uint32]bool
-	videoCNAME                                                                                                                   []byte
-	videoPackets, videoOctets, lastVideoRTP                                                                                      uint32
-	lastVideoSent                                                                                                                time.Time
-	initialFeedbackSent                                                                                                          bool
-	startupFeedbackAttempts                                                                                                      uint8
-	pliAttempts, firSequence                                                                                                     uint8
-	feedbackAt                                                                                                                   time.Time
-	requestAt                                                                                                                    time.Time
-	audioSent, audioReceived, videoSent, videoReceived, rejected, dropped                                                        atomic.Uint64
-	videoRTP, videoAuthenticated, videoAuthFailed, videoFramesQueued, videoRTX, videoFeedback, videoReplay, videoTimestampFrames atomic.Uint64
+	videoReceivers                                                                                                                                         map[uint32]*H264Receiver
+	videoQueueNeedsIDR                                                                                                                                     bool
+	videoQueueStreamChanged                                                                                                                                bool
+	videoLastFrameAt                                                                                                                                       atomic.Int64
+	peerVideoCandidates                                                                                                                                    []uint32
+	peerRTXPrimary                                                                                                                                         map[uint32]uint32
+	videoTarget                                                                                                                                            atomic.Uint32
+	feedbackTarget                                                                                                                                         atomic.Uint32
+	videoTimestampOwners                                                                                                                                   map[uint32]uint32
+	videoTimestampOrder                                                                                                                                    []uint32
+	videoStreams                                                                                                                                           RelayStreams
+	selfStreams                                                                                                                                            map[uint32]bool
+	videoCNAME                                                                                                                                             []byte
+	videoPackets, videoOctets, lastVideoRTP                                                                                                                uint32
+	lastVideoSent                                                                                                                                          time.Time
+	initialFeedbackSent                                                                                                                                    bool
+	startupFeedbackAttempts                                                                                                                                uint8
+	pliAttempts, firSequence                                                                                                                               uint8
+	feedbackAt                                                                                                                                             time.Time
+	requestAt                                                                                                                                              time.Time
+	audioSent, audioReceived, videoSent, videoReceived, rejected, dropped                                                                                  atomic.Uint64
+	videoRTP, videoAuthenticated, videoAuthFailed, videoFramesQueued, videoRTX, videoFeedback, videoReplay, videoTimestampFrames                           atomic.Uint64
+	videoAssemblyGaps, videoDamagedUnits, videoAwaitIDR, videoLatePackets, videoReorderBuffered, videoReorderExpired, videoQueueDrops, videoStreamSwitches atomic.Uint64
 }
 
 // StartRegisteredMedia establishes the media driver only for an already
@@ -264,6 +269,7 @@ func (s *MediaSession) run() {
 	defer timer.Stop()
 	var feedback <-chan time.Time
 	var subscription <-chan time.Time
+	var reorderTick <-chan time.Time
 	var lastVerifiedRouteCount uint64
 	if s.videoEnabled {
 		t := time.NewTicker(time.Second)
@@ -272,6 +278,9 @@ func (s *MediaSession) run() {
 		r := time.NewTicker(5 * time.Second)
 		defer r.Stop()
 		subscription = r.C
+		reorder := time.NewTicker(15 * time.Millisecond)
+		defer reorder.Stop()
+		reorderTick = reorder.C
 	}
 	for {
 		select {
@@ -295,9 +304,20 @@ func (s *MediaSession) run() {
 				if routes > lastVerifiedRouteCount {
 					lastVerifiedRouteCount = routes
 				}
-				if !s.initialFeedbackSent || (s.videoReceived.Load() == 0 && (s.startupFeedbackAttempts < 3 || newRoute)) {
+				stale := s.videoReceived.Load() > 0 && now.UnixNano()-s.videoLastFrameAt.Load() >= int64(1500*time.Millisecond)
+				if !s.initialFeedbackSent || stale || (s.videoReceived.Load() == 0 && (s.startupFeedbackAttempts < 3 || newRoute)) {
 					s.initialFeedbackSent = true
 					s.startupFeedbackAttempts++
+					_ = s.RequestKeyFrame()
+				}
+			}
+		case now := <-reorderTick:
+			for mediaSSRC, receiver := range s.videoReceivers {
+				before := receiver.stats
+				frames := receiver.FlushReorder(now)
+				s.recordVideoAssembly(before, receiver.stats)
+				s.acceptVideoFrames(mediaSSRC, frames, now)
+				if receiver.stats.Gaps > before.Gaps && s.call.Snapshot().State == Active {
 					_ = s.RequestKeyFrame()
 				}
 			}
@@ -449,11 +469,11 @@ func (s *MediaSession) acceptPacket(packet []byte) {
 		// RTX is accepted only from a verified RTX identity; a known
 		// timestamp can associate it with the authenticated primary.
 		if owner, ok := s.videoTimestampOwners[h.Timestamp]; ok {
-			if owner == 0 {
-				s.rejected.Add(1)
-				return
-			} // timestamp collision: do not mix streams
-			mediaSSRC = owner
+			// A colliding timestamp is not an identity. Retain the verified RTX
+			// -> primary mapping rather than discarding an otherwise valid repair.
+			if owner != 0 {
+				mediaSSRC = owner
+			}
 		}
 	} else {
 		// Never learn an SSRC until SRTP authentication succeeded. Keep
@@ -507,24 +527,70 @@ func (s *MediaSession) acceptPacket(packet []byte) {
 	// Camera resume with authenticated, forward SRTP packet index and a
 	// backward RTP clock: reset the assembler only at a keyframe payload.
 	// Do NOT reset SRTP replay windows or accept an unauthenticated restart.
-	if h.PayloadType == videoPT && r.initialized && h.Timestamp-r.timestamp >= 0x80000000 && keyH264RTPPayload(payload) {
-		*r = H264Receiver{awaitIDR: true}
+	if h.PayloadType == videoPT && r.initialized && h.Timestamp-r.timestamp >= 0x80000000 && uint16(seq-r.lastSeq) > 0 && uint16(seq-r.lastSeq) < 32768 && keyH264RTPPayload(payload) {
+		// Late authenticated IDRs must not reset a newer stream.
+		stats := r.stats
+		*r = H264Receiver{awaitIDR: true, stats: stats}
 	}
-	frames := r.Push(payload, h.Timestamp, h.Marker, seq)
+	now := time.Now()
+	before := r.stats
+	frames := r.PushOrdered(payload, h.Timestamp, h.Marker, seq, now)
+	s.recordVideoAssembly(before, r.stats)
+	s.acceptVideoFrames(mediaSSRC, frames, now)
+	if len(frames) == 0 && h.Marker && len(r.reorder) == 0 && s.call.Snapshot().State == Active {
+		_ = s.RequestKeyFrame()
+	}
+}
+
+func (s *MediaSession) recordVideoAssembly(before, after H264ReceiveStats) {
+	s.videoAssemblyGaps.Add(after.Gaps - before.Gaps)
+	s.videoDamagedUnits.Add(after.Damaged - before.Damaged)
+	s.videoAwaitIDR.Add(after.AwaitIDR - before.AwaitIDR)
+	s.videoLatePackets.Add(after.Late - before.Late)
+	s.videoReorderBuffered.Add(after.ReorderBuffered - before.ReorderBuffered)
+	s.videoReorderExpired.Add(after.ReorderExpired - before.ReorderExpired)
+}
+
+// Pick one healthy primary. A different simulcast/device stream may take
+// over only at a complete IDR when the current stream is no longer producing.
+func (s *MediaSession) acceptVideoFrames(mediaSSRC uint32, frames []*VideoFrame, now time.Time) {
 	for _, f := range frames {
 		old := s.videoTarget.Load()
 		if mediaSSRC != old {
 			if !f.KeyFrame {
 				continue
 			}
+			if old != 0 && now.UnixNano()-s.videoLastFrameAt.Load() < int64(900*time.Millisecond) {
+				continue
+			}
 			s.videoTarget.Store(mediaSSRC)
+			if old != 0 {
+				s.videoStreamSwitches.Add(1)
+				f.Discontinuity = true
+				f.StreamChanged = true
+			}
+		}
+		s.videoLastFrameAt.Store(now.UnixNano())
+		s.videoReceived.Add(1)
+		if s.videoQueueNeedsIDR {
+			if !f.KeyFrame {
+				s.dropped.Add(1)
+				s.videoQueueDrops.Add(1)
+				_ = s.RequestKeyFrame()
+				continue
+			}
+			f.Discontinuity = true
+			if s.videoQueueStreamChanged {
+				f.StreamChanged = true
+				s.videoQueueStreamChanged = false
+			}
+			s.videoQueueNeedsIDR = false
 		}
 		if f.KeyFrame {
 			s.sendMu.Lock()
 			s.pliAttempts = 0
 			s.sendMu.Unlock()
 		}
-		s.videoReceived.Add(1)
 		if f.TimestampBoundary {
 			s.videoTimestampFrames.Add(1)
 		}
@@ -533,11 +599,40 @@ func (s *MediaSession) acceptPacket(packet []byte) {
 		case s.video <- *f:
 			s.videoFramesQueued.Add(1)
 		default:
+			// A dropped H.264 AU breaks dependency continuity. Keep latency bounded,
+			// discard stale queued frames and demand a complete independent picture.
 			s.dropped.Add(1)
+			s.videoQueueDrops.Add(1)
+			s.videoQueueNeedsIDR = true
+			if f.StreamChanged {
+				s.videoQueueStreamChanged = true
+			}
+			for i := 0; i < cap(s.video); i++ {
+				select {
+				case stale := <-s.video:
+					if stale.StreamChanged {
+						s.videoQueueStreamChanged = true
+					}
+					s.dropped.Add(1)
+					s.videoQueueDrops.Add(1)
+				default:
+				}
+			}
+			if f.KeyFrame {
+				f.Discontinuity = true
+				f.StreamChanged = f.StreamChanged || s.videoQueueStreamChanged
+				select {
+				case s.video <- *f:
+					s.videoFramesQueued.Add(1)
+					s.videoQueueNeedsIDR = false
+					s.videoQueueStreamChanged = false
+				default:
+				}
+			}
+			if s.videoQueueNeedsIDR {
+				_ = s.RequestKeyFrame()
+			}
 		}
-	}
-	if len(frames) == 0 && h.Marker && s.call.Snapshot().State == Active {
-		_ = s.RequestKeyFrame()
 	}
 }
 func validH264RTPPayload(payload []byte) bool {
@@ -744,10 +839,22 @@ func (s *MediaSession) RequestKeyFrame() error {
 	}
 	target := s.videoTarget.Load()
 	targets := s.peerVideoCandidates
-	if target != 0 {
+	if target != 0 && time.Now().UnixNano()-s.videoLastFrameAt.Load() < int64(1500*time.Millisecond) {
 		targets = []uint32{target}
 	} else {
 		targets = append([]uint32(nil), targets...)
+		if target != 0 {
+			seen := false
+			for _, id := range targets {
+				if id == target {
+					seen = true
+					break
+				}
+			}
+			if !seen && len(targets) < 8 {
+				targets = append(targets, target)
+			}
+		}
 		learned := s.feedbackTarget.Load()
 		if learned != 0 {
 			seen := false
@@ -852,5 +959,5 @@ func (s *MediaSession) Stats() MediaStats {
 	} else if r, ok := s.relay.(interface{ Registration() RegistrationView }); ok && r.Registration().Authenticated {
 		routes = 1
 	}
-	return MediaStats{RegisteredRelays: routes, VideoReplay: s.videoReplay.Load(), VideoTimestampFrames: s.videoTimestampFrames.Load(), AudioSent: s.audioSent.Load(), AudioReceived: s.audioReceived.Load(), VideoSent: s.videoSent.Load(), VideoReceived: s.videoReceived.Load(), Rejected: s.rejected.Load(), Dropped: s.dropped.Load(), VideoRTP: s.videoRTP.Load(), VideoAuthenticated: s.videoAuthenticated.Load(), VideoAuthFailed: s.videoAuthFailed.Load(), VideoFramesQueued: s.videoFramesQueued.Load(), VideoRTX: s.videoRTX.Load(), VideoFeedback: s.videoFeedback.Load()}
+	return MediaStats{VideoAssemblyGaps: s.videoAssemblyGaps.Load(), VideoDamagedUnits: s.videoDamagedUnits.Load(), VideoAwaitIDR: s.videoAwaitIDR.Load(), VideoLatePackets: s.videoLatePackets.Load(), VideoReorderBuffered: s.videoReorderBuffered.Load(), VideoReorderExpired: s.videoReorderExpired.Load(), VideoQueueDrops: s.videoQueueDrops.Load(), VideoStreamSwitches: s.videoStreamSwitches.Load(), RegisteredRelays: routes, VideoReplay: s.videoReplay.Load(), VideoTimestampFrames: s.videoTimestampFrames.Load(), AudioSent: s.audioSent.Load(), AudioReceived: s.audioReceived.Load(), VideoSent: s.videoSent.Load(), VideoReceived: s.videoReceived.Load(), Rejected: s.rejected.Load(), Dropped: s.dropped.Load(), VideoRTP: s.videoRTP.Load(), VideoAuthenticated: s.videoAuthenticated.Load(), VideoAuthFailed: s.videoAuthFailed.Load(), VideoFramesQueued: s.videoFramesQueued.Load(), VideoRTX: s.videoRTX.Load(), VideoFeedback: s.videoFeedback.Load()}
 }

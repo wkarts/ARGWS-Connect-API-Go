@@ -371,7 +371,7 @@ func (s *Server) event(i Instance, e Event) {
 					}
 				}
 				if phase == "video-receive" {
-					for _, key := range []string{"videoRTP", "videoAuthenticated", "videoAuthFailed", "videoFrames", "videoFramesQueued", "videoTimestampFrames", "videoRTX", "videoFeedback", "videoReplay", "registeredRelays"} {
+					for _, key := range []string{"videoRTP", "videoAuthenticated", "videoAuthFailed", "videoFrames", "videoFramesQueued", "videoTimestampFrames", "videoAssemblyGaps", "videoDamagedUnits", "videoAwaitIDR", "videoLatePackets", "videoReorderBuffered", "videoReorderExpired", "videoQueueDrops", "videoStreamSwitches", "videoRTX", "videoFeedback", "videoReplay", "registeredRelays"} {
 						if n, ok := v[key].(uint64); ok && n <= 1<<40 {
 							details[key] = n
 						}

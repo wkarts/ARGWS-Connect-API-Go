@@ -58,3 +58,63 @@ export function decodeVideoFrame(packet: ArrayBuffer, maxBytes = VIDEO_MAX_FRAME
   }
   return { data: new Uint8Array(packet, VIDEO_HEADER_BYTES), timestampUs, keyFrame: Boolean(view.getUint8(3) & 1) }
 }
+
+// H.264 Display Orientation SEI (payload type 47). The native WhatsApp RTP
+// extension ID is not negotiated in this driver, so do not guess a CVO byte.
+// CV v1 remains unchanged; raw Annex-B already carries genuine SEI when sent.
+export type VideoOrientation = { rotation: number; flipX: boolean; flipY: boolean }
+const neutralOrientation = (): VideoOrientation => ({ rotation: 0, flipX: false, flipY: false })
+function orientationSEI(nal: Uint8Array): VideoOrientation | undefined {
+  if (nal.length < 3 || nal.length > 64 * 1024) return
+  const rbsp: number[] = []
+  let zeros = 0
+  for (let i = 1; i < nal.length; i++) {
+    const b = nal[i]
+    if (zeros >= 2 && b === 3 && i + 1 < nal.length && nal[i + 1] <= 3) { zeros = 0; continue }
+    rbsp.push(b); zeros = b === 0 ? zeros + 1 : 0
+  }
+  let at = 0
+  let orientation: VideoOrientation | undefined
+  while (at < rbsp.length && !(rbsp[at] === 0x80 && at === rbsp.length - 1)) {
+    let type = 0, length = 0
+    while (at < rbsp.length && rbsp[at] === 255) { type += 255; at++ }
+    if (at === rbsp.length) break
+    type += rbsp[at++]
+    while (at < rbsp.length && rbsp[at] === 255) { length += 255; at++ }
+    if (at === rbsp.length) break
+    length += rbsp[at++]
+    if (length > rbsp.length - at) break
+    if (type === 47 && length >= 1) {
+      const a = rbsp[at]
+      if (a & 0x80) orientation = neutralOrientation()
+      else if (length >= 3) {
+        // 16-bit anticlockwise rotations: quarter turns are 0x4000,
+        // 0x8000 and 0xC000. Only exact cardinal rotations are supported.
+        const raw = ((a & 0x1f) << 11) | (rbsp[at + 1] << 3) | (rbsp[at + 2] >>> 5)
+        if (raw % 16384 === 0) orientation = { rotation: (360 - raw / 16384 * 90) % 360, flipX: Boolean(a & 0x40), flipY: Boolean(a & 0x20) }
+      }
+    }
+    at += length
+  }
+  return orientation
+}
+export function h264DisplayOrientation(data: Uint8Array): VideoOrientation | undefined {
+  const prefix = (i: number) => data[i] === 0 && data[i + 1] === 0 ? data[i + 2] === 1 ? 3 : data[i + 2] === 0 && data[i + 3] === 1 ? 4 : 0 : 0
+  // SEI precedes coded picture slices; cap header inspection independent of
+  // the wire frame cap. A malformed or unknown message is not an orientation.
+  const limit = Math.min(data.length, 128 * 1024)
+  let result: VideoOrientation | undefined
+  for (let i = 0; i + 3 < limit;) {
+    const size = prefix(i)
+    if (!size) { i++; continue }
+    const start = i + size
+    if (start >= limit) break
+    const type = data[start] & 0x1f
+    if (type >= 1 && type <= 5) break
+    let end = start + 1
+    while (end < limit && !prefix(end)) end++
+    if (type === 6 && (end < limit || limit === data.length)) result = orientationSEI(data.subarray(start, end)) ?? result
+    i = end
+  }
+  return result
+}

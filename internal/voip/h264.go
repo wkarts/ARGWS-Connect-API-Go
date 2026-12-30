@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"time"
 )
 
 const maxAccessUnit = 8 << 20
@@ -140,6 +141,8 @@ type VideoFrame struct {
 	Data              []byte
 	KeyFrame          bool
 	TimestampBoundary bool // complete access unit ended by contiguous next timestamp
+	Discontinuity     bool // an independently decodable frame after loss/restart
+	StreamChanged     bool // different authenticated primary; reset receiver metadata
 }
 
 // H264Receiver accepts only primary RTP sequence numbers. One instance per
@@ -155,6 +158,10 @@ type H264Receiver struct {
 	parts                                                  int
 	sps, pps                                               []byte
 	spsID, ppsID, ppsSPSID                                 uint32
+	reorder                                                map[uint16]bufferedH264Packet
+	reorderBytes                                           int
+	reorderDeadline                                        time.Time
+	stats                                                  H264ReceiveStats
 }
 
 func (r *H264Receiver) reset(ts uint32) {
@@ -167,6 +174,9 @@ func (r *H264Receiver) reset(ts uint32) {
 	r.parts = 0
 }
 func (r *H264Receiver) discard() {
+	if !r.damaged {
+		r.stats.Damaged++
+	}
 	r.damaged = true
 	r.awaitIDR = true
 	r.fragment = false
@@ -252,18 +262,21 @@ func (r *H264Receiver) flush() *VideoFrame {
 		}
 	}
 	if r.awaitIDR && !key {
+		r.stats.AwaitIDR++
 		return nil
 	}
+	recovery := r.awaitIDR && key
 	if key {
 		r.awaitIDR = false
 	}
-	return &VideoFrame{Timestamp: r.timestamp, Data: b, KeyFrame: key}
+	return &VideoFrame{Timestamp: r.timestamp, Data: b, KeyFrame: key, Discontinuity: recovery}
 }
 
 // Push rejects gaps/late frames and never emits a partial fragmented access
 // unit. Only authenticated RTP payloads should be passed to this method.
 func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) []*VideoFrame {
 	if r.initialized && ts-r.timestamp >= 0x80000000 {
+		r.stats.Late++
 		return nil
 	}
 	delta := uint16(1)
@@ -271,6 +284,7 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 		delta = seq - r.lastSeq
 	}
 	if delta == 0 || delta >= 32768 {
+		r.stats.Late++
 		return nil
 	}
 	r.seqInitialized = true
@@ -297,8 +311,12 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 	// independently decodable IDR/SPS/PPS start. A gap inside this access
 	// unit is always fatal; dependent frames after a gap remain rejected.
 	if delta != 1 {
+		r.stats.Gaps++
 		r.awaitIDR = true
-		if !changed || !keyH264RTPPayload(payload) {
+		// First NAL may be AUD, SEI, SPS or a slice preceding an IDR. Retain a new
+		// timestamp only from a valid NAL/FU start; flush still rejects dependent
+		// pictures until an IDR. Never recover mid-FU.
+		if !changed || !h264PayloadStart(payload) {
 			r.discard()
 		}
 	}

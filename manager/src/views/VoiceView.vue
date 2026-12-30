@@ -362,6 +362,10 @@ function toggleCallMute() {
   if (call) void action(call, 'mute')
 }
 
+function rotateRemoteVideo() {
+  videoSession?.rotateRemoteClockwise()
+}
+
 function requestRemoteVideo() {
   if (videoState.value === 'ready') videoSession?.requestRemoteKeyFrame()
 }
@@ -756,6 +760,7 @@ onBeforeUnmount(() => {
               <div class="video-call-actions">
                 <button class="btn ghost compact video-call-control" :class="{ active: videoMuted }" :disabled="busy || !activeVideoCall" @click="toggleCallMute"><AppIcon :name="videoMuted ? 'mic-off' : 'mic'" :size="15"/>{{ videoMuted ? 'Ativar microfone' : 'Silenciar microfone' }}</button>
                 <button class="btn ghost compact video-call-control" :disabled="videoState !== 'ready'" @click="toggleCamera"><AppIcon :name="cameraEnabled ? 'camera' : 'camera-off'" :size="15"/>{{ cameraEnabled ? 'Desligar câmera' : 'Ligar câmera' }}</button>
+                <button v-if="remoteVideoReady" class="btn ghost compact video-call-control" type="button" @click="rotateRemoteVideo">Girar vídeo 90°</button>
                 <button v-if="videoState === 'error' || videoState === 'closed'" class="btn ghost compact" :disabled="busy" @click="reconnectVideo">Reconectar vídeo</button>
                 <button class="btn danger compact" :disabled="busy" @click="endVideoCall"><AppIcon name="phone" :size="15"/>Encerrar</button>
               </div>

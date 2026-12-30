@@ -271,5 +271,8 @@ test('desktop sidebar collapse is independent of mobile overlay and persists onl
   assert.match(shell,/sidebar-toggle-desktop[^\n]*@click="ui.toggleSidebarCollapsed"/);
   assert.match(shell,/sidebar-toggle-mobile[^\n]*@click="ui.toggleSidebar"/);
   assert.match(shell,/\.app-shell\.sidebar-collapsed\{--sidebar-width:72px\}/);
+  assert.match(shell,/sidebar-full-brand\{width:min\(188px,100%\)/);
+  assert.match(shell,/sidebar-full-brand :deep\(\.brand-mark img\)\{width:100%;height:auto;max-width:100%;max-height:58px;object-fit:contain\}/);
+  assert.match(shell,/sidebar-compact-brand\{display:none;width:34px;height:34px;object-fit:contain\}/);
   assert.match(shell,/:aria-label="item.label"/);
 });

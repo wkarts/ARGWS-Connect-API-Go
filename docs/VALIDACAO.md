@@ -181,3 +181,9 @@ A migração de sessões usa envelope offline autenticado, verifica chaves, assi
   Nenhum rastreamento/encaminhamento de posições ou autenticação Google real foi homologado.
 - Catálogo e envio de templates locais pelo Manager e webhook de resposta quick_reply nativa
   correlacionado à mensagem de origem. Sem aprovação Meta fictícia nem WhatsApp Flows de múltiplas telas.
+
+- Recepção H.264: reordenação RTP/RTX limitada, expiração de unidades incompletas, recuperação IDR após perda e fila, continuidade por SSRC, orientação SEI quando informada pelo remetente e rotação manual de 90°. Diagnóstico por contadores sem dados de mídia. Não houve chamada real de homologação.
+- Transcrição: sem teto temporal arbitrário por padrão, FFmpeg em trechos de 30s para o provedor, spool em disco privado fora do backup e de /tmp, falhas de formato/áudio vazio/recursos distintas. Sete trabalhos de uma instância, três reconhecimentos paralelos e exatamente sete chamadas fictícias; catálogo GET isolado da configuração/worker. Modelo/idioma continuam no Configurador Windows; sem chamadas reais aos provedores.
+- Logo expandido 188px proporcional ao asset (height auto), compacto 34px; alinhamento topbar mantido.
+- CI 0.6.22: suíte Linux e container aprovadas, Windows falhou no teste de importação por ACL herdada da pasta de fixture. Criação da fixture com DACL privativa, mantendo verificação de segurança.
+- Windows: URI SQLite de disco local com autoridade vazia e ACL privada atômica para staging/session; preflight do binário real e testes críticos antes de FFmpeg, com suíte integral depois. Validação do novo pacote Windows ainda pendente.

@@ -48,6 +48,9 @@ func cloudJSONRequestWith(cli *http.Client, ctx context.Context, method, endpoin
 	}
 	resp, e := cli.Do(req)
 	if e != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, errors.New("CLOUD_NETWORK")
 	}
 	defer resp.Body.Close()
@@ -216,62 +219,139 @@ func makeWAV(pcm []byte) []byte {
 	return b
 }
 
-// No models or provider calls during startup. Normalize privately through FFmpeg, restricted to pipe input.
-func transcribeAudio(ctx context.Context, data []byte, mode, provider, model, language string, recognize recognizer, progress func(int, int)) (string, int, error) {
-	maxSeconds := 3600
-	if mode == "dictation" {
-		maxSeconds = 60
+// Bound decoded temporary disk use without conflating source duration with
+// provider quotas. FFmpeg writes through this wrapper instead of an
+// unrestricted file descriptor. No input or output content enters logs.
+type speechPCMWriter struct {
+	file         *os.File
+	remain       int64
+	exceeded     bool
+	storageError bool
+}
+
+func (w *speechPCMWriter) Write(p []byte) (int, error) {
+	if int64(len(p)) > w.remain {
+		w.exceeded = true
+		return 0, errors.New("AUDIO_DECODED_LIMIT")
 	}
-	f, e := os.CreateTemp("", "connect-pcm-*")
+	n, e := w.file.Write(p)
+	w.remain -= int64(n)
+	if e != nil || n != len(p) {
+		w.storageError = true
+		if e == nil {
+			e = io.ErrShortWrite
+		}
+	}
+	return n, e
+}
+
+// No models or provider calls during startup. Normalize privately through
+// FFmpeg, keep protocol access restricted to pipes, then send independently
+// bounded chunks. The total job has no fixed duration/deadline; every
+// recognition chunk is individually cancellable and bounded.
+// Standalone test/helper wrapper; production always passes the service DATA_DIR.
+func transcribeAudio(ctx context.Context, data []byte, mode, provider, model, language string, recognize recognizer, progress func(int, int)) (string, int, error) {
+	dir, e := os.MkdirTemp("", "connect-speech-test-*")
+	if e != nil {
+		return "", 0, errors.New("AUDIO_TEMP_STORAGE")
+	}
+	defer os.RemoveAll(dir)
+	return transcribeAudioInSpool(ctx, dir, data, mode, provider, model, language, recognize, progress)
+}
+
+func transcribeAudioInSpool(ctx context.Context, dataDir string, data []byte, mode, provider, model, language string, recognize recognizer, progress func(int, int)) (string, int, error) {
+	if len(data) == 0 {
+		return "", 0, errors.New("EMPTY_AUDIO")
+	}
+	maxSeconds := speechDurationLimit(mode)
+	f, cleanup, e := createSpeechSpoolFile(dataDir)
 	if e != nil {
 		return "", 0, e
 	}
-	defer os.Remove(f.Name())
-	defer f.Close()
-	cmd := exec.CommandContext(ctx, ffmpegExecutable(), "-nostdin", "-v", "error", "-protocol_whitelist", "pipe", "-i", "pipe:0", "-vn", "-sn", "-dn", "-t", fmt.Sprint(maxSeconds+1), "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1")
+	defer cleanup()
+	normalizationCtx, normalizeCancel := context.WithTimeout(ctx, speechNormalizeTimeout())
+	defer normalizeCancel()
+	args := []string{"-nostdin", "-v", "error", "-protocol_whitelist", "pipe", "-i", "pipe:0", "-map", "0:a:0", "-vn", "-sn", "-dn"}
+	if maxSeconds > 0 {
+		args = append(args, "-t", fmt.Sprint(maxSeconds+1))
+	}
+	args = append(args, "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1")
+	cmd := exec.CommandContext(normalizationCtx, ffmpegExecutable(), args...)
 	cmd.Stdin = bytes.NewReader(data)
-	cmd.Stdout = f
+	out := &speechPCMWriter{file: f, remain: speechDecodedLimit()}
+	cmd.Stdout = out
 	cmd.Stderr = io.Discard
-	if e = cmd.Run(); e != nil {
-		if ctx.Err() != nil {
-			return "", 0, ctx.Err()
-		}
+	e = cmd.Run()
+	normalizeCancel()
+	if ctx.Err() != nil {
+		return "", 0, ctx.Err()
+	}
+	if out.exceeded {
+		return "", 0, errors.New("AUDIO_DECODED_LIMIT")
+	}
+	if out.storageError {
+		return "", 0, errors.New("AUDIO_TEMP_STORAGE")
+	}
+	if errors.Is(normalizationCtx.Err(), context.DeadlineExceeded) {
+		return "", 0, errors.New("AUDIO_NORMALIZATION_TIMEOUT")
+	}
+	if e != nil {
 		return "", 0, errors.New("INVALID_AUDIO")
 	}
 	stat, e := f.Stat()
 	if e != nil {
-		return "", 0, e
+		return "", 0, errors.New("AUDIO_TEMP_STORAGE")
 	}
 	size := stat.Size()
-	if size == 0 || size > int64(maxSeconds)*32000 || size%2 != 0 {
+	if size == 0 {
+		return "", 0, errors.New("EMPTY_AUDIO")
+	}
+	if size%2 != 0 {
+		return "", 0, errors.New("INVALID_AUDIO")
+	}
+	if maxSeconds > 0 && size > maxSeconds*32000 {
 		return "", 0, errors.New("AUDIO_DURATION_LIMIT")
 	}
 	if _, e = f.Seek(0, io.SeekStart); e != nil {
-		return "", 0, e
+		return "", 0, errors.New("AUDIO_TEMP_STORAGE")
 	}
+	total := int((size + 31) / 32)
+	if progress != nil {
+		progress(0, total)
+	}
+	// 30s PCM/WAV is 960,044 bytes; below both OpenAI multipart
+	// and Google synchronous speech duration/content budgets. Never
+	// upload the entire original file to the cloud in one request.
 	chunk := make([]byte, 30*32000)
 	parts := []string{}
-	done := 0
+	var done int64
 	for {
 		n, e := io.ReadFull(f, chunk)
 		if n > 0 {
 			if ctx.Err() != nil {
 				return "", 0, ctx.Err()
 			}
-			text, x := recognize(ctx, makeWAV(chunk[:n]), provider, model, language)
+			requestCtx, cancel := context.WithTimeout(ctx, 150*time.Second)
+			text, x := recognize(requestCtx, makeWAV(chunk[:n]), provider, model, language)
+			if x == nil {
+				x = requestCtx.Err()
+			}
+			cancel()
 			if x != nil {
 				return "", 0, x
 			}
 			parts = append(parts, strings.TrimSpace(text))
-			done += n
-			progress(done/32, int(size)/32)
+			done += int64(n)
+			if progress != nil {
+				progress(int((done+31)/32), total)
+			}
 		}
 		if e == io.EOF || e == io.ErrUnexpectedEOF {
 			break
 		}
 		if e != nil {
-			return "", 0, e
+			return "", 0, errors.New("AUDIO_TEMP_STORAGE")
 		}
 	}
-	return strings.TrimSpace(strings.Join(parts, " ")), int(size) / 32, nil
+	return strings.TrimSpace(strings.Join(parts, " ")), total, nil
 }

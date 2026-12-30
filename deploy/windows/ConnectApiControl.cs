@@ -146,6 +146,15 @@ namespace ConnectApiGo.Windows {
             speechLanguage.Anchor=AnchorStyles.Left|AnchorStyles.Right;
             AddText("Modelo de transcrição (opcional)",speechModel);
             AddText("Idioma de transcrição (opcional)",speechLanguage);
+            AddEdit("TRANSCRIPTION_MAX_AUDIO_BYTES","Transcrição: capacidade por arquivo (bytes; opcional)","");
+            AddEdit("TRANSCRIPTION_MAX_DECODED_BYTES","Transcrição: área temporária (bytes; opcional)","");
+            AddEdit("TRANSCRIPTION_MAX_DURATION_SECONDS","Transcrição: duração máxima (segundos; 0 sem limite)","");
+            AddEdit("TRANSCRIPTION_NORMALIZE_TIMEOUT_SECONDS","Transcrição: tempo de decodificação (segundos; opcional)","");
+            AddEdit("SPEECH_MAX_CONCURRENT_JOBS","Voz: workers simultâneos (vazio = automático)","");
+            AddEdit("SPEECH_MAX_PENDING_AUDIO_BYTES","Voz: capacidade da fila (bytes; opcional)","");
+            AddEdit("SPEECH_MAX_STORED_AUDIO_BYTES","Voz: capacidade de armazenamento (bytes; opcional)","");
+            AddEdit("SPEECH_MAX_ACTIVE_AUDIO_BYTES","Voz: memória de áudio em processamento (bytes; opcional)","");
+
             AddEdit("SPEECH_OPENAI_API_KEY","Chave OpenAI (secreta)","").UseSystemPasswordChar=true;
             AddEdit("SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON","Conta Google JSON (secreta)","").UseSystemPasswordChar=true;
             var catalogActions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill};
@@ -275,7 +284,7 @@ namespace ConnectApiGo.Windows {
                 if(kv.Key=="DATABASE_CONNECTION_URI" && database.SelectedIndex==0)continue;
                 if(kv.Key=="DATABASE_SCHEMA" && (database.SelectedIndex==0 || configured))continue;
                 string text=kv.Value.Text.Trim();
-                if(text.Length==0 && kv.Key!="AUTHENTICATION_API_KEY" && kv.Key!="WHATSAPP_DEVICE_NAME" && kv.Key!="ALLOWED_PRIVATE_HOSTS" && kv.Key!="S3_BUCKET" && kv.Key!="S3_REGION")continue;
+                if(text.Length==0 && kv.Key!="AUTHENTICATION_API_KEY" && kv.Key!="WHATSAPP_DEVICE_NAME" && kv.Key!="ALLOWED_PRIVATE_HOSTS" && kv.Key!="S3_BUCKET" && kv.Key!="S3_REGION" && !kv.Key.StartsWith("TRANSCRIPTION_") && !kv.Key.StartsWith("SPEECH_MAX_"))continue;
                 if(text.Length==0 && configured && kv.Key=="AUTHENTICATION_API_KEY")continue;
                 result.Add(kv.Key,text);
             }

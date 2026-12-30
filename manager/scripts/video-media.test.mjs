@@ -61,10 +61,11 @@ function harness({
   cameraErrors = [], cameraDelay, codecDelay,
 } = {}) {
   let timerId = 0, now = 1000, getUserMediaCalls = 0
-  const timers = new Map(), listeners = new Map(), encoders = [], decoders = [], sockets = [], requests = [], states = [], errors = [], ended = [], recoveries = [], frames = [], draws = []
+  const timers = new Map(), listeners = new Map(), encoders = [], decoders = [], sockets = [], requests = [], states = [], errors = [], ended = [], recoveries = [], frames = [], draws = [], transforms = []
   const track = { readyState: 'live', enabled: true, stopped: false, addEventListener() {}, removeEventListener() {}, stop() { this.stopped = true; this.readyState = 'ended' } }
   const stream = { getVideoTracks: () => [track], getTracks: () => [track] }
-  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage(...args) { draws.push(args) } }) }
+  const newCanvas = () => ({ width: 0, height: 0, getContext: () => ({ drawImage(...args) { draws.push(args) }, save() {}, restore() {}, translate(...args) { transforms.push(['translate', ...args]) }, rotate(...args) { transforms.push(['rotate', ...args]) }, scale(...args) { transforms.push(['scale', ...args]) } }) })
+  const canvas = newCanvas()
   class Encoder {
     state = 'unconfigured'; encodeQueueSize = 0; encoded = []
     static async isConfigSupported(config) { assert.equal(config.avc.format, 'annexb'); await codecDelay; return { supported } }
@@ -81,7 +82,7 @@ function harness({
     }
     constructor(options) { this.options = options; decoders.push(this) }
     configure(config) { this.config = config; this.state = 'configured' }
-    decode(chunk) { this.decoded.push(chunk); const frame = { displayWidth: 640, displayHeight: 480, closed: false, close() { this.closed = true } }; frames.push(frame); this.options.output(frame) }
+    decode(chunk) { this.decoded.push(chunk); const frame = { displayWidth: 640, displayHeight: 480, timestamp: chunk.timestamp, closed: false, close() { this.closed = true } }; frames.push(frame); this.options.output(frame) }
     fail(error = new Error('Decoder failure')) { this.state = 'closed'; this.options.error(error) }
     close() { this.state = 'closed' }
     reset() { this.state = 'unconfigured' }
@@ -118,7 +119,7 @@ function harness({
       clearTimeout(id) { timers.delete(id) },
       addEventListener(type, fn) { listeners.set(type, fn) }, removeEventListener(type) { listeners.delete(type) },
     },
-    document: { createElement(tag) { return tag === 'video' ? { muted: false, playsInline: false, readyState: 4, async play() {}, pause() {}, srcObject: null } : canvas } },
+    document: { createElement(tag) { return tag === 'video' ? { muted: false, playsInline: false, readyState: 4, async play() {}, pause() {}, srcObject: null } : newCanvas() } },
     async fetch(url, init) {
       requests.push({ url, init })
       return { ok: ticketStatus === 200, async json() { return { ticket: 'single-use-ticket', codec: 'h264', format: 'annexb', width: 640, height: 480, maxFps: 30, bitrate: 800000, maxFrameBytes: 8388608 } } }
@@ -134,7 +135,7 @@ function harness({
     })
     return { session, preparation, credentials }
   }
-  return { ...api, begin, track, timers, listeners, encoders, decoders, sockets, requests, states, errors, ended, recoveries, frames, draws, advance(ms) { now += ms }, getUserMediaCalls: () => getUserMediaCalls }
+  return { ...api, begin, track, timers, listeners, encoders, decoders, sockets, requests, states, errors, ended, recoveries, frames, draws, transforms, canvas, advance(ms) { now += ms }, getUserMediaCalls: () => getUserMediaCalls }
 }
 
 test('preflight verifies both codecs before requesting camera and leaves calls untouched when unsupported', async () => {
@@ -938,4 +939,68 @@ test('native outgoing progress tone runs only on explicit start after browser un
   tone.start();tone.start();assert.equal(starts,1);assert.equal(typeof active,'function')
   tone.stop();assert.equal(active,undefined);assert.ok(stops>=1)
   tone.dispose();assert.equal(closed,1)
+})
+
+test('H264 display orientation SEI maps exact quarter turns and ignores malformed data', () => {
+  const sei = (raw, flags = 0) => Uint8Array.from([0,0,0,1,6,47,3,flags | (raw >>> 11),(raw >>> 3)&255,((raw&7)<<5)|0x10,0x80,...annexb])
+  for (const [raw, rotation] of [[0,0],[16384,270],[32768,180],[49152,90]]) {
+    assert.equal(codec.h264DisplayOrientation(sei(raw)).rotation, rotation)
+  }
+  assert.equal(codec.h264DisplayOrientation(sei(49152,0x40)).flipX, true)
+  assert.equal(codec.h264DisplayOrientation(Uint8Array.from([0,0,1,6,47,1,0x80,0x80,...annexb])).rotation,0)
+  assert.equal(codec.h264DisplayOrientation(Uint8Array.from([0,0,1,6,47,9,0x18,...annexb])),undefined)
+})
+
+test('remote picture uses orientation metadata and rotates last painted frame without restarting camera', async () => {
+  const h = harness(); const {session} = await h.begin(); await session.start()
+  const socket = h.sockets[0]
+  const data = Uint8Array.from([0,0,0,1,6,47,3,0x18,0,0x10,0x80,...annexb])
+  socket.onmessage({data:codec.encodeVideoFrame({data,timestampUs:100,keyFrame:true})})
+  await drain()
+  assert.equal(h.canvas.width,480); assert.equal(h.canvas.height,640)
+  assert.ok(h.transforms.some(x=>x[0]==='rotate'&&x[1]===Math.PI/2))
+  session.rotateRemoteClockwise()
+  assert.equal(h.canvas.width,640); assert.equal(h.canvas.height,480)
+  socket.onmessage({data:codec.encodeVideoFrame({data:annexb,timestampUs:101,keyFrame:true})})
+  await drain()
+  assert.ok(h.transforms.some(x=>x[0]==='rotate'&&x[1]===Math.PI))
+  assert.equal(h.track.stopped,false)
+  assert.equal(h.sockets.length,1)
+  session.stop()
+})
+
+test('gateway discontinuity clears decoder dependencies and waits for a fresh IDR', async () => {
+  const h = harness(); const {session} = await h.begin(); await session.start()
+  const socket=h.sockets[0], decoder=h.decoders[0]
+  socket.onmessage({data:codec.encodeVideoFrame({data:spsPpsFrame,timestampUs:100,keyFrame:true})})
+  await drain()
+  assert.equal(decoder.decoded.length,1)
+  socket.onmessage({data:JSON.stringify({type:'remote_discontinuity',streamChanged:true})})
+  socket.onmessage({data:codec.encodeVideoFrame({data:annexb,timestampUs:101,keyFrame:false})})
+  await drain()
+  assert.equal(decoder.decoded.length,1)
+  socket.onmessage({data:codec.encodeVideoFrame({data:annexb,timestampUs:102,keyFrame:true})})
+  await drain()
+  assert.equal(decoder.decoded.length,2)
+  assert.deepEqual([...decoder.decoded.at(-1).data],[...annexb], 'never reuse SPS/PPS from a different stream')
+  assert.equal(h.track.stopped,false)
+  session.stop()
+})
+
+test('overwritten pending delta triggers dependency recovery before accepting new deltas', async () => {
+  const h=harness(); const {session}=await h.begin();await session.start()
+  const socket=h.sockets[0], decoder=h.decoders[0]
+  socket.onmessage({data:codec.encodeVideoFrame({data:annexb,timestampUs:100,keyFrame:true})})
+  await drain()
+  h.advance(600)
+  const before=socket.sent.length
+  for(let ts=101;ts<=104;ts++) socket.onmessage({data:codec.encodeVideoFrame({data:annexb,timestampUs:ts,keyFrame:false})})
+  await drain(12)
+  assert.equal(decoder.decoded.length,2, 'only first delta before the overwritten queue is decoded')
+  assert.ok(socket.sent.slice(before).some(x=>typeof x==='string'&&JSON.parse(x).type==='request_keyframe'))
+  socket.onmessage({data:codec.encodeVideoFrame({data:annexb,timestampUs:105,keyFrame:false})});await drain()
+  assert.equal(decoder.decoded.length,2)
+  socket.onmessage({data:codec.encodeVideoFrame({data:annexb,timestampUs:106,keyFrame:true})});await drain()
+  assert.equal(decoder.decoded.length,3)
+  session.stop()
 })

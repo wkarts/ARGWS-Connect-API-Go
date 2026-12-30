@@ -499,6 +499,19 @@ func (g *mediaGateway) writeMedia(ctx context.Context, ws *websocket.Conn, v med
 				closeMedia(ws, websocket.CloseNormalClosure, "Call ended")
 				return
 			}
+			if f.Discontinuity {
+				waitKey = true
+				if f.KeyFrame {
+					// Keep CV v1 timestamps continuous across a verified stream
+					// change or recovered IDR, including identical RTP clocks.
+					if f.StreamChanged && clock.ready {
+						clock.last = f.Timestamp - 1
+					}
+					if writeControl(Object{"type": "remote_discontinuity", "streamChanged": f.StreamChanged}) != nil {
+						return
+					}
+				}
+			}
 			if waitKey && !f.KeyFrame {
 				_ = stream.RequestKeyFrame()
 				continue

@@ -1,4 +1,5 @@
-import { decodeVideoFrame, encodeVideoFrame, h264DecoderCodec, VIDEO_MAX_FRAME_BYTES } from './video-frame'
+import { decodeVideoFrame, encodeVideoFrame, h264DecoderCodec, h264DisplayOrientation, VIDEO_MAX_FRAME_BYTES } from './video-frame'
+import type { VideoOrientation } from './video-frame'
 import type { VoiceMediaCredentials } from './voice-media'
 
 export type VideoMediaSettings = {
@@ -96,6 +97,10 @@ export class VideoMediaSession {
   private remoteRecoveryTimer: number | undefined
   private processingFrame = false
   private pendingFrame: ArrayBuffer | null = null
+  private pendingDiscontinuity = false
+  private remoteOrientation: VideoOrientation = { rotation: 0, flipX: false, flipY: false }
+  private remoteOrientationByTimestamp = new Map<number, VideoOrientation>()
+  private remoteManualRotation = 0
   private pageHide = () => this.stop()
 
   constructor(
@@ -233,11 +238,15 @@ export class VideoMediaSession {
       output: frame => {
         try {
           if (this.closed || this.decoder !== decoder) return
-          const context = this.remoteCanvas.getContext('2d')
-          if (!context) return
-          if (this.remoteCanvas.width !== frame.displayWidth) this.remoteCanvas.width = frame.displayWidth
-          if (this.remoteCanvas.height !== frame.displayHeight) this.remoteCanvas.height = frame.displayHeight
-          context.drawImage(frame, 0, 0)
+          // A decoder which exposes orientation on VideoFrame already applies
+          // it during drawImage; do not apply the same SEI twice.
+          const native = frame as VideoFrame & { rotation?: number; flip?: boolean }
+          const metadata = this.remoteOrientationByTimestamp.get(frame.timestamp) ?? this.remoteOrientation
+          this.remoteOrientationByTimestamp.delete(frame.timestamp)
+          const orientation = native.rotation || native.flip
+            ? { rotation: this.remoteManualRotation, flipX: false, flipY: false }
+            : { ...metadata, rotation: (metadata.rotation + this.remoteManualRotation) % 360 }
+          this.drawRemote(frame, frame.displayWidth, frame.displayHeight, orientation)
           this.lastRemoteFrameAt = performance.now()
           this.decoderRecoveryAttempt = 0
           this.callbacks.onRemoteFrame?.()
@@ -249,6 +258,52 @@ export class VideoMediaSession {
     })
     decoder.configure(config)
     return decoder
+  }
+
+  private drawRemote(source: CanvasImageSource, width: number, height: number, orientation: VideoOrientation) {
+    const { rotation, flipX, flipY } = orientation
+    const quarterTurn = rotation === 90 || rotation === 270
+    const outputWidth = quarterTurn ? height : width
+    const outputHeight = quarterTurn ? width : height
+    if (this.remoteCanvas.width !== outputWidth) this.remoteCanvas.width = outputWidth
+    if (this.remoteCanvas.height !== outputHeight) this.remoteCanvas.height = outputHeight
+    const ctx = this.remoteCanvas.getContext('2d')
+    if (!ctx) return
+    if (!rotation && !flipX && !flipY) { ctx.drawImage(source, 0, 0); return }
+    ctx.save()
+    ctx.translate(outputWidth / 2, outputHeight / 2)
+    ctx.rotate(rotation * Math.PI / 180)
+    ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1)
+    ctx.drawImage(source, -width / 2, -height / 2)
+    ctx.restore()
+  }
+
+  rotateRemoteClockwise() {
+    this.remoteManualRotation = (this.remoteManualRotation + 90) % 360
+    // Allow rotation of the last painted frame even if the stream paused.
+    const width = this.remoteCanvas.width, height = this.remoteCanvas.height
+    if (width && height) {
+      const copy = document.createElement('canvas')
+      copy.width = width; copy.height = height
+      copy.getContext('2d')?.drawImage(this.remoteCanvas, 0, 0)
+      this.drawRemote(copy, width, height, { rotation: 90, flipX: false, flipY: false })
+    }
+  }
+
+  private resetRemoteTimeline(streamChanged = false) {
+    this.decoderConfigurationGeneration += 1
+    this.decoderReconfiguring = false
+    this.droppedDuringReconfigure = false
+    this.pendingFrame = null
+    this.pendingDiscontinuity = false
+    this.decoderNeedsKeyFrame = true
+    this.lastRemoteTimestamp = -1
+    this.remoteOrientationByTimestamp.clear()
+    if (streamChanged) {
+      this.remoteSps = null; this.remotePps = null
+      this.remoteOrientation = { rotation: 0, flipX: false, flipY: false }
+    }
+    return this.resetDecoder()
   }
 
   private replaceDecoder() {
@@ -386,6 +441,8 @@ export class VideoMediaSession {
               this.startRemoteRecovery()
               this.requestKeyFrame()
               resolve()
+            } else if (message.type === 'remote_discontinuity') {
+              this.resetRemoteTimeline(message.streamChanged === true)
             } else if (message.type === 'request_keyframe') this.needsKeyFrame = true
             else if (message.type === 'error') this.fail(new Error('O servidor encerrou a transmissão de vídeo.'))
           } catch { this.fail(new Error('Resposta de vídeo inválida.')) }
@@ -471,6 +528,7 @@ export class VideoMediaSession {
     if (this.processingFrame) {
       // Keep only the newest access unit while codec support or decode output
       // is pending. A bounded queue is essential for a light, low-latency UI.
+      if (this.pendingFrame) this.pendingDiscontinuity = true
       this.pendingFrame = packet
       return
     }
@@ -480,7 +538,13 @@ export class VideoMediaSession {
       .finally(() => {
         this.processingFrame = false
         const next = this.pendingFrame
+        const gap = this.pendingDiscontinuity
         this.pendingFrame = null
+        this.pendingDiscontinuity = false
+        if (gap && !this.closed) {
+          this.decoderNeedsKeyFrame = true
+          this.requestKeyFrame()
+        }
         if (next && !this.closed) this.enqueueFrame(next)
       })
   }
@@ -545,6 +609,7 @@ export class VideoMediaSession {
       if (!this.resetDecoder()) return
       this.decoderNeedsKeyFrame = true
       this.lastRemoteTimestamp = -1
+      this.remoteOrientationByTimestamp.clear()
     }
     const data = this.withCachedRemoteParameterSets(frame.data, frame.keyFrame)
     const remoteCodec = h264DecoderCodec(data)
@@ -580,6 +645,10 @@ export class VideoMediaSession {
     }
     if (this.decoderNeedsKeyFrame && !frame.keyFrame) { this.requestKeyFrame(); return }
     try {
+      const orientation = h264DisplayOrientation(data)
+      if (orientation) this.remoteOrientation = orientation
+      if (this.remoteOrientationByTimestamp.size >= 16) this.remoteOrientationByTimestamp.delete(this.remoteOrientationByTimestamp.keys().next().value!)
+      this.remoteOrientationByTimestamp.set(frame.timestampUs, this.remoteOrientation)
       this.decoder.decode(new EncodedVideoChunk({ type: frame.keyFrame ? 'key' : 'delta', timestamp: frame.timestampUs, data }))
       this.lastRemoteTimestamp = frame.timestampUs
       if (frame.keyFrame) this.decoderNeedsKeyFrame = false
@@ -590,6 +659,7 @@ export class VideoMediaSession {
     if (this.closed || this.decoderRecoveryTimer !== undefined) return
     this.decoderNeedsKeyFrame = true
     this.lastRemoteTimestamp = -1
+    this.remoteOrientationByTimestamp.clear()
     this.lastRemoteFrameAt = performance.now()
     this.callbacks.onRemoteRecovery?.()
     const recovered = recreate || this.decoder?.state === 'closed'

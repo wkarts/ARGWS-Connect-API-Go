@@ -71,7 +71,7 @@ func syntheticSessionEnvelope(t *testing.T) sessionEnvelope {
 func fixtureSessionInput(t *testing.T, root string, env sessionEnvelope) NodeSessionMigrationOptions {
 	t.Helper()
 	in := filepath.Join(root, "handoff")
-	if e := os.Mkdir(in, 0700); e != nil {
+	if e := CreatePrivateBackupDirectory(in); e != nil {
 		t.Fatal(e)
 	}
 	raw, e := json.Marshal(env)
@@ -89,6 +89,9 @@ func fixtureSessionInput(t *testing.T, root string, env sessionEnvelope) NodeSes
 	encrypted := append([]byte(nodeSessionEnvelopeMagic), nonce...)
 	encrypted = append(encrypted, gcm.Seal(nil, nonce, raw, []byte(nodeSessionEnvelopeMagic))...)
 	clear(raw)
+	// The Windows runner temp ACL is not private. The two explicitly
+	// protected directories above exercise real importer ACL checks, rather
+	// than bypassing them for the fixture.
 	ep, kp := filepath.Join(in, "session.enc"), filepath.Join(in, "session.key")
 	if e = os.WriteFile(ep, encrypted, 0600); e != nil {
 		t.Fatal(e)
@@ -98,7 +101,7 @@ func fixtureSessionInput(t *testing.T, root string, env sessionEnvelope) NodeSes
 	}
 	clear(key)
 	target := filepath.Join(root, "target")
-	if e = os.Mkdir(target, 0700); e != nil {
+	if e = CreatePrivateBackupDirectory(target); e != nil {
 		t.Fatal(e)
 	}
 	s, e := OpenStore(target)

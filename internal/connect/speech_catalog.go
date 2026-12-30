@@ -230,7 +230,7 @@ func (s *SpeechService) catalogAction(w http.ResponseWriter, r *http.Request) {
 	s.catalogLast = time.Now()
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	catalog, err := DiscoverSpeechCatalog(ctx)
+	catalog, err := s.catalogDiscover(ctx)
 	if err != nil {
 		message := speechReadinessMessage(err.Error())
 		if !strings.HasPrefix(err.Error(), "SPEECH_") {

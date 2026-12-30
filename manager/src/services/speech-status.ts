@@ -87,7 +87,7 @@ export function speechPoolLabel(health: SpeechHealthSnapshot | null) {
     warming: 'Inicialização do serviço de voz pendente. Consulte o estado do modelo e dos workers.',
     ready: 'Serviço de voz disponível.',
     busy: 'Há trabalhos marcados como em processamento. Consulte a etapa e o último avanço de cada áudio.',
-    capacity_exhausted: 'A capacidade de voz está esgotada. Aguarde uma vaga antes de enviar outro áudio.',
+    capacity_exhausted: 'A capacidade de armazenamento de voz está esgotada. Aguarde a fila ou amplie a capacidade configurada.',
     degraded: 'O serviço de voz está degradado. Consulte o estado do modelo e a última evolução dos trabalhos.',
   } as Record<string, string>)[state]
 }

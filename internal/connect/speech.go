@@ -54,21 +54,24 @@ type SpeechJob struct {
 	Revision       string `json:"modelRevision"`
 }
 type SpeechService struct {
-	s             *Server
-	recognize     recognizer
-	mu            sync.Mutex
-	cancel        map[string]context.CancelFunc
-	admit         chan struct{}
-	lastSuccess   string
-	lastFailure   string
-	lastReadiness string
-	catalogMu     sync.Mutex
-	catalogLast   time.Time
-	catalogCached *SpeechCatalog
+	s                *Server
+	recognize        recognizer
+	mu               sync.Mutex
+	cancel           map[string]context.CancelFunc
+	admit            chan struct{}
+	admissionMu      sync.Mutex
+	providerCooldown time.Time
+	catalogDiscover  func(context.Context) (SpeechCatalog, error)
+	lastSuccess      string
+	lastFailure      string
+	lastReadiness    string
+	catalogMu        sync.Mutex
+	catalogLast      time.Time
+	catalogCached    *SpeechCatalog
 }
 
 func newSpeech(s *Server) *SpeechService {
-	return &SpeechService{s: s, recognize: cloudRecognize, cancel: map[string]context.CancelFunc{}, admit: make(chan struct{}, 2)}
+	return &SpeechService{s: s, recognize: cloudRecognize, cancel: map[string]context.CancelFunc{}, admit: make(chan struct{}, speechUploadSlots()), catalogDiscover: DiscoverSpeechCatalog}
 }
 func nowISO() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 
@@ -195,9 +198,17 @@ func speechFailureReason(e error) (string, string) {
 	case "CLOUD_RESPONSE":
 		return "CLOUD_RESPONSE", "Resposta de transcrição inválida do provedor."
 	case "INVALID_AUDIO":
-		return "INVALID_AUDIO", "FFmpeg não conseguiu normalizar este áudio."
+		return "INVALID_AUDIO", "Não foi possível decodificar áudio neste arquivo. Confira o formato, se há uma faixa de áudio e se o arquivo está íntegro."
+	case "EMPTY_AUDIO":
+		return "EMPTY_AUDIO", "O arquivo não contém amostras de áudio. Grave novamente ou confira o arquivo."
+	case "AUDIO_DECODED_LIMIT":
+		return "AUDIO_DECODED_LIMIT", "O áudio decodificado excede a capacidade temporária configurada desta instalação. Amplie TRANSCRIPTION_MAX_DECODED_BYTES e o espaço disponível."
+	case "AUDIO_TEMP_STORAGE":
+		return "AUDIO_TEMP_STORAGE", "Não foi possível gravar ou ler a área temporária de áudio. Verifique o espaço em disco e as permissões."
+	case "AUDIO_NORMALIZATION_TIMEOUT":
+		return "AUDIO_NORMALIZATION_TIMEOUT", "Tempo de decodificação esgotado. Confira o formato ou amplie TRANSCRIPTION_NORMALIZE_TIMEOUT_SECONDS."
 	case "AUDIO_DURATION_LIMIT":
-		return "AUDIO_DURATION_LIMIT", "Áudio vazio ou duração acima do limite."
+		return "AUDIO_DURATION_LIMIT", "A duração do áudio excede a política configurada nesta instalação."
 	case "CLOUD_PROVIDER":
 		return "CLOUD_PROVIDER", "Provedor de transcrição inválido."
 	}
@@ -242,11 +253,15 @@ func (s *SpeechService) health(scope string) Object {
 		}
 		if processing+dp > 0 {
 			state = "busy"
-		} else if queued+processing+dq+dp >= 50 {
-			state = "capacity_exhausted"
 		}
 	}
-	return Object{"enabled": enabled, "dictationEnabled": dictation, "provider": p, "model": m, "language": speechDefaultLanguage(), "configurationReason": c.reason, "configurationMessage": speechReadinessMessage(c.reason), "credentialConfigured": c.credential, "ffmpegAvailable": c.ffmpeg, "brokerRequired": false, "lastFailureCode": failure, "recognitionVerified": ready, "engine": "cloud:" + p, "modelRevision": "cloud:" + p + ":" + m, "processAlive": true, "connected": configured, "brokerConnected": false, "queueBackend": s.s.store.db.provider(), "modelVerified": configured, "engineReady": ready, "workerReady": ready, "dictationWorkerReady": ready && dictation, "acceptingJobs": configured && queued+processing+dq+dp < 50, "capabilities": Object{"dictation": configured && dictation, "transcription": configured}, "state": state, "queuedJobs": queued, "processingJobs": processing, "dictationQueuedJobs": dq, "dictationProcessingJobs": dp, "pendingLimit": 50, "instancePendingLimit": 5, "maxUploadBytes": 25 << 20, "maxDictationBytes": 5 << 20, "lastSuccessfulInferenceAt": success, "allowRemoteModels": false, "modelDownload": Object{"available": false, "installed": false, "status": "unavailable"}}
+	var pendingBytes, storedBytes int64
+	capacityOK := s.s.store.db.QueryRow("SELECT coalesce(sum(CASE WHEN status IN ('queued','processing') THEN length(audio) ELSE 0 END),0),coalesce(sum(length(audio)),0) FROM speech_jobs").Scan(&pendingBytes, &storedBytes) == nil
+	capacityOK = capacityOK && pendingBytes < speechPendingBudget() && storedBytes < speechStorageBudget()
+	if configured && !capacityOK {
+		state = "capacity_exhausted"
+	}
+	return Object{"enabled": enabled, "dictationEnabled": dictation, "provider": p, "model": m, "language": speechDefaultLanguage(), "configurationReason": c.reason, "configurationMessage": speechReadinessMessage(c.reason), "credentialConfigured": c.credential, "ffmpegAvailable": c.ffmpeg, "brokerRequired": false, "lastFailureCode": failure, "recognitionVerified": ready, "engine": "cloud:" + p, "modelRevision": "cloud:" + p + ":" + m, "processAlive": true, "connected": configured, "brokerConnected": false, "queueBackend": s.s.store.db.provider(), "modelVerified": configured, "engineReady": ready, "workerReady": ready, "dictationWorkerReady": ready && dictation, "acceptingJobs": configured && capacityOK, "capabilities": Object{"dictation": configured && dictation, "transcription": configured}, "state": state, "queuedJobs": queued, "processingJobs": processing, "dictationQueuedJobs": dq, "dictationProcessingJobs": dp, "pendingLimit": 0, "instancePendingLimit": 0, "globalConcurrency": speechWorkerCount(), "pendingAudioBytes": pendingBytes, "pendingAudioBytesLimit": speechPendingBudget(), "storedAudioBytes": storedBytes, "storedAudioBytesLimit": speechStorageBudget(), "activeAudioBytesLimit": speechActiveBudget(), "maxUploadBytes": speechUploadLimit("transcription"), "maxDictationBytes": speechUploadLimit("dictation"), "maxDurationSeconds": speechDurationLimit("transcription"), "maxDecodedBytes": speechDecodedLimit(), "lastSuccessfulInferenceAt": success, "allowRemoteModels": false, "modelDownload": Object{"available": false, "installed": false, "status": "unavailable"}}
 }
 func (s *SpeechService) instanceID(id string) (string, error) {
 	if id == "" {
@@ -360,8 +375,7 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 	select {
 	case s.admit <- struct{}{}:
 		defer func() { <-s.admit }()
-	default:
-		writeError(w, &ResponseError{429, "Speech admission busy"})
+	case <-r.Context().Done():
 		return
 	}
 	j := SpeechJob{ID: uuid.NewString(), InstanceID: scope, Mode: mode, Provider: p, Model: m, RequestedModel: m, EffectiveModel: m, Engine: "cloud:" + p, Revision: "cloud:" + p + ":" + m, Status: "queued", Stage: "queued", Generation: 1, Created: nowISO(), Updated: nowISO()}
@@ -382,10 +396,7 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 	var language, model, idem, bodyInstance string
 	var e error
 	if mimeType == "multipart/form-data" {
-		limit := int64(25 << 20)
-		if mode == "dictation" {
-			limit = 5 << 20
-		}
+		limit := speechUploadLimit(mode)
 		r.Body = http.MaxBytesReader(w, r.Body, limit+(1<<20))
 		if e = r.ParseMultipartForm(1 << 20); e != nil {
 			writeError(w, &ResponseError{413, "Invalid or oversized upload"})
@@ -414,8 +425,16 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 		}
 		defer file.Close()
 		audio, e = io.ReadAll(io.LimitReader(file, limit+1))
-		if e != nil || len(audio) == 0 || int64(len(audio)) > limit {
-			writeError(w, &ResponseError{413, "Audio exceeds limit"})
+		if e != nil {
+			writeError(w, bad("Não foi possível ler o arquivo de áudio."))
+			return
+		}
+		if len(audio) == 0 {
+			writeError(w, bad("O arquivo de áudio está vazio."))
+			return
+		}
+		if int64(len(audio)) > limit {
+			writeError(w, &ResponseError{413, "O áudio excede a capacidade de upload configurada."})
 			return
 		}
 		j.SourceType = "upload"
@@ -518,8 +537,16 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 		audio, _, e = engine.Download(ctx, msg)
 		cancel()
-		if e != nil || len(audio) == 0 || len(audio) > 25<<20 {
+		if e != nil {
 			writeError(w, &ResponseError{502, "Source audio unavailable"})
+			return
+		}
+		if len(audio) == 0 {
+			writeError(w, bad("O áudio de origem está vazio."))
+			return
+		}
+		if int64(len(audio)) > speechUploadLimit(mode) {
+			writeError(w, &ResponseError{413, "O áudio de origem excede a capacidade de upload configurada."})
 			return
 		}
 	}
@@ -536,6 +563,8 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 	if idem == "" {
 		idem = fingerprint
 	}
+	s.admissionMu.Lock()
+	defer s.admissionMu.Unlock()
 	tx, e := s.s.store.db.Begin()
 	if e != nil {
 		writeError(w, e)
@@ -565,24 +594,23 @@ func (s *SpeechService) enqueue(w http.ResponseWriter, r *http.Request, scope, m
 		writeError(w, e)
 		return
 	}
-	var total, local int
 	var stored int64
 	var allStored int64
 	if e = tx.QueryRow("SELECT coalesce(sum(length(audio)),0) FROM speech_jobs").Scan(&allStored); e != nil {
 		writeError(w, e)
 		return
 	}
-	if allStored+int64(len(audio)) > 2<<30 {
+	if allStored+int64(len(audio)) > speechStorageBudget() {
 		writeError(w, &ResponseError{429, "Speech storage capacity exhausted"})
 		return
 	}
-	if e = tx.QueryRow("SELECT count(*),coalesce(sum(CASE WHEN instance_id=? THEN 1 ELSE 0 END),0),coalesce(sum(length(audio)),0) FROM speech_jobs WHERE status IN ('queued','processing')", j.InstanceID).Scan(&total, &local, &stored); e != nil {
+	if e = tx.QueryRow("SELECT coalesce(sum(length(audio)),0) FROM speech_jobs WHERE status IN ('queued','processing')").Scan(&stored); e != nil {
 		writeError(w, e)
 		return
 	}
-	if total >= 50 || local >= 5 || stored+int64(len(audio)) > 1250<<20 {
+	if stored+int64(len(audio)) > speechPendingBudget() {
 		w.Header().Set("Retry-After", "15")
-		writeError(w, &ResponseError{429, "Speech queue capacity exhausted"})
+		writeError(w, &ResponseError{429, "Speech pending audio storage capacity exhausted"})
 		return
 	}
 	// Audio is retained in the protected local database, never exposed by job APIs.
@@ -614,6 +642,11 @@ func writeSpeechQueued(w http.ResponseWriter, j SpeechJob, graph bool) {
 }
 func (s *SpeechService) worker() {
 	defer s.s.wg.Done()
+	if e := cleanSpeechSpool(s.s.dataDir); e != nil {
+		if s.s.diagnostics != nil {
+			s.s.diagnostics.record("warn", "speech", "speech.spool_recovery", "Área temporária de voz indisponível", Object{"details": Object{"reason": "AUDIO_TEMP_STORAGE"}})
+		}
+	}
 	// A killed process may have billed a provider. Do not replay a processing job automatically.
 	rows, e := s.s.store.db.Query("SELECT body FROM speech_jobs WHERE status='processing'")
 	if e == nil {
@@ -637,108 +670,177 @@ func (s *SpeechService) worker() {
 	lastCleanup := time.Time{}
 	tick := time.NewTicker(300 * time.Millisecond)
 	defer tick.Stop()
+	workers := speechWorkerCount()
+	done := make(chan int64, workers)
+	var running sync.WaitGroup
+	defer running.Wait()
+	active := 0
+	var activeBytes int64
 	for {
 		select {
 		case <-s.s.ctx.Done():
 			return
+		case size := <-done:
+			active--
+			activeBytes -= size
 		case <-tick.C:
-			if time.Since(lastCleanup) > time.Hour {
-				lastCleanup = time.Now()
-				_, _ = s.s.store.db.Exec("UPDATE speech_jobs SET audio=NULL WHERE status NOT IN ('queued','processing') AND ((mode='dictation' AND updated<?) OR (mode='transcription' AND updated<?))", time.Now().Add(-5*time.Minute).Unix(), time.Now().Add(-30*24*time.Hour).Unix())
-			}
+		}
+		if time.Since(lastCleanup) > time.Hour {
+			lastCleanup = time.Now()
+			_, _ = s.s.store.db.Exec("UPDATE speech_jobs SET audio=NULL WHERE status NOT IN ('queued','processing') AND ((mode='dictation' AND updated<?) OR (mode='transcription' AND updated<?))", time.Now().Add(-5*time.Minute).Unix(), time.Now().Add(-30*24*time.Hour).Unix())
+		}
+		for active < workers && s.s.ctx.Err() == nil {
 			_, provider, model, ready := speechConfig()
 			if !ready {
-				continue
+				break
+			}
+			s.mu.Lock()
+			paused := time.Now().Before(s.providerCooldown)
+			s.mu.Unlock()
+			if paused {
+				break
 			}
 			var raw string
-			var audio []byte
-			if s.s.store.db.QueryRow("SELECT body,audio FROM speech_jobs WHERE status='queued' ORDER BY created,id LIMIT 1").Scan(&raw, &audio) != nil {
-				continue
+			var size int64
+			if s.s.store.db.QueryRow("SELECT body,coalesce(length(audio),0) FROM speech_jobs WHERE status='queued' ORDER BY created,id LIMIT 1").Scan(&raw, &size) != nil {
+				break
+			}
+			if size < 0 || active > 0 && size+activeBytes > speechActiveBudget() {
+				break
 			}
 			var j SpeechJob
 			if json.Unmarshal([]byte(raw), &j) != nil {
-				continue
+				break
 			}
 			if j.Provider != provider || j.Model != model {
 				j.Status = "failed"
 				j.Stage = "failed"
 				j.ErrorCode = "MODEL_CHANGED"
 				j.ErrorMessage = "Configured provider/model changed"
-				_, _ = s.save(j, "queued")
+				ok, e := s.save(j, "queued")
+				if e != nil || !ok {
+					break
+				}
 				continue
+			}
+			var audio []byte
+			if e := s.s.store.db.QueryRow("SELECT audio FROM speech_jobs WHERE id=? AND status='queued'", j.ID).Scan(&audio); e != nil {
+				break
+			}
+			if int64(len(audio)) != size {
+				break
+			}
+			var ctx context.Context
+			var cancel context.CancelFunc
+			if j.Mode == "dictation" {
+				ctx, cancel = context.WithTimeout(s.s.ctx, 2*time.Minute)
+			} else {
+				ctx, cancel = context.WithCancel(s.s.ctx)
 			}
 			j.Status = "processing"
 			j.Stage = "normalizing"
 			j.Attempts++
 			j.Started = nowISO()
-			ok, e := s.save(j, "queued")
-			if e != nil || !ok {
-				continue
-			}
-			timeout := 15 * time.Minute
-			if j.Mode == "dictation" {
-				timeout = 2 * time.Minute
-			}
-			ctx, cancel := context.WithTimeout(s.s.ctx, timeout)
+			// Dispatcher is the single claiming goroutine. Register ownership
+			// while claiming so cancellation/retry cannot race a new generation.
 			s.mu.Lock()
+			ok, e := s.claimSpeech(j, raw)
+			if e != nil || !ok {
+				s.mu.Unlock()
+				cancel()
+				break
+			}
 			s.cancel[j.ID] = cancel
 			recognize := s.recognize
 			s.mu.Unlock()
-			// Cancellation between the claim and cancel-map insertion is still observed here.
-			if latest, e := s.get(j.InstanceID, j.ID, j.Mode); e != nil || latest.Status != "processing" {
-				cancel()
-			}
-			text, duration, e := transcribeAudio(ctx, audio, j.Mode, j.Provider, j.Model, j.Language, recognize, func(done, total int) {
-				j.Stage = "transcribing"
-				j.Processed = done
-				j.Duration = total
-				j.DurationKnown = true
-				j.Progress = done * 99 / total
-				_, _ = s.save(j, "processing")
-			})
-			cancel()
-			s.mu.Lock()
-			delete(s.cancel, j.ID)
-			s.mu.Unlock()
-			j.Completed = nowISO()
-			if e == nil {
-				j.Status = "completed"
-				j.Stage = "completed"
-				j.Progress = 100
-				j.Text = text
-				j.Duration = duration
-				j.Processed = duration
-				j.DurationKnown = true
-			} else {
-				j.Status = "failed"
-				j.Stage = "failed"
-				j.ErrorCode, j.ErrorMessage = speechFailureReason(e)
-			}
-			ok, _ = s.save(j, "processing")
-			if ok {
-				s.mu.Lock()
-				if e == nil {
-					s.lastSuccess = j.Completed
-					s.lastFailure = ""
-				} else {
-					s.lastFailure = j.ErrorCode
-				}
-				s.mu.Unlock()
-				if s.s.diagnostics != nil {
-					level, code := "info", "speech.completed"
-					if e != nil {
-						level, code = "warn", "speech.failed"
-					}
-					s.s.diagnostics.record(level, "speech", code, "Resultado técnico de voz", Object{"instanceId": j.InstanceID, "details": Object{"provider": j.Provider, "mode": j.Mode, "reason": j.ErrorCode, "durationMs": j.Duration}})
-				}
-			}
-			// Dictation sources are short-lived; result remains readable.
-			if ok && j.Mode == "dictation" {
-				_, _ = s.s.store.db.Exec("UPDATE speech_jobs SET audio=NULL WHERE id=?", j.ID)
-			}
+			active++
+			activeBytes += size
+			running.Add(1)
+			go func(ctx context.Context, cancel context.CancelFunc, j SpeechJob, data []byte, size int64, r recognizer) {
+				defer running.Done()
+				defer func() { done <- size }()
+				s.processClaimedSpeech(ctx, cancel, j, data, r)
+			}(ctx, cancel, j, audio, size, recognize)
 		}
 	}
 }
+
+// Comparing the original body prevents a stale queued generation from
+// overwriting a cancel/retry cycle that happened between SELECT and claim.
+func (s *SpeechService) claimSpeech(j SpeechJob, oldBody string) (bool, error) {
+	j.Updated = nowISO()
+	b, e := json.Marshal(j)
+	if e != nil {
+		return false, e
+	}
+	r, e := s.s.store.db.Exec("UPDATE speech_jobs SET body=?,status='processing',updated=? WHERE id=? AND status='queued' AND body=?", string(b), time.Now().Unix(), j.ID, oldBody)
+	if e != nil {
+		return false, e
+	}
+	n, e := r.RowsAffected()
+	return n == 1, e
+}
+
+func (s *SpeechService) processClaimedSpeech(ctx context.Context, cancel context.CancelFunc, j SpeechJob, audio []byte, recognize recognizer) {
+	defer func() { cancel(); s.mu.Lock(); delete(s.cancel, j.ID); s.mu.Unlock() }()
+	// Cancellation between the claim and cancel-map insertion is still observed here.
+	if latest, e := s.get(j.InstanceID, j.ID, j.Mode); e != nil || latest.Status != "processing" {
+		cancel()
+	}
+	text, duration, e := transcribeAudioInSpool(ctx, s.s.dataDir, audio, j.Mode, j.Provider, j.Model, j.Language, recognize, func(done, total int) {
+		j.Stage = "transcribing"
+		j.Processed = done
+		j.Duration = total
+		j.DurationKnown = true
+		if total > 0 {
+			j.Progress = int(int64(done) * 99 / int64(total))
+		}
+		_, _ = s.save(j, "processing")
+	})
+	cancel()
+	j.Completed = nowISO()
+	if e == nil {
+		j.Status = "completed"
+		j.Stage = "completed"
+		j.Progress = 100
+		j.Text = text
+		j.Duration = duration
+		j.Processed = duration
+		j.DurationKnown = true
+	} else {
+		j.Status = "failed"
+		j.Stage = "failed"
+		j.ErrorCode, j.ErrorMessage = speechFailureReason(e)
+		if j.ErrorCode == "CLOUD_HTTP_429" {
+			s.mu.Lock()
+			s.providerCooldown = time.Now().Add(15 * time.Second)
+			s.mu.Unlock()
+		}
+	}
+	ok, _ := s.save(j, "processing")
+	if ok {
+		s.mu.Lock()
+		if e == nil {
+			s.lastSuccess = j.Completed
+			s.lastFailure = ""
+		} else {
+			s.lastFailure = j.ErrorCode
+		}
+		s.mu.Unlock()
+		if s.s.diagnostics != nil {
+			level, code := "info", "speech.completed"
+			if e != nil {
+				level, code = "warn", "speech.failed"
+			}
+			s.s.diagnostics.record(level, "speech", code, "Resultado técnico de voz", Object{"instanceId": j.InstanceID, "details": Object{"provider": j.Provider, "mode": j.Mode, "reason": j.ErrorCode, "durationMs": j.Duration}})
+		}
+	}
+	// Dictation sources are short-lived; result remains readable.
+	if ok && j.Mode == "dictation" {
+		_, _ = s.s.store.db.Exec("UPDATE speech_jobs SET audio=NULL WHERE id=?", j.ID)
+	}
+}
+
 func (s *SpeechService) action(w http.ResponseWriter, r *http.Request) {
 	scope, e := s.scope(r)
 	if e != nil {
@@ -916,6 +1018,18 @@ func (s *SpeechService) jobAction(w http.ResponseWriter, r *http.Request, scope,
 		var size int
 		if e = s.s.store.db.QueryRow("SELECT coalesce(length(audio),0) FROM speech_jobs WHERE id=?", id).Scan(&size); e != nil || size == 0 {
 			writeError(w, &ResponseError{410, "Source expired"})
+			return
+		}
+		s.admissionMu.Lock()
+		defer s.admissionMu.Unlock()
+		var pending int64
+		if e = s.s.store.db.QueryRow("SELECT coalesce(sum(length(audio)),0) FROM speech_jobs WHERE status IN ('queued','processing')").Scan(&pending); e != nil {
+			writeError(w, e)
+			return
+		}
+		if pending+int64(size) > speechPendingBudget() {
+			w.Header().Set("Retry-After", "15")
+			writeError(w, &ResponseError{429, "Speech pending audio storage capacity exhausted"})
 			return
 		}
 		old := j.Status

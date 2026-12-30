@@ -118,7 +118,10 @@ async function logout(){ await session.logout(); router.push('/login') }
 </template>
 <style scoped>
 .sidebar{display:flex;flex-direction:column;overflow:hidden}
-.sidebar-brand{height:var(--topbar);min-height:var(--topbar);flex:0 0 var(--topbar)}
+.sidebar-brand{height:var(--topbar);min-height:var(--topbar);flex:0 0 var(--topbar);justify-content:center}
+.sidebar-full-brand{width:min(188px,100%);min-width:0;display:flex;justify-content:center}
+.sidebar-full-brand :deep(.brand-mark){width:100%;min-width:0}
+.sidebar-full-brand :deep(.brand-mark img){width:100%;height:auto;max-width:100%;max-height:58px;object-fit:contain}
 .sidebar-compact-brand{display:none;width:34px;height:34px;object-fit:contain}
 .sidebar-toggle-desktop,.sidebar-toggle-mobile{flex:0 0 38px}
 .sidebar-toggle-mobile{display:none}

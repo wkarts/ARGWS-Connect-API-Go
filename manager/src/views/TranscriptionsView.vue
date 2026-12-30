@@ -28,8 +28,10 @@ const recordingSeconds = ref(0)
 const recordingLevel = ref(0)
 const recordingDb = ref(-60)
 const recordingSupported = computed(() => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined')
-const MAX_RECORDING_SECONDS = 60 * 60
-const DEFAULT_MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+const recordingBytes = ref(0)
+const recordingStoppedByBudget = ref(false)
+const DEFAULT_MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+const maxDurationSeconds = computed(() => Math.max(0, Number(workerHealth.value?.maxDurationSeconds) || 0))
 const maxUploadBytes = computed(() => {
   const value = Number(workerHealth.value?.maxUploadBytes)
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_MAX_UPLOAD_BYTES
@@ -202,7 +204,7 @@ function finishRecording() {
     return
   }
   setSelectedFile(new File([blob], `gravacao-${new Date().toISOString().replace(/[:.]/g, '-')}.${extension}`, { type: mimeType.split(';')[0] }))
-  success.value = 'Gravação concluída. Confira o áudio e envie para transcrever.'
+  success.value = recordingStoppedByBudget.value ? 'Gravação finalizada ao atingir a capacidade configurada. Confira o áudio antes de enviar.' : 'Gravação concluída. Confira o áudio e envie para transcrever.'
 }
 
 async function startRecording() {
@@ -225,7 +227,19 @@ async function startRecording() {
     recorder = new MediaRecorder(recordingStream, options)
     recordingChunks = []
     discardRecording = false
-    recorder.ondataavailable = (event) => { if (event.data.size) recordingChunks.push(event.data) }
+    recordingBytes.value = 0
+    recordingStoppedByBudget.value = false
+    recorder.ondataavailable = (event) => {
+      if (!event.data.size) return
+      recordingChunks.push(event.data)
+      recordingBytes.value += event.data.size
+      // Reserve room for the final MediaRecorder container chunk; never drop
+      // captured data. If the browser exceeds the budget, the upload reports it.
+      if (recorder?.state === 'recording' && recordingBytes.value >= Math.max(1,maxUploadBytes.value - 256*1024)) {
+        recordingStoppedByBudget.value = true
+        stopRecording(false)
+      }
+    }
     recorder.onerror = () => { error.value = 'O navegador interrompeu a gravação. Tente novamente.'; discardRecording = true }
     recorder.onstop = finishRecording
     recorder.start(1000)
@@ -234,8 +248,8 @@ async function startRecording() {
     recordingSeconds.value = 0
     startMeter(recordingStream)
     recordingTimer = window.setInterval(() => {
-      recordingSeconds.value += 1
-      if (recordingSeconds.value >= MAX_RECORDING_SECONDS) stopRecording(false)
+      if (!recordingPaused.value) recordingSeconds.value += 1
+      if (maxDurationSeconds.value > 0 && recordingSeconds.value >= maxDurationSeconds.value) { recordingStoppedByBudget.value = true; stopRecording(false) }
     }, 1000)
   } catch (cause) {
     stopRecordingResources()
@@ -442,12 +456,12 @@ onBeforeUnmount(() => {
         <PanelCard title="Novo áudio" description="Envie uma gravação para iniciar uma transcrição.">
           <div v-if="!recording" class="capture-actions">
             <button type="button" class="btn primary record-button" :disabled="busy || !recordingSupported" @click="startRecording"><AppIcon name="mic" :size="16" />Gravar áudio</button>
-            <span>Até 1 hora · medidor de volume em tempo real</span>
+            <span>Medidor de volume em tempo real · processamento em partes</span>
           </div>
           <div v-if="recording" class="recording-panel" role="status" aria-live="polite">
-            <div class="recording-heading"><span class="record-dot"></span><strong>{{ recordingPaused ? 'Gravação pausada' : 'Gravando áudio' }}</strong><time>{{ clock(recordingSeconds) }} / 60:00</time></div>
+            <div class="recording-heading"><span class="record-dot"></span><strong>{{ recordingPaused ? 'Gravação pausada' : 'Gravando áudio' }}</strong><time>{{ clock(recordingSeconds) }}<template v-if="maxDurationSeconds"> / {{ clock(maxDurationSeconds) }}</template></time></div>
             <div class="level-meter" aria-label="Nível do microfone"><span :style="{ width: `${recordingLevel * 100}%` }"></span></div>
-            <div class="recording-meta"><span>{{ recordingDb }} dB</span><span>{{ recordingPaused ? 'Retome quando quiser' : 'Fale normalmente perto do microfone' }}</span></div>
+            <div class="recording-meta"><span>{{ recordingDb }} dB</span><span>{{ formatSize(recordingBytes) }} · {{ recordingPaused ? 'Retome quando quiser' : 'Fale normalmente perto do microfone' }}</span></div>
             <div class="recording-controls"><button type="button" class="btn ghost compact" @click="togglePauseRecording"><AppIcon :name="recordingPaused ? 'mic' : 'pause'" :size="14" />{{ recordingPaused ? 'Continuar' : 'Pausar' }}</button><button type="button" class="btn primary compact" @click="stopRecording(false)"><AppIcon name="stop" :size="14" />Concluir gravação</button><button type="button" class="btn ghost compact danger-button" @click="stopRecording(true)"><AppIcon name="close" :size="14" />Descartar</button></div>
           </div>
           <div v-if="!recording" class="drop-zone" :class="{ selected: selectedFile }" role="button" tabindex="0" @click="openPicker" @keydown.enter="openPicker" @keydown.space.prevent="openPicker">
