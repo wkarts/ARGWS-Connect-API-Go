@@ -142,3 +142,11 @@ Testes sintéticos: duração e destino, concorrência/duplicidade, ACK correto/
 ### Recepção de vídeo por relays autenticados
 
 A referência Node mantém as rotas autenticadas oferecidas pela chamada, enquanto a versão Go anterior escolhia uma única rota na primeira confirmação. A versão 0.6.19 conserva até cinco rotas de vídeo registradas (três SCTP e duas FNA), deduplicadas, com um único contexto SRTP/replay. RTP de saída permanece em uma rota principal; SRTCP já protegido é enviado às rotas registradas. A simulação cobre recepção do quadro H.264 exclusivamente na rota secundária, rejeição de registro não autenticado e replay entre rotas, além do encerramento. Os contadores registrados de RTP, autenticação, quadros, duplicação e rotas permitem a homologação com o telefone sem registrar payload, chaves ou identidade do contato. Não há comprovação de recepção do vídeo real do telefone até o novo teste.
+
+## Candidato 0.6.20 — assistente de extensão Find Hub
+
+O assistente Windows x64 é compilado separadamente e incluído no Manager em Windows e Docker. Rota administrativa fixa, verificação SHA-256 dos bytes antes do envio, sem URL ou arquivo escolhido pelo cliente HTTP. O instalador não inclui código que coleta cookies, credenciais ou chaves Google; o operador escolhe explicitamente o ZIP autorizado que já possui, verifica a origem e ativa/recarrega no navegador. A instalação de arquivos não equivale a vincular a conta, e o ZIP não é distribuído por esta rota. O serviço próprio permanece em Go e não exige container extra.
+
+### Envio de mídia no teste da instância
+
+O formulário existente mantém validação do destinatário, permissões, instância conectada e ausência de consultas ao histórico. Adiciona imagem, vídeo, áudio de anexo ou nota de voz OGG/Opus, e documento; usa multipart nos endpoints existentes, sem converter arquivo em base64. Limite nativo 20 MiB. Testes cobrem formatos, destino exato, instância autenticada, um único POST de envio, ausência de histórico e as opções de áudio. Nenhum envio real foi feito.

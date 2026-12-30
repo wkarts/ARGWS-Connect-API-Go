@@ -116,6 +116,14 @@ const editableSection = computed(() => ['configuracao','integracoes','eventos'].
 function navigate(item: any) { void router.push({path:findHubPath(id.value,item.key),query:'transport' in item ? {transport:item.transport} : {}}) }
 async function saveEditor() { if(editor.value && !editor.value.busy) await editor.value.save() }
 
+const deployerBusy=ref(false)
+async function downloadDeployer() {
+  if (deployerBusy.value) return
+  deployerBusy.value=true;error.value=''
+  try { await connect.findHubDownloadDeployer() }
+  catch(e) { error.value=friendlyError(e,'Não foi possível baixar o assistente.') }
+  finally { deployerBusy.value=false }
+}
 const stamp = (value: any) => value ? new Date(value).toLocaleString('pt-BR') : 'Não disponível'
 const deviceType = (value: string) => ({
   BEACON:'Beacon', HEADPHONES:'Fone de ouvido', KEYS:'Chaves', WATCH:'Relógio', WALLET:'Carteira', BAG:'Bolsa',
@@ -348,6 +356,10 @@ onBeforeUnmount(() => { sequence++; stopStream() })
         <p v-if="auth?.cataloguePartial && nativePresentation.canRead" class="muted">Catálogo parcial: dispositivos anteriores são preservados.</p>
         <p v-if="!nativePresentation.canRead" class="muted">Ainda não há autorização verificada disponível para consulta. O login integrado não está implementado: o Google não disponibiliza uma API pública de catálogo pessoal para este tipo de aplicação. Uma integração que já tenha provisionamento legítimo e autorizado pode utilizar o contrato administrativo existente, mas esta tela não coleta senhas, cookies ou tokens Google.</p>
         <InstanceToken :instance-id="id" :instance-name="instance?.name || id" />
+      </PanelCard>
+      <PanelCard title="Assistente da extensão" description="Instalação local no Chrome ou Edge, sem cadastro em loja e sem alterar políticas do navegador.">
+        <button class="btn primary" type="button" :disabled="deployerBusy" @click="downloadDeployer"><AppIcon name="download" :size="16"/>{{ deployerBusy ? 'Baixando…' : 'Baixar instalador Windows da extensão' }}</button>
+        <p class="muted top-gap">Execute no computador que utiliza o navegador. Selecione o ZIP original da extensão de uma origem em que confia. O assistente prepara os arquivos; a ativação ou atualização permanece sob seu controle no navegador. Este download não vincula a conta Google nem habilita a captura de credenciais.</p>
       </PanelCard>
       <PanelCard title="Acessar sua conta no Google" description="Use o serviço oficial para localizar ou tocar seus próprios dispositivos autorizados.">
         <a class="btn primary" :href="officialFindHubUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Abrir Google Find Hub oficial</a>

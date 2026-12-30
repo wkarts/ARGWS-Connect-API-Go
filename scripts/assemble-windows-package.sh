@@ -15,6 +15,11 @@ go test -tags mlow -count=1 ./...
 go build -tags mlow -buildvcs=false -trimpath -ldflags='-s -w' -o "$(cygpath -m "$out")/ConnectApiGo.exe" ./cmd/connect-api
 test -f manager/dist/index.html
 cp -a manager/dist "$out/manager"
+# Native, non-elevated browser-extension installation helper. No browser
+# profiles or cookies are accessed; it installs an explicitly selected ZIP.
+mkdir -p "$out/manager/downloads"
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o "$(cygpath -m "$out")/manager/downloads/Connect-FindHub-Auth-Deploy.exe" ./cmd/findhub-extension-deployer
+(cd "$out/manager/downloads" && sha256sum Connect-FindHub-Auth-Deploy.exe > Connect-FindHub-Auth-Deploy.exe.sha256)
 cp -a licenses "$out/licenses"
 cp THIRD_PARTY_NOTICES.md "$out/"
 cp docs/WINDOWS.md "$out/LEIA-ME.md"

@@ -25,7 +25,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.19"
+const Version = "0.6.20"
 const maxBody = 30 << 20
 
 // Keep an explicit fan-out bound; the primary is part of this total.
@@ -654,6 +654,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /manager", s.managerView)
 	s.mux.HandleFunc("GET /manager/", s.managerView)
 	s.mux.HandleFunc("GET /v1/speech/catalog", s.speech.catalogAction)
+	s.mux.HandleFunc("GET /manager-api/v1/findhub/deployer", s.findHubDeployerDownload)
 	s.mux.HandleFunc("GET /manager-api/v1/embedding", s.embedding)
 	s.mux.HandleFunc("PUT /manager-api/v1/embedding", s.embedding)
 	for _, op := range []string{"snapshot", "statistics", "history", "archives", "export"} {

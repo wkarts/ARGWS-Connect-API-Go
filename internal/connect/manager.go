@@ -267,10 +267,7 @@ func (s *Server) managerView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dir := os.Getenv("MANAGER_DIR")
-	if dir == "" {
-		dir = "/usr/share/connect-manager"
-	}
+	dir := managerDirectory()
 	policy, e := s.embeddingSettings()
 	if e != nil {
 		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
@@ -294,7 +291,7 @@ func (s *Server) managerView(w http.ResponseWriter, r *http.Request) {
 	if rel == "" {
 		rel = "index.html"
 	}
-	if strings.Contains(rel, "\\") || strings.HasPrefix(rel, ".") || strings.Contains(rel, "/../") {
+	if strings.Contains(rel, "\\") || strings.HasPrefix(rel, ".") || strings.Contains(rel, "/../") || rel == "downloads" || strings.HasPrefix(rel, "downloads/") {
 		http.NotFound(w, r)
 		return
 	}

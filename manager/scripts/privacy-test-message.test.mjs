@@ -18,7 +18,7 @@ function load(name, deps = {}, globals = {}) {
   const source = read(name);
   const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
-  const context = { module, exports: module.exports, URL, AbortController, Buffer, Date,
+  const context = { module, exports: module.exports, URL, AbortController, Buffer, Date, FormData, File, Blob,
     require: key => { if (!(key in deps)) throw Error('Unexpected dependency: ' + key); return deps[key]; }, ...globals };
   vm.runInNewContext(code, context, { filename: name }); return module.exports;
 }
@@ -180,3 +180,54 @@ test('instance footer styling is scoped, uses the existing link tokens and keeps
   assert.match(style, /\.instance-card-action:disabled\s*\{[^}]*cursor:\s*not-allowed;/);
   assert.doesNotMatch(style, /#[0-9a-f]{3,8}\b/i);
 });
+
+test('media validation preserves arbitrary documents and distinguishes audio attachment from voice note', () => {
+  const file=(name,type,size=100)=>({name,type,size})
+  assert.deepEqual(JSON.parse(JSON.stringify(input.testMessageMedia(file('relatorio.xyz',''),'document',' legenda '))), {kind:'document',mime:'application/octet-stream',filename:'relatorio.xyz',caption:'legenda',voiceNote:false})
+  assert.equal(input.testMessageMedia(file('foto.jpg',''),'image').mime,'image/jpeg')
+  assert.equal(input.testMessageMedia(file('video.mp4','video/mp4'),'video').mime,'video/mp4')
+  assert.equal(input.testMessageMedia(file('som.mp3','audio/mpeg'),'audio','ignored').caption,'')
+  assert.equal(input.testMessageMedia(file('nota.opus',''),'audio','',true).voiceNote,true)
+  assert.equal(input.testMessageMedia(file('nota.ogg','application/ogg'),'audio','',true).mime,'audio/ogg')
+  assert.throws(()=>input.testMessageMedia(file('som.mp3','audio/mpeg'),'audio','',true),/OGG/)
+  assert.throws(()=>input.testMessageMedia(file('manual.pdf','application/pdf'),'image'))
+  assert.throws(()=>input.testMessageMedia(file('huge.bin','',20*1024*1024+1),'document'))
+  assert.throws(()=>input.testMessageMedia(file('empty.bin','',0),'document'))
+})
+test('test media is a single instance-scoped multipart send, no history and no auto retry', async () => {
+  const {current,requests}=currentSession({})
+  await current.loginAccess('fixture-global')
+  const cases=[
+    ['image','image/jpeg','fixture.jpg',false,'sendMedia'],
+    ['video','video/mp4','fixture.mp4',false,'sendMedia'],
+    ['document','application/octet-stream','fixture.bin',false,'sendMedia'],
+    ['audio','audio/mpeg','fixture.mp3',false,'sendWhatsAppAudio'],
+    ['audio','audio/ogg','fixture.ogg',true,'sendWhatsAppAudio'],
+  ]
+  for(const [kind,mime,name,voiceNote,endpoint] of cases) {
+    const file=new File(['synthetic bytes'],name,{type:mime})
+    const media=input.testMessageMedia(file,kind,'Legenda',voiceNote)
+    const before=requests.length
+    await current.sendTestMedia('i1','557596236940',file,media)
+    const calls=requests.slice(before)
+    assert.equal(calls.filter(r=>r.init.method==='POST').length,1)
+    assert.ok(calls.every(r=>r.init.method==='POST' || r.target.pathname==='/instance/fetchInstances'))
+    const {target,init}=requests.at(-1)
+    assert.equal(target.pathname,'/message/'+endpoint+'/Atendimento%20A')
+    assert.equal(init.headers.apikey,'fixture-instance-token')
+    assert.equal(init.headers['content-type'],undefined)
+    const form=init.body
+    assert.ok(form instanceof FormData)
+    assert.equal(form.get('number'),'557596236940')
+    assert.equal(form.get('mediatype'),kind)
+    assert.equal(form.get('mimetype'),mime)
+    assert.equal(form.get('fileName'),name)
+    assert.equal(await form.get('file').text(),'synthetic bytes')
+    if(kind==='audio') {
+      assert.equal(form.get('ptt'),voiceNote?'true':'false')
+      assert.equal(form.get('intent'),voiceNote?'voice_note':'attachment')
+      assert.equal(form.get('caption'),null)
+    } else assert.equal(form.get('caption'),'Legenda')
+  }
+  assert.ok(!requests.some(r=>/findMessages|findChats/.test(r.target.pathname)))
+})

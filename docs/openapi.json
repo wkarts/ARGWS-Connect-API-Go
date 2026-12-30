@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go",
-    "version": "0.6.19",
+    "version": "0.6.20",
     "description": "Contrato de referência: 290 de 302 operações implementadas ou adaptadas, 4 pendentes, 8 operações externas Meta desativadas (501). Cloud API interna usa WhatsMeow e token local; VoIP experimental habilitado com codec MLow, sem homologação real. Find Hub nativo experimental permite apenas catálogo autorizado; as 44 rotas externas de compatibilidade permanecem separadas."
   },
   "servers": [
@@ -12768,6 +12768,22 @@
         },
         "x-source-file": "src/api/routes/local-template.router.ts",
         "x-connect-go-status": "native-core"
+      }
+    },
+    "/manager-api/v1/findhub/deployer": {
+      "get": {
+        "tags": ["FindHub"],
+        "summary": "Baixar assistente local Windows para extensão Find Hub",
+        "operationId": "get_manager_api_findhub_deployer",
+        "description": "Download administrativo do EXE gerado durante a compilação; a integridade é verificada antes da entrega. O assistente instala apenas um ZIP selecionado explicitamente pelo operador, não coleta credenciais e não vincula a conta Google.",
+        "security": [{"apiKey": []}],
+        "responses": {
+          "200": {"description": "Executável Windows x64", "headers": {"X-Content-SHA256": {"schema": {"type": "string"}}}, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
+          "403": {"description": "Acesso administrativo exigido"},
+          "404": {"description": "Assistente não incluído nesta compilação"},
+          "503": {"description": "Integridade do assistente não confirmada"}
+        },
+        "x-connect-go-status": "native"
       }
     },
     "/manager-api/v1/embedding": {

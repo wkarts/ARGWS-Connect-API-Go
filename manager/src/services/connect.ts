@@ -1,4 +1,5 @@
 import { runtime } from '@/config/runtime'
+import type { TestMediaPayload } from './test-message-input'
 import { current } from './current'
 import { connect as service } from './service'
 import type {
@@ -103,6 +104,7 @@ export const connect = {
   messages: (id: string, ref = ''): Promise<Message[]> => invoke('messages', id, ref),
   groupInfo: (id: string, groupJid: string): Promise<any> => invoke('groupInfo', id, groupJid),
   sendText: (id: string, number: string, text: string): Promise<any> => invoke('sendText', id, number, text),
+  sendTestMedia: (id: string, number: string, file: File, media: TestMediaPayload): Promise<any> => invoke('sendTestMedia', id, number, file, media),
   sendStatus: (id: string, data: any, file?: File): Promise<any> => invoke('sendStatus', id, data, file),
   statuses: (id: string, page = 1, limit = 50): Promise<Message[]> => invoke('statuses', id, page, limit),
   statusViews: (id: string, statusId: string): Promise<{ id: string; count: number; viewers: Array<{ participant: string; status: string }> }> => invoke('statusViews', id, statusId),
@@ -150,6 +152,7 @@ export const connect = {
   findHubStream: (id: string, signal: AbortSignal, onEvent: (event: any) => void): Promise<void> => invoke('findHubStream', id, signal, onEvent),
   findHubBrowserAuth: (id: string, operation: 'start' | 'exchange' | 'complete' | 'cancel', data: any): Promise<any> => invoke('findHubBrowserAuth', id, operation, data),
   findHubDownloadHelper: (id: string): Promise<void> => invoke('findHubDownloadHelper', id),
+  findHubDownloadDeployer: (): Promise<void> => invoke('findHubDownloadDeployer'),
   findHubDisconnect: (id: string): Promise<any> => invoke('findHubDisconnect', id),
   findHubTraccar: (id: string, deviceId: string, method: 'GET' | 'PUT' | 'DELETE' = 'GET', data?: any): Promise<any> => invoke('findHubTraccar', id, deviceId, method, data),
   findHubAuthStart: (id: string, email: string): Promise<any> => invoke('findHubAuthStart', id, email),

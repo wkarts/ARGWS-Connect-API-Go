@@ -16,10 +16,14 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY docs ./docs
 RUN CGO_ENABLED=1 CGO_CFLAGS="-I/opt/connect-mlow/include" CGO_LDFLAGS="-L/opt/connect-mlow/lib" go build -tags mlow -buildvcs=false -trimpath -ldflags="-s -w" -o /out/connect-api ./cmd/connect-api
+# The deployer is a separate Windows executable, downloaded from Manager.
+# No Windows runtime or extra container is needed on the Docker server.
+RUN mkdir -p /out/findhub-downloads && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -H=windowsgui" -o /out/findhub-downloads/Connect-FindHub-Auth-Deploy.exe ./cmd/findhub-extension-deployer && (cd /out/findhub-downloads && sha256sum Connect-FindHub-Auth-Deploy.exe > Connect-FindHub-Auth-Deploy.exe.sha256)
 FROM alpine:3.23
 RUN apk add --no-cache ca-certificates tzdata ffmpeg && addgroup -S -g 10001 connect && adduser -S -D -H -u 10001 -G connect connect && mkdir -p /data && chown 10001:10001 /data
 COPY --from=build /out/connect-api /usr/local/bin/connect-api
 COPY --from=manager-build /manager/dist /usr/share/connect-manager
+COPY --from=build /out/findhub-downloads /usr/share/connect-manager/downloads
 COPY THIRD_PARTY_NOTICES.md /usr/share/doc/connect-api/THIRD_PARTY_NOTICES.md
 COPY licenses /usr/share/doc/connect-api/licenses
 USER 10001:10001

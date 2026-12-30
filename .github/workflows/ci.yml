@@ -115,6 +115,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $env:MANAGER_DIR = (Resolve-Path 'dist/windows-portable/manager').Path
+          $env:CONNECT_REQUIRE_FINDHUB_DEPLOYER = 'true'
           $env:FFMPEG_PATH = (Resolve-Path 'dist/windows-portable/bin/ffmpeg.exe').Path
           & $env:FFMPEG_PATH -version
           if ($LASTEXITCODE -ne 0) { throw 'FFmpeg failed' }

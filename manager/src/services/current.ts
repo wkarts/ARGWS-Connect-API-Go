@@ -1,6 +1,7 @@
 import { featureEnabled, runtime } from '@/config/runtime'
 import { parseRetryAfterSeconds } from './retry-after'
 import { whatsappDestination } from './whatsapp-destination'
+import type { TestMediaPayload } from './test-message-input'
 import * as normalize from './normalizers'
 import { integrationDefinitions } from './integration-definitions'
 import { VoiceMediaSession, type VoiceMediaCallbacks } from './voice-media'
@@ -423,6 +424,26 @@ export const current = {
     }))
   },
 
+  async sendTestMedia(id: string, number: string, file: File, media: TestMediaPayload) {
+    if (!file || file.size <= 0 || file.size > 20 * 1024 * 1024 || !['image','video','audio','document'].includes(media.kind)) throw new Error('Arquivo inválido ou acima do limite de mídia da API.')
+    const body = new FormData()
+    body.set('number', whatsappDestination(number))
+    body.set('mediatype', media.kind)
+    body.set('mimetype', media.mime)
+    body.set('fileName', media.filename)
+    body.set('file', file, media.filename)
+    if (media.kind === 'audio') {
+      body.set('intent', media.voiceNote ? 'voice_note' : 'attachment')
+      body.set('ptt', media.voiceNote ? 'true' : 'false')
+    } else if (media.caption) {
+      body.set('caption', media.caption)
+    }
+    const endpoint = media.kind === 'audio' ? 'sendWhatsAppAudio' : 'sendMedia'
+    return withInstance(id, async (_item, name, token) => api(`/message/${endpoint}/${encodeURIComponent(name)}`, {
+      method: 'POST', token, timeout: 100000, data: body,
+    }))
+  },
+
   async sendStatus(id: string, data: any, file?: File) {
     return withInstance(id, async (item, name, token) => api(`/message/sendStatus/${encodeURIComponent(name)}`, {
       method: 'POST',
@@ -668,6 +689,13 @@ export const current = {
     return withInstance(id, async (_item, name, token) => api<any>(`/findhub/auth/browser/${operation}/${encodeURIComponent(name)}`, {
       method: 'POST', token, data, timeout: operation === 'start' ? 135000 : operation === 'complete' ? 240000 : operation === 'exchange' ? 65000 : 45000,
     }))
+  },
+  async findHubDownloadDeployer() {
+    const response = await fetch(`${runtime.apiBaseUrl}/manager-api/v1/findhub/deployer`, {
+      credentials: 'same-origin', headers: { apikey: accessCode }, signal: AbortSignal.timeout(30000),
+    })
+    if (!response.ok) throw new CurrentApiError('Não foi possível baixar o assistente desta instalação.', response.status)
+    await downloadCurrentFile(response, 'Connect-FindHub-Auth-Deploy.exe', 'Não foi possível baixar o assistente.')
   },
   async findHubDownloadHelper(id: string) {
     return withInstance(id, async (_item, name, token) => {
