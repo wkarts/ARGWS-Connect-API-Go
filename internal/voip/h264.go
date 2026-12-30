@@ -145,6 +145,7 @@ type VideoFrame struct {
 // sequence before feeding it. Single-threaded by the media session.
 type H264Receiver struct {
 	initialized, seqInitialized, damaged, closed, fragment bool
+	awaitIDR                                               bool
 	timestamp                                              uint32
 	lastSeq                                                uint16
 	nalHeader                                              byte
@@ -161,7 +162,13 @@ func (r *H264Receiver) reset(ts uint32) {
 	r.frame = nil
 	r.parts = 0
 }
-func (r *H264Receiver) discard() { r.damaged = true; r.fragment = false; r.frame = nil; r.parts = 0 }
+func (r *H264Receiver) discard() {
+	r.damaged = true
+	r.awaitIDR = true
+	r.fragment = false
+	r.frame = nil
+	r.parts = 0
+}
 func (r *H264Receiver) add(b []byte, delimiter bool) bool {
 	n := len(b)
 	if delimiter {
@@ -194,6 +201,12 @@ func (r *H264Receiver) flush() *VideoFrame {
 			break
 		}
 	}
+	if r.awaitIDR && !key {
+		return nil
+	}
+	if key {
+		r.awaitIDR = false
+	}
 	return &VideoFrame{Timestamp: r.timestamp, Data: b, KeyFrame: key}
 }
 
@@ -216,8 +229,14 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 	if changed {
 		r.reset(ts)
 	}
+	// Loss in a previous timestamp must not permanently discard a new
+	// independently decodable IDR/SPS/PPS start. A gap inside this access
+	// unit is always fatal; dependent frames after a gap remain rejected.
 	if delta != 1 {
-		r.discard()
+		r.awaitIDR = true
+		if !changed || !keyH264RTPPayload(payload) {
+			r.discard()
+		}
 	}
 	if r.closed || r.damaged {
 		return nil

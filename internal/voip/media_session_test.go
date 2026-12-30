@@ -306,3 +306,130 @@ func TestMediaRequiresAuthenticatedRegistration(t *testing.T) {
 		t.Fatal("relay survived media close")
 	}
 }
+
+type subscriptionMediaRelay struct {
+	*mediaTestRelay
+	updates chan RelayStreams
+}
+
+func (r *subscriptionMediaRelay) UpdateStreams(s RelayStreams) error {
+	v, e := checkedStreams(s)
+	if e != nil {
+		return e
+	}
+	select {
+	case r.updates <- v:
+		return nil
+	default:
+		return ErrRelayBackpressure
+	}
+}
+func TestAuthenticatedVideoSourceCanChangeWithoutReplayReset(t *testing.T) {
+	cfgA, cfgB, callA, _ := mediaConfigFixture(t, true)
+	ra, rb := mediaPair()
+	registered := &subscriptionMediaRelay{mediaTestRelay: ra, updates: make(chan RelayStreams, 4)}
+	s, e := newMediaSession(context.Background(), callA, registered, cfgA, pcmFixture{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	peer, _ := mediaDevice(cfgB.OwnDevice)
+	own, _ := mediaDevice(cfgA.OwnDevice)
+	tx, _ := DeriveDeviceKey(cfgB.SendCallKey, peer)
+	rx, _ := DeriveDeviceKey(cfgB.ReceiveCallKey, own)
+	crypto, _ := NewSRTP(tx, rx, 4, 4)
+	packet := func(ssrc uint32, seq uint16, ts uint32, pt uint8, payload []byte) []byte {
+		raw, e := BuildRTP(RTPHeader{SSRC: ssrc, Sequence: seq, Timestamp: ts, PayloadType: pt, Marker: true}, payload)
+		if e != nil {
+			t.Fatal(e)
+		}
+		out, e := crypto.Protect(raw)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return out
+	}
+	bad := packet(99, 1, 3000, videoPT, []byte{0x65, 0x42})
+	bad[len(bad)-1] ^= 1
+	_ = rb.Send(bad)
+	untilMedia(t, func() bool { return s.Stats().Rejected > 0 })
+	if s.videoTarget.Load() != 0 {
+		t.Fatal("unauthenticated SSRC learned")
+	}
+	select {
+	case <-registered.updates:
+		t.Fatal("unauthenticated subscription update")
+	default:
+	}
+	// First authenticated but dependent frame must not switch playback.
+	_ = rb.Send(packet(99, 2, 6000, videoPT, []byte{0x41, 0x21}))
+	select {
+	case streams := <-registered.updates:
+		if streams.Peer[len(streams.Peer)-1] != 99 {
+			t.Fatal("authenticated stream not subscribed")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("subscription update missing")
+	}
+	time.Sleep(15 * time.Millisecond)
+	select {
+	case <-s.Video():
+		t.Fatal("new source switched on dependent frame")
+	default:
+	}
+	key := packet(99, 3, 9000, videoPT, []byte{0x65, 0x42})
+	_ = rb.Send(key)
+	select {
+	case f := <-s.Video():
+		if !f.KeyFrame || s.videoTarget.Load() != 99 {
+			t.Fatal("authenticated source did not lock on IDR")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("authenticated source not received")
+	}
+	// A replay cannot reset SRTP or emit another access unit.
+	before := s.Stats().Rejected
+	_ = rb.Send(key)
+	untilMedia(t, func() bool { return s.Stats().Rejected > before })
+	// A genuine newer authenticated sequence may carry a restarted RTP clock.
+	_ = rb.Send(packet(99, 4, 1000, videoPT, []byte{0x65, 0x43}))
+	select {
+	case f := <-s.Video():
+		if !f.KeyFrame || f.Timestamp != 1000 {
+			t.Fatal("authenticated camera restart not assembled")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("camera restart absent")
+	}
+	// An unknown RTX SSRC cannot attach to the selected stream.
+	before = s.Stats().Rejected
+	_ = rb.Send(packet(333, 1, 1000, videoRTX, []byte{0, 4, 0x65, 0x43}))
+	untilMedia(t, func() bool { return s.Stats().Rejected > before })
+}
+
+func TestVideoSenderReportCompoundAuthenticated(t *testing.T) {
+	now := time.Unix(1, 500_000_000)
+	p, e := SenderReportSDES(12, 90000, 5, 1200, now, []byte("fixture-cname"))
+	if e != nil || ValidateRTCP(p) != nil {
+		t.Fatal("compound RTCP invalid", e)
+	}
+	if p[1] != 200 || p[29] != 202 || binary.BigEndian.Uint32(p[8:12]) != 2208988801 || binary.BigEndian.Uint32(p[12:16]) != 0x80000000 || binary.BigEndian.Uint32(p[16:20]) != 90000 || binary.BigEndian.Uint32(p[20:24]) != 5 || binary.BigEndian.Uint32(p[24:28]) != 1200 || !bytes.Contains(p, []byte("fixture-cname")) {
+		t.Fatal("SR/SDES fields")
+	}
+	var a, b Keying
+	a.MasterKey[0] = 1
+	b.MasterKey[0] = 2
+	send, _ := NewSRTCP(a, b, 4)
+	recv, _ := NewSRTCP(b, a, 4)
+	wire, e := send.Protect(p)
+	if e != nil {
+		t.Fatal(e)
+	}
+	plain, e := recv.Unprotect(wire)
+	if e != nil || !bytes.Equal(plain, p) {
+		t.Fatal("SRTCP compound roundtrip", e)
+	}
+	if _, e = recv.Unprotect(wire); !errors.Is(e, ErrReplay) {
+		t.Fatal("SRTCP replay not rejected", e)
+	}
+}

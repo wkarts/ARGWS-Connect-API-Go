@@ -5,6 +5,7 @@ package voip
 import (
 	"encoding/binary"
 	"errors"
+	"time"
 )
 
 const maxPacket = 65536
@@ -118,6 +119,37 @@ func FullIntraRequest(sender, media uint32, seq uint8) []byte {
 	binary.BigEndian.PutUint32(b[12:16], media)
 	b[16] = seq
 	return b
+}
+
+// SenderReportSDES emits the standard RTCP compound SR+CNAME used by the
+// reference video driver. NTP and RTP clocks describe the same instant.
+// The caller protects the entire compound with the existing SRTCP context.
+func SenderReportSDES(sender, rtpTimestamp, packets, octets uint32, now time.Time, cname []byte) ([]byte, error) {
+	if sender == 0 || len(cname) == 0 || len(cname) > 255 || now.Unix() < 0 {
+		return nil, ErrPacket
+	}
+	sr := make([]byte, 28)
+	sr[0] = 0x80
+	sr[1] = 200
+	binary.BigEndian.PutUint16(sr[2:4], 6)
+	binary.BigEndian.PutUint32(sr[4:8], sender)
+	binary.BigEndian.PutUint32(sr[8:12], uint32(now.Unix()+2208988800))
+	binary.BigEndian.PutUint32(sr[12:16], uint32((uint64(now.Nanosecond())<<32)/1000000000))
+	binary.BigEndian.PutUint32(sr[16:20], rtpTimestamp)
+	binary.BigEndian.PutUint32(sr[20:24], packets)
+	binary.BigEndian.PutUint32(sr[24:28], octets)
+	// SDES chunk: SSRC, CNAME item, END then zero padding.
+	n := 8 + 2 + len(cname) + 1
+	n = (n + 3) &^ 3
+	sdes := make([]byte, n)
+	sdes[0] = 0x81
+	sdes[1] = 202
+	binary.BigEndian.PutUint16(sdes[2:4], uint16(n/4-1))
+	binary.BigEndian.PutUint32(sdes[4:8], sender)
+	sdes[8] = 1
+	sdes[9] = byte(len(cname))
+	copy(sdes[10:], cname)
+	return append(sr, sdes...), nil
 }
 
 // BuildRTPWithExtension adds an authenticated clear RTP extension. The

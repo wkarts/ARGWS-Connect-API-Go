@@ -83,7 +83,7 @@ func PlanMedia(signal SignalID, own, peer, verifiedAlias types.JID,
 	if _, err = checkedStreams(streams); err != nil {
 		return cfg, RelayStreams{}, err
 	}
-	cfg = MediaConfig{Signal: signal, OwnDevice: own, PeerDevice: peer, VerifiedPeerAlias: verifiedAlias, SendCallKey: send, ReceiveCallKey: recv, SelfAudio: self[0], PeerAudio: remote[0]}
+	cfg = MediaConfig{Signal: signal, OwnDevice: own, PeerDevice: peer, VerifiedPeerAlias: verifiedAlias, SendCallKey: send, ReceiveCallKey: recv, SelfAudio: self[0], PeerAudio: remote[0], Streams: streams}
 	if video {
 		cfg.SelfVideo = self[2]
 		cfg.PeerVideo = remote[2]

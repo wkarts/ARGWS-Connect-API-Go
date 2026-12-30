@@ -47,3 +47,16 @@ func TestH264MalformedAggregateAndBounds(t *testing.T) {
 		t.Fatal("oversized frame")
 	}
 }
+
+func TestH264NewIDRRecoversAfterPreviousTimestampGap(t *testing.T) {
+	var r H264Receiver
+	if f := r.Push([]byte{0x65, 1}, 100, true, 1); f == nil {
+		t.Fatal("initial IDR")
+	}
+	if f := r.Push([]byte{0x41, 2}, 200, true, 4); f != nil {
+		t.Fatal("dependent frame after gap")
+	}
+	if f := r.Push([]byte{0x65, 3}, 300, true, 7); f == nil || !f.KeyFrame {
+		t.Fatal("new IDR after previous gap")
+	}
+}
