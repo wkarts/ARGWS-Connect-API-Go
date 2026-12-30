@@ -8,6 +8,15 @@ export interface MiniDefinition { code: string; name: string; version: number; e
 export interface MiniSession { id: string; code: string; version: number; node: string; status: string; steps: number; expires: number; messageId?: string; action?: string }
 type Scope = { id: string; name: string }
 
+// The editor already renders "#". Accept a pasted/typed leading "#" once,
+// but keep any other invalid character visible for validation. Fold ASCII only.
+export function normalizeMiniCommandInput(value: string): string {
+  return value.replace(/^#/, '').replace(/[a-z]/g, letter => letter.toUpperCase())
+}
+export function validMiniCommandCode(code: string): boolean {
+  return code.length >= 1 && code.length <= 16 && !/[^A-Za-z0-9]/.test(code)
+}
+
 async function call<T>(instance: Scope, path: string, method = 'GET', body?: unknown): Promise<T> {
   const credential = getCurrentAccessCode()
   const token = await readInstanceToken(instance.id)
@@ -23,7 +32,7 @@ async function call<T>(instance: Scope, path: string, method = 'GET', body?: unk
     if (!res.ok) {
       if (res.status === 409) throw new Error('O recurso foi alterado. Atualize a lista antes de continuar.')
       if (res.status === 401 || res.status === 403) throw new Error('Acesso à instância negado.')
-      if (res.status === 400) throw new Error('Definição inválida. Confira códigos, opções, destino das etapas e se todas são alcançáveis sem ciclos.')
+      if (res.status === 400) throw new Error('Definição inválida. Use de 1 a 16 letras sem acentos ou números no comando. Confira as opções e os destinos das etapas.')
       throw new Error('Não foi possível concluir a operação com o miniaplicativo.')
     }
     return res.json() as Promise<T>

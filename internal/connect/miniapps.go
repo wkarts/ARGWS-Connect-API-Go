@@ -31,7 +31,10 @@ const (
 	miniInputAge           = 2 * time.Minute
 )
 
-var miniCodeRE = regexp.MustCompile(`^[0-9]{1,16}$`)
+var miniCodeRE = regexp.MustCompile(`^[A-Za-z0-9]{1,16}$`)
+
+// Revisions remain numeric; accepting letters in command IDs must not widen this path.
+var miniRevisionRE = regexp.MustCompile(`^[0-9]{1,16}$`)
 var miniNodeRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 
 type MiniAppOption struct {
@@ -81,6 +84,17 @@ type miniAppSession struct {
 	SelectedOption string             `json:"selectedOption,omitempty"`
 	Choices        []miniAppSelection `json:"choices,omitempty"`
 	Seen           []string           `json:"seen"`
+}
+
+// Validate before folding to avoid accepting Unicode confusables or punctuation.
+// Canonical ASCII uppercase provides a single definition/revision ID across
+// case-sensitive and case-insensitive database collations. Numeric IDs (even
+// leading zeroes) remain byte-for-byte unchanged.
+func miniCanonicalCode(code string) (string, bool) {
+	if !miniCodeRE.MatchString(code) {
+		return "", false
+	}
+	return strings.ToUpper(code), true
 }
 
 func miniText(v string, max int) bool {
@@ -320,16 +334,26 @@ func (s *Server) miniDefinitionsAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := r.PathValue("code")
+	if code != "" {
+		var valid bool
+		code, valid = miniCanonicalCode(code)
+		if !valid {
+			writeError(w, bad("invalid mini-app code: use 1 to 16 ASCII letters or digits"))
+			return
+		}
+	}
 	if r.Method == "PUT" {
 		var d MiniAppDefinition
 		if e := miniDecode(w, r, &d); e != nil {
 			writeError(w, e)
 			return
 		}
-		if d.Code != code {
+		canonical, valid := miniCanonicalCode(d.Code)
+		if !valid || canonical != code {
 			writeError(w, bad("mini-app code mismatch"))
 			return
 		}
+		d.Code = canonical
 		if e := validateMiniDefinition(d); e != nil {
 			writeError(w, e)
 			return
@@ -343,7 +367,7 @@ func (s *Server) miniDefinitionsAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ver := r.PathValue("version"); ver != "" {
-		if !miniCodeRE.MatchString(code) || !miniCodeRE.MatchString(ver) {
+		if code == "" || !miniRevisionRE.MatchString(ver) {
 			writeError(w, bad("invalid mini-app revision"))
 			return
 		}
@@ -525,8 +549,10 @@ func miniInput(m Message) (command, choice, stanza string) {
 	if ext := asObject(body["extendedTextMessage"]); txt == "" && ext != nil {
 		txt = str(ext, "text")
 	}
-	if strings.HasPrefix(txt, "#") && miniCodeRE.MatchString(txt[1:]) {
-		return txt[1:], "", ""
+	if strings.HasPrefix(txt, "#") {
+		if code, valid := miniCanonicalCode(txt[1:]); valid {
+			return code, "", ""
+		}
 	}
 	// Only actual button/list responses with a provider message reference.
 	if n := asObject(body["interactiveResponseMessage"]); n != nil {

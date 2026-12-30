@@ -195,7 +195,7 @@
           "Miniaplicativos locais"
         ],
         "summary": "Salvar nova revisão",
-        "description": "Versão zero cria a definição; edição exige a versão corrente, sem alterar a anterior. Código é o comando recebido com prefixo #. Etapas alcançáveis, sem ciclos, ações simbólicas apenas em terminais.",
+        "description": "Versão zero cria a definição; edição exige a versão corrente, sem alterar a anterior. Código de 1 a 16 letras ASCII ou dígitos, armazenado em maiúsculas. Informe sem # na rota e JSON; o contato envia # seguido do comando inteiro. Maiúsculas e minúsculas identificam o mesmo código. Etapas alcançáveis, sem ciclos, ações simbólicas apenas em terminais.",
         "x-connect-go-status": "native-core",
         "parameters": [
           {
@@ -214,7 +214,7 @@
             "schema": {
               "type": "string",
               "maxLength": 16,
-              "pattern": "^[0-9]{1,16}$"
+              "pattern": "^[A-Za-z0-9]{1,16}$"
             }
           }
         ],
@@ -263,7 +263,7 @@
           "Miniaplicativos locais"
         ],
         "summary": "Consultar revisão imutável",
-        "description": "Sem efeito sobre sessão existente.",
+        "description": "Código alfanumérico sem # (insensível à caixa); versão numérica. Sem efeito sobre sessão existente.",
         "x-connect-go-status": "native-core",
         "parameters": [
           {
@@ -282,7 +282,7 @@
             "schema": {
               "type": "string",
               "maxLength": 16,
-              "pattern": "^[0-9]{1,16}$"
+              "pattern": "^[A-Za-z0-9]{1,16}$"
             }
           },
           {
@@ -530,7 +530,7 @@
           "code": {
             "type": "string",
             "maxLength": 16,
-            "pattern": "^[0-9]{1,16}$"
+            "pattern": "^[A-Za-z0-9]{1,16}$"
           },
           "name": {
             "type": "string",
@@ -599,7 +599,7 @@
           "code": {
             "type": "string",
             "maxLength": 16,
-            "pattern": "^[0-9]{1,16}$"
+            "pattern": "^[A-Za-z0-9]{1,16}$"
           },
           "version": {
             "type": "integer",
