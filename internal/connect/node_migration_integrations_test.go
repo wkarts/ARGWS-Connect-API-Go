@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestImportedMetaCompatibilityRequiresExplicitActivation(t *testing.T) {
+func TestImportedMetaWebhookRequiresExplicitActivation(t *testing.T) {
 	t.Setenv("META_COMPAT_ENABLED", "true")
 	s, _ := setup(t)
 	// This test checks persistence and authorization only. Stop all outbound
@@ -50,20 +50,20 @@ func TestImportedMetaCompatibilityRequiresExplicitActivation(t *testing.T) {
 		return v
 	}
 	cfg := read("migrated-fixture-token")
-	if cfg["enabled"] != false || cfg["migrationRequiresActivation"] != true || cfg["webhookUrl"] != "https://fixture.invalid/graph" {
+	if cfg["enabled"] != true || cfg["webhookEnabled"] != false || cfg["migrationRequiresActivation"] != true || cfg["webhookUrl"] != "https://fixture.invalid/graph" {
 		t.Fatal("migrated config lost or activated")
 	}
 	want(t, s, "GET", "/compat/meta/migrated", "other-fixture-token", "", 401)
 	want(t, s, "PUT", "/compat/meta/migrated", "migrated-fixture-token", `{"webhookUrl":"https://fixture.invalid/revised"}`, 200)
-	if cfg = read("migrated-fixture-token"); cfg["enabled"] != false {
-		t.Fatal("URL update silently enabled facade")
+	if cfg = read("migrated-fixture-token"); cfg["enabled"] != true || cfg["webhookEnabled"] != false {
+		t.Fatal("URL update silently enabled outbound webhook")
 	}
 	req := httptest.NewRequest("POST", "/graph/v20.0/5511999991234/messages", strings.NewReader("{}"))
 	req.Header.Set("Authorization", "Bearer migrated-fixture-token")
 	req.SetPathValue("version", "v20.0")
 	req.SetPathValue("phoneNumberId", "5511999991234")
-	if _, e = s.graphAuthorize(req); e == nil {
-		t.Fatal("disabled migrated Graph authorization allowed")
+	if _, e = s.graphAuthorize(req); e != nil {
+		t.Fatal("native Graph must not require webhook activation", e)
 	}
 	m := Message{Key: Object{"id": "fixture-in", "remoteJid": "5511999997777@s.whatsapp.net", "fromMe": false}, Timestamp: 1730000000, Message: json.RawMessage(`{"conversation":"synthetic"}`), MessageType: "conversation"}
 	s.graphEvent(i, Event{Name: "messages.upsert", Message: &m})
@@ -72,7 +72,7 @@ func TestImportedMetaCompatibilityRequiresExplicitActivation(t *testing.T) {
 		t.Fatal("disabled webhook queued")
 	}
 	want(t, s, "PUT", "/compat/meta/migrated", "migrated-fixture-token", `{"enabled":true}`, 200)
-	if cfg = read("migrated-fixture-token"); cfg["enabled"] != true || cfg["migrationRequiresActivation"] != false {
+	if cfg = read("migrated-fixture-token"); cfg["enabled"] != true || cfg["webhookEnabled"] != true || cfg["migrationRequiresActivation"] != false {
 		t.Fatal("explicit activation not applied")
 	}
 	if _, e = s.graphAuthorize(req); e != nil {

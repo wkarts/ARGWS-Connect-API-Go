@@ -246,7 +246,7 @@ func (s *Server) graphMediaAuthorize(r *http.Request) (Instance, error) {
 			continue
 		}
 		cfg, _, x := s.graphState(i)
-		if x != nil || !boolv(cfg, "enabled") {
+		if x != nil || !graphRequestEnabled(cfg) {
 			continue
 		}
 		if _, x = s.graphIdentity(i); x == nil {
@@ -332,7 +332,7 @@ func (s *Server) graphGetMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg, _, e := s.graphState(i)
-	if e != nil || !boolv(cfg, "enabled") {
+	if e != nil || !graphRequestEnabled(cfg) {
 		writeError(w, unauthorized())
 		return
 	}
@@ -363,7 +363,7 @@ func (s *Server) graphDownloadMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg, _, e := s.graphState(i)
-	if e != nil || !boolv(cfg, "enabled") {
+	if e != nil || !graphRequestEnabled(cfg) {
 		writeError(w, sql.ErrNoRows)
 		return
 	}

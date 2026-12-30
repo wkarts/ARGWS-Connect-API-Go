@@ -177,11 +177,11 @@ func (r *SocketRuntime) emit(i Instance, e Event) {
 			if ns != nil {
 				_ = ns.To(socket.Room("instance:"+i.ID)).Emit(e.Name, payload)
 			}
+			_ = r.io.To(socket.Room("instance:"+i.ID)).Emit(e.Name, payload)
 		}
 	}
 	if strings.EqualFold(os.Getenv("WEBSOCKET_GLOBAL_EVENTS"), "true") {
 		_ = r.io.To(socket.Room("admin")).Emit(e.Name, payload)
-		_ = r.io.To(socket.Room("instance:"+i.ID)).Emit(e.Name, payload)
 	}
 }
 func (r *SocketRuntime) close() { r.io.Close(nil) }

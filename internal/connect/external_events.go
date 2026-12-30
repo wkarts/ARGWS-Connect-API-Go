@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/md5"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -34,13 +35,19 @@ type EventRuntime struct {
 
 func newEvents(s *Server) *EventRuntime { return &EventRuntime{s: s} }
 func externalEnabled(p string) bool {
+	if p == "websocket" {
+		return nativeDefaultEnabled("WEBSOCKET_ENABLED")
+	}
 	return strings.EqualFold(os.Getenv(strings.ToUpper(p)+"_ENABLED"), "true")
 }
 func (s *Server) eventConfig(instance, p string) (Object, error) {
 	var cipher string
 	e := s.store.db.QueryRow("SELECT cipher FROM external_event_config WHERE instance_id=? AND provider=?", instance, p).Scan(&cipher)
+	if errors.Is(e, sql.ErrNoRows) {
+		return Object{"enabled": p == "websocket" && externalEnabled("websocket")}, nil
+	}
 	if e != nil {
-		return Object{"enabled": false}, nil
+		return nil, e
 	}
 	return s.bots.decrypt("event:"+instance+":"+p, cipher)
 }

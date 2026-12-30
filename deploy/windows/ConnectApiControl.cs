@@ -99,7 +99,7 @@ namespace ConnectApiGo.Windows {
         readonly TableLayoutPanel table=new TableLayoutPanel();
         readonly Dictionary<string,TextBox> edits=new Dictionary<string,TextBox>();
         readonly ComboBox database=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},speechProvider=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
-        readonly CheckBox s3=new CheckBox(),rabbit=new CheckBox(),auto=new CheckBox(),showKey=new CheckBox(),voip=new CheckBox(),speech=new CheckBox(),dictation=new CheckBox(),websocket=new CheckBox(),cloudMeta=new CheckBox(),findHubNative=new CheckBox();
+        readonly CheckBox s3=new CheckBox(),rabbit=new CheckBox(),auto=new CheckBox(),showKey=new CheckBox(),voip=new CheckBox(),speech=new CheckBox(),dictation=new CheckBox(),websocket=new CheckBox(),findHubNative=new CheckBox();
         readonly Label status=new Label(),note=new Label();
         readonly FlowLayoutPanel actions=new FlowLayoutPanel();
         readonly Button browse=new Button{Text="Escolher pasta",AutoSize=true};
@@ -126,11 +126,11 @@ namespace ConnectApiGo.Windows {
             database.SelectedIndexChanged+=(o,e)=>DatabaseFields();DatabaseFields();
             AddEdit("LISTEN_ADDR","IP e porta","127.0.0.1:8080");
             AddEdit("SERVER_URL","URL pública (opcional)","");
-            AddEdit("WHATSAPP_DEVICE_NAME","Nome do dispositivo WhatsApp","Connect|API");
+            AddEdit("WHATSAPP_DEVICE_NAME","Nome do dispositivo WhatsApp (opcional)","");
             var path=AddEdit("DATA_DIR","Diretório de dados",Path.Combine(Native.Root,"data"));
             auto.Text="Restaurar sessões ao iniciar";auto.AutoSize=true;AddText("Inicialização",auto);
             voip.Text="Habilitar chamadas WhatsApp (áudio e vídeo, experimental)";voip.AutoSize=true;AddText("Chamadas",voip);
-            speech.Text="Habilitar transcrição por API de IA";speech.AutoSize=true;AddText("Transcrição",speech);
+            speech.Text="Transcrição por API de IA (requer credencial)";speech.AutoSize=true;AddText("Transcrição",speech);
             dictation.Text="Habilitar ditado (usa a transcrição)";dictation.AutoSize=true;AddText("",dictation);
             speechProvider.Items.AddRange(new object[]{"openai","google"});speechProvider.SelectedIndex=0;AddText("Provedor de transcrição",speechProvider);
             AddEdit("SPEECH_MODEL","Modelo de transcrição (opcional)","");
@@ -138,8 +138,8 @@ namespace ConnectApiGo.Windows {
             AddEdit("SPEECH_OPENAI_API_KEY","Chave OpenAI (secreta)","").UseSystemPasswordChar=true;
             AddEdit("SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON","Conta Google JSON (secreta)","").UseSystemPasswordChar=true;
             websocket.Text="Habilitar eventos Socket.IO";websocket.AutoSize=true;AddText("Eventos",websocket);
-            cloudMeta.Text="Habilitar Cloud API interna (compatibilidade Graph)";cloudMeta.AutoSize=true;AddText("WhatsApp Cloud",cloudMeta);
-            findHubNative.Text="Habilitar catálogo nativo Find Hub (experimental)";findHubNative.AutoSize=true;AddText("Google Find Hub",findHubNative);
+            AddText("WhatsApp Cloud",new Label{Text="API Graph interna nativa, disponível junto à API REST",AutoSize=true});
+            findHubNative.Text="Catálogo nativo Find Hub (experimental; requer vínculo autorizado)";findHubNative.AutoSize=true;AddText("Google Find Hub",findHubNative);
             var key=AddEdit("AUTHENTICATION_API_KEY","Chave administrativa","");
             key.UseSystemPasswordChar=true;
             var keyActions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill};
@@ -207,13 +207,12 @@ namespace ConnectApiGo.Windows {
             DatabaseFields();
             s3.Checked=Value("S3_ENABLED")=="true";rabbit.Checked=Value("RABBITMQ_ENABLED")=="true";
             auto.Checked=Value("AUTO_CONNECT")!="false";
-            voip.Checked=Value("CONNECT_NATIVE_VOIP_ENABLED")!="false" && Value("ZAPO_VOIP_ENABLED")!="false";
-            speech.Checked=Value("SPEECH_ENABLED")=="true";
-            dictation.Checked=Value("DICTATION_ENABLED")!="false";
+            voip.Checked=EnabledDefault("CONNECT_NATIVE_VOIP_ENABLED") && EnabledDefault("ZAPO_VOIP_ENABLED");
+            speech.Checked=EnabledDefault("SPEECH_ENABLED");
+            dictation.Checked=EnabledDefault("DICTATION_ENABLED");
             speechProvider.SelectedIndex=Value("SPEECH_PROVIDER")=="google"?1:0;
-            websocket.Checked=Value("WEBSOCKET_ENABLED")=="true";
-            cloudMeta.Checked=Value("META_COMPAT_ENABLED")=="true";
-            findHubNative.Checked=Value("FINDHUB_NATIVE_ENABLED")=="true";
+            websocket.Checked=EnabledDefault("WEBSOCKET_ENABLED");
+            findHubNative.Checked=EnabledDefault("FINDHUB_NATIVE_ENABLED");
             RefreshStatus();
         }
         void DatabaseFields(){
@@ -224,6 +223,7 @@ namespace ConnectApiGo.Windows {
             if(!configured && database.SelectedIndex==1 && edits["DATABASE_SCHEMA"].Text=="")edits["DATABASE_SCHEMA"].Text="connect_api_go";
         }
         string Value(string key){object o;return values.TryGetValue(key,out o)?Convert.ToString(o):"";}
+        bool EnabledDefault(string key){string v=Value(key).Trim();return v.Length==0 || String.Equals(v,"true",StringComparison.OrdinalIgnoreCase);}
         Dictionary<string,string> Snapshot() {
             var result=new Dictionary<string,string>();
             foreach(var kv in edits) {
@@ -231,7 +231,7 @@ namespace ConnectApiGo.Windows {
                 if(kv.Key=="DATABASE_CONNECTION_URI" && database.SelectedIndex==0)continue;
                 if(kv.Key=="DATABASE_SCHEMA" && (database.SelectedIndex==0 || configured))continue;
                 string text=kv.Value.Text.Trim();
-                if(text.Length==0 && kv.Key!="AUTHENTICATION_API_KEY" && kv.Key!="ALLOWED_PRIVATE_HOSTS" && kv.Key!="S3_BUCKET" && kv.Key!="S3_REGION")continue;
+                if(text.Length==0 && kv.Key!="AUTHENTICATION_API_KEY" && kv.Key!="WHATSAPP_DEVICE_NAME" && kv.Key!="ALLOWED_PRIVATE_HOSTS" && kv.Key!="S3_BUCKET" && kv.Key!="S3_REGION")continue;
                 if(text.Length==0 && configured && kv.Key=="AUTHENTICATION_API_KEY")continue;
                 result.Add(kv.Key,text);
             }
@@ -243,7 +243,6 @@ namespace ConnectApiGo.Windows {
             result["DICTATION_ENABLED"]=dictation.Checked?"true":"false";
             result["SPEECH_PROVIDER"]=speechProvider.SelectedIndex==1?"google":"openai";
             result["WEBSOCKET_ENABLED"]=websocket.Checked?"true":"false";
-            result["META_COMPAT_ENABLED"]=cloudMeta.Checked?"true":"false";
             result["FINDHUB_NATIVE_ENABLED"]=findHubNative.Checked?"true":"false";
             result["S3_ENABLED"]=s3.Checked?"true":"false";
             result["RABBITMQ_ENABLED"]=rabbit.Checked?"true":"false";

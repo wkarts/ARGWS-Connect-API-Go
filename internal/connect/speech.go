@@ -71,7 +71,7 @@ func speechConfig() (bool, string, string, bool) {
 	if flag == "" {
 		flag = os.Getenv("TRANSCRIPTION_ENABLED")
 	}
-	enabled := strings.EqualFold(flag, "true")
+	enabled := strings.TrimSpace(flag) == "" || strings.EqualFold(strings.TrimSpace(flag), "true")
 	p, m := os.Getenv("SPEECH_PROVIDER"), os.Getenv("SPEECH_MODEL")
 	if p == "" {
 		p = "openai"

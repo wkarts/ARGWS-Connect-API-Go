@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -28,11 +27,12 @@ func (s *Server) graphIdentity(i Instance) (graphIdentity, error) {
 	return graphIdentity{p, p, p}, nil
 }
 func (s *Server) graphEnabled() bool {
-	return strings.EqualFold(os.Getenv("META_COMPAT_ENABLED"), "true")
+	// Graph is the internal REST-compatible facade, not an optional external integration.
+	return true
 }
 
-// Existing installations without a per-instance record retain the global
-// facade behavior. An imported or explicitly disabled instance fails closed.
+// The local API is native. Imported outbound webhook destinations remain
+// disabled until explicitly approved. An intentional instance opt-out is preserved.
 func (s *Server) graphState(i Instance) (Object, string, error) {
 	var u, raw sql.NullString
 	e := s.store.db.QueryRow("SELECT c.url,m.body FROM instances i LEFT JOIN meta_compat c ON c.instance_id=i.id LEFT JOIN manager_settings m ON m.key=? WHERE i.id=?", graphConfigKey(i.ID), i.ID).Scan(&u, &raw)
@@ -49,6 +49,17 @@ func (s *Server) graphState(i Instance) (Object, string, error) {
 		}
 	}
 	return cfg, u.String, nil
+}
+func graphRequestEnabled(cfg Object) bool {
+	if boolv(cfg, "coreDisabled") {
+		return false
+	}
+	if boolv(cfg, "migrationRequiresActivation") {
+		// Do not force activation of a migrated webhook to use the local API;
+		// preserve a source instance that explicitly disabled compatibility.
+		return boolv(cfg, "sourceEnabled")
+	}
+	return boolv(cfg, "enabled")
 }
 func (s *Server) graphWebhookURL(i Instance) string {
 	cfg, u, e := s.graphState(i)
@@ -104,6 +115,9 @@ func (s *Server) graphConfig(w http.ResponseWriter, r *http.Request) {
 			cfg["enabled"] = enabled
 			if enabled {
 				delete(cfg, "migrationRequiresActivation")
+				delete(cfg, "coreDisabled")
+			} else {
+				cfg["coreDisabled"] = true
 			}
 		}
 		raw, e := json.Marshal(cfg)
@@ -129,7 +143,7 @@ func (s *Server) graphConfig(w http.ResponseWriter, r *http.Request) {
 			writeError(w, e)
 			return
 		}
-		if !boolv(cfg, "enabled") && s.graphMediaTickets != nil {
+		if !graphRequestEnabled(cfg) && s.graphMediaTickets != nil {
 			s.graphMediaTickets.revokeInstance(i.ID)
 		}
 	}
@@ -137,7 +151,7 @@ func (s *Server) graphConfig(w http.ResponseWriter, r *http.Request) {
 	if u != "" {
 		webhook = u
 	}
-	write(w, 200, Object{"enabled": s.graphEnabled() && boolv(cfg, "enabled"), "instanceName": i.Name, "provider": i.Integration, "phoneNumberId": id.Phone, "businessAccountId": id.Business, "displayPhoneNumber": id.Display, "graphUrl": strings.TrimRight(s.serverURL, "/") + "/graph", "webhookUrl": webhook, "migrationRequiresActivation": boolv(cfg, "migrationRequiresActivation")})
+	write(w, 200, Object{"enabled": graphRequestEnabled(cfg), "webhookEnabled": boolv(cfg, "enabled") && u != "", "instanceName": i.Name, "provider": i.Integration, "phoneNumberId": id.Phone, "businessAccountId": id.Business, "displayPhoneNumber": id.Display, "graphUrl": strings.TrimRight(s.serverURL, "/") + "/graph", "webhookUrl": webhook, "migrationRequiresActivation": boolv(cfg, "migrationRequiresActivation")})
 }
 func (s *Server) graphAuthorize(r *http.Request) (Instance, error) {
 	return s.graphAuthorizeScoped(r, false)
@@ -167,7 +181,7 @@ func (s *Server) graphAuthorizeScoped(r *http.Request, business bool) (Instance,
 			continue
 		}
 		cfg, _, stateErr := s.graphState(i)
-		if stateErr != nil || !boolv(cfg, "enabled") {
+		if stateErr != nil || !graphRequestEnabled(cfg) {
 			continue
 		}
 		id, e := s.graphIdentity(i)

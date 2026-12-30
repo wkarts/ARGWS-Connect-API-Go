@@ -211,6 +211,19 @@ async function withInstance<T>(ref: string, fn: (item: any, name: string, token:
   return fn(item, name, token)
 }
 
+// Native WhatsMeow readiness is negotiated with the running Go service, not
+// the legacy Node provider table. Keep the backend authoritative for call state.
+async function requireNativeCallCapability(name: string, token: string, video = false) {
+  const caps = await api<CallCapabilities>(`/call/capabilities/${encodeURIComponent(name)}`, { token })
+  if (!caps?.audio || (video && (!caps.video || caps.videoCodec !== 'h264'))) {
+    const message = caps?.reason === 'codec-unavailable'
+      ? 'O binário não inclui o codec de mídia nativo.'
+      : video ? 'Vídeo indisponível nesta instância.' : 'Chamadas indisponíveis nesta instância.'
+    throw new CurrentApiError(message, 409)
+  }
+  if (caps.connected === false) throw new CurrentApiError('A instância WhatsApp está desconectada.', 409)
+}
+
 function statusForm(data: any, file?: File, number?: string) {
   const form = new FormData()
   if (number) form.append('number', number)
@@ -395,7 +408,7 @@ export const current = {
 
   async sendText(id: string, number: string, text: string) {
     return withInstance(id, async (_item, name, token) => api(`/message/sendText/${encodeURIComponent(name)}`, {
-      method: 'POST', token, data: { number: whatsappDestination(number), text },
+      method: 'POST', token, timeout: 100000, data: { number: whatsappDestination(number), text },
     }))
   },
 
@@ -455,7 +468,7 @@ export const current = {
   async calls(id: string): Promise<WhatsAppCall[]> {
     return withInstance(id, async (item, name, token) => {
       const provider = normalize.normalizeProvider(item.integration)
-      if (!normalize.providerCapabilities(provider).calls) return []
+      if (provider !== 'WHATSAPP-WHATSMEOW' && !normalize.providerCapabilities(provider).calls) return []
       return normalize.calls(await api<any>(`/call/list/${encodeURIComponent(name)}`, { token }))
     })
   },
@@ -467,7 +480,8 @@ export const current = {
   async offerCall(id: string, number: string, callDuration?: number, isVideo = false) {
     return withInstance(id, async (item, name, token) => {
       const provider = normalize.normalizeProvider(item.integration)
-      if (!normalize.providerCapabilities(provider).calls) throw new CurrentApiError('Este provider não oferece chamadas nesta versão.', 409)
+      if (provider === 'WHATSAPP-WHATSMEOW') await requireNativeCallCapability(name, token, isVideo)
+      else if (!normalize.providerCapabilities(provider).calls) throw new CurrentApiError('Este provider não oferece chamadas nesta versão.', 409)
       const duration = Number(callDuration || 0)
       return api(`/call/offer/${encodeURIComponent(name)}`, {
         method: 'POST', token, data: { number: String(number).replace(/\D/g, ''), ...(duration > 0 ? { callDuration: duration } : {}), ...(isVideo ? { isVideo: true } : {}) },
@@ -478,7 +492,7 @@ export const current = {
   async callAction(id: string, action: 'accept' | 'reject' | 'end' | 'mute', data: any = {}) {
     return withInstance(id, async (item, name, token) => {
       const provider = normalize.normalizeProvider(item.integration)
-      if (!normalize.providerCapabilities(provider).calls) throw new CurrentApiError('Este provider não oferece chamadas nesta versão.', 409)
+      if (provider !== 'WHATSAPP-WHATSMEOW' && !normalize.providerCapabilities(provider).calls) throw new CurrentApiError('Este provider não oferece chamadas nesta versão.', 409)
       return api(`/call/${action}/${encodeURIComponent(name)}`, { method: 'POST', token, data })
     })
   },
@@ -486,7 +500,8 @@ export const current = {
   async voiceMedia(id: string, callId: string, callbacks: VoiceMediaCallbacks = {}) {
     return withInstance(id, async (item, name, token) => {
       const provider = normalize.normalizeProvider(item.integration)
-      if (!normalize.providerCapabilities(provider).voice) throw new CurrentApiError('Áudio de chamada não está disponível neste provider.', 409)
+      if (provider === 'WHATSAPP-WHATSMEOW') await requireNativeCallCapability(name, token)
+      else if (!normalize.providerCapabilities(provider).voice) throw new CurrentApiError('Áudio de chamada não está disponível neste provider.', 409)
       const mediaToken = token || accessCode
       if (!mediaToken) throw new CurrentApiError('A sessão atual não possui autorização para o áudio da chamada.', 409)
       const session = new VoiceMediaSession({ apiBaseUrl: runtime.apiBaseUrl, instanceName: name, callId, token: mediaToken }, callbacks)

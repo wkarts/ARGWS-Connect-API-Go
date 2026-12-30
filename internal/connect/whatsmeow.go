@@ -375,8 +375,11 @@ func (w *WA) cancelConnection() {
 func (w *WA) State() string {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	if w.client != nil && w.client.IsLoggedIn() {
+	if w.client != nil && w.client.IsLoggedIn() && w.client.IsConnected() {
 		return "open"
+	}
+	if w.state == "open" {
+		return "close"
 	}
 	return w.state
 }
@@ -602,7 +605,7 @@ func (w *WA) Close() error {
 func (w *WA) clientOpen() (*whatsmeow.Client, error) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	if w.closed || w.client == nil || !w.client.IsLoggedIn() {
+	if w.closed || w.client == nil || !w.client.IsLoggedIn() || !w.client.IsConnected() {
 		return nil, ErrDisconnected
 	}
 	return w.client, nil
@@ -740,6 +743,12 @@ func (w *WA) Send(ctx context.Context, op string, r Request) (Message, error) {
 	j, e := jid(target)
 	if e != nil {
 		return Message{}, e
+	}
+	if op != "sendReaction" && op != "sendStatus" {
+		j, e = resolveSendRecipient(ctx, j, c.Store.LIDs.GetLIDForPN, c.IsOnWhatsApp)
+		if e != nil {
+			return Message{}, e
+		}
 	}
 	if r.Presence != "" && op != "sendStatus" {
 		switch r.Presence {
@@ -884,7 +893,7 @@ func (w *WA) Send(ctx context.Context, op string, r Request) (Message, error) {
 	}
 	res, e := c.SendMessage(ctx, j, msg)
 	if e != nil {
-		return Message{}, e
+		return Message{}, classifySendFailure(e)
 	}
 	m, e := messageObject(res.ID, j.String(), true, res.Sender.String(), res.Timestamp, msg)
 	m.Status = "PENDING"

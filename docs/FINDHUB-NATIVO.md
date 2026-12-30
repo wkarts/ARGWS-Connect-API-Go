@@ -1,6 +1,6 @@
 # Find Hub nativo em Go — implementação incremental
 
-O canal `GOOGLE-FIND-HUB` oferece dois modos separados: adaptador externo existente e catálogo nativo experimental opt-in. Não há coleta de posições nesta etapa.
+O canal `GOOGLE-FIND-HUB` oferece dois modos separados: adaptador externo existente e catálogo nativo experimental disponível por padrão. Não há coleta de posições nesta etapa.
 
 ## Componentes nativos já implementados
 
@@ -45,9 +45,9 @@ paridade REST e testes com conta/dispositivos autorizados. Até a homologação,
 não marcar o adaptador externo como nativo, não ativar coleta na inicialização
 nem habilitar localização sem autorização. O catálogo abaixo já está encaminhado pela API e Manager, sem afirmar paridade do canal completo.
 
-## Catálogo autorizado por instância (experimental, opt-in)
+## Catálogo autorizado por instância (experimental, inscrição autorizada)
 
-`FINDHUB_NATIVE_ENABLED=true` habilita somente o modo de catálogo nativo. O Configurador Windows e Compose incluem a opção; o adaptador externo permanece separado. Criar `POST /instance/create` com `integration:"GOOGLE-FIND-HUB", findHubMode:"native"` cria um vínculo local fechado, sem chamada ao Google. Não ativa localização, som, tracking, FCM ou login em navegador. Sem credenciais válidas, não há catálogo disponível.
+O modo de catálogo nativo está disponível por padrão; `FINDHUB_NATIVE_ENABLED=false` o desativa. O Configurador Windows e Compose incluem a opção; o adaptador externo permanece separado. Criar `POST /instance/create` com `integration:"GOOGLE-FIND-HUB", findHubMode:"native"` cria um vínculo local fechado, sem chamada ao Google. Não ativa localização, som, tracking, FCM ou login em navegador. Sem credenciais válidas, não há catálogo disponível.
 
 O administrador, por TLS direto ou loopback HTTP sem cabeçalhos de encaminhamento, pode iniciar `POST /findhub/auth/start/{instanceName}` com `email`; recebe desafio de uso único, válido dez minutos. `POST /findhub/auth/import/{instanceName}` exige `sessionId`, `bridgeToken`, a mesma `email`, `androidId`, `accountToken` e `authorizedAccount:true` de uma inscrição previamente autorizada. Esta etapa não implementa obtenção de credenciais Google, captura de cookies, troca de artefatos do navegador, chaves de localização ou contorno de desafios de integridade. Não aceita dados FCM/sharedKey não utilizados. Não envie credenciais por chat, logs ou conexões intermediárias não verificadas.
 

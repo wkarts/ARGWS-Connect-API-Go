@@ -113,6 +113,10 @@ func mergeServiceConfig(old, patch map[string]string) (map[string]string, error)
 		values[key] = value
 	}
 	for key, value := range patch {
+		// Legacy configurators may still send this setting. The internal facade is native.
+		if key == "META_COMPAT_ENABLED" {
+			continue
+		}
 		switch key {
 		case "META_BUSINESS_ENABLED", "META_INSTANCES_JSON", "WA_BUSINESS_VERSION", "WA_BUSINESS_TOKEN_WEBHOOK", "META_WEBHOOK_APP_SECRET":
 			return nil, errors.New("external Meta provider is not supported; use internal Cloud API compatibility")
@@ -167,5 +171,12 @@ func serviceConfigInfo(cfg map[string]string) map[string]any {
 			fields[key] = value
 		}
 	}
+	for _, key := range []string{"CONNECT_NATIVE_VOIP_ENABLED", "ZAPO_VOIP_ENABLED", "SPEECH_ENABLED", "DICTATION_ENABLED", "WEBSOCKET_ENABLED", "FINDHUB_NATIVE_ENABLED"} {
+		if strings.TrimSpace(fields[key]) == "" {
+			fields[key] = "true"
+		}
+	}
+	fields["META_COMPAT_ENABLED"] = "true"
+	fields["WHATSAPP_DEVICE_NAME"] = connect.DeviceName(cfg["WHATSAPP_DEVICE_NAME"])
 	return map[string]any{"configured": cfg != nil, "fields": fields, "api_key_configured": len(cfg["AUTHENTICATION_API_KEY"]) >= 16}
 }

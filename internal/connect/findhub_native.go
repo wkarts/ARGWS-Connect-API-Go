@@ -10,7 +10,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -57,7 +56,7 @@ type nativeFindHubAccount struct {
 type nativeFindHubLister func(context.Context, string, string, string) (findhub.CatalogueResult, error)
 
 func nativeFindHubEnabled() bool {
-	return strings.EqualFold(os.Getenv("FINDHUB_NATIVE_ENABLED"), "true")
+	return nativeDefaultEnabled("FINDHUB_NATIVE_ENABLED")
 }
 func secureNativeFindHubRequest(r *http.Request) bool {
 	if r.TLS != nil {

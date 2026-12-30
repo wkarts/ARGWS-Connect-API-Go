@@ -61,7 +61,7 @@ async function send() {
     if (!active) return
     text.value = ''; feedback.value = 'Envio solicitado com sucesso. A entrega depende da conexão e das regras do WhatsApp.'
   } catch (e) {
-    if (active) error.value = `${friendlyError(e)} Não houve reenvio automático; confira o destinatário antes de tentar novamente.`
+    if (active) error.value = `${(e as { name?: string })?.name === 'AbortError' ? 'O envio não foi confirmado dentro do prazo. Confira o estado da mensagem.' : friendlyError(e)} Não houve reenvio automático; confira o destinatário antes de tentar novamente.`
   } finally { if (active) busy.value = false }
 }
 function keydown(event: KeyboardEvent) {

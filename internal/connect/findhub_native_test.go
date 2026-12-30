@@ -23,7 +23,8 @@ func nativeWant(t *testing.T, s *Server, method, path, token, body string, statu
 	return w.Body.Bytes()
 }
 func TestNativeFindHubCatalogueAccountBoundary(t *testing.T) {
-	t.Setenv("FINDHUB_NATIVE_ENABLED", "true")
+	t.Setenv("FINDHUB_NATIVE_ENABLED", "")
+	t.Setenv("FINDHUB_UPSTREAM_URL", "")
 	s, _ := setup(t)
 	count := 0
 	s.nativeCatalogue = func(_ context.Context, email, id, token string) (findhub.CatalogueResult, error) {
@@ -36,7 +37,7 @@ func TestNativeFindHubCatalogueAccountBoundary(t *testing.T) {
 		}
 		return findhub.CatalogueResult{Devices: []findhub.Device{{GoogleDeviceID: "fixture-two", Name: "Outro dispositivo", DeviceType: "KEYS"}}, Failures: []findhub.CatalogueFailure{{Selector: findhub.CatalogFastPair, StatusCode: 429}}}, nil
 	}
-	b := nativeWant(t, s, "POST", "/instance/create", adminKey, `{"instanceName":"native","token":"native-fixture-token","integration":"GOOGLE-FIND-HUB","findHubMode":"native"}`, 201)
+	b := nativeWant(t, s, "POST", "/instance/create", adminKey, `{"instanceName":"native","token":"native-fixture-token","integration":"GOOGLE-FIND-HUB"}`, 201)
 	if !strings.Contains(string(b), nativeFindHubMode) || count != 0 {
 		t.Fatal("native creation attempted provider call")
 	}

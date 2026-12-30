@@ -73,11 +73,11 @@
   ],
   "transcription": [
     "MANAGER_FEATURE_TRANSCRIPTION",
-    false
+    true
   ],
   "dictation": [
     "DICTATION_ENABLED",
-    false
+    true
   ],
   "pusher": [
     "PUSHER_ENABLED",

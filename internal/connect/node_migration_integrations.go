@@ -59,8 +59,8 @@ func nodeChatwootConfig(row Object) (Object, error) {
 func graphConfigKey(instance string) string { return "meta-compat:" + instance }
 
 // Preserve the source URL separately in meta_compat; the instance-specific
-// disabled flag prevents both Graph sends and webhook deliveries until
-// the operator explicitly enables this imported configuration.
+// disabled flag prevents outbound webhook deliveries until explicitly approved.
+// Local Graph requests retain the source instance’s authorization state.
 func nodeMetaCompat(row Object) (Object, error) {
 	if _, ok := row["enabled"].(bool); !ok {
 		return nil, errors.New("invalid source Meta compatibility flag")

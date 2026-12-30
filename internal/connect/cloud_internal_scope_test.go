@@ -18,6 +18,8 @@ func TestCloudInternalScope(t *testing.T) {
 	t.Setenv("META_WEBHOOK_APP_SECRET", "synthetic")
 	t.Setenv("WA_BUSINESS_TOKEN_WEBHOOK", "synthetic")
 	s, f, _ := graphFixture(t)
+	// Even an obsolete installer-generated false flag cannot disable the native API.
+	t.Setenv("META_COMPAT_ENABLED", "false")
 	if _, e := s.metaHTTPRequest(context.Background(), "GET", "/fixture", "fixture-only", "", nil); !errors.Is(e, ErrUnsupported) {
 		t.Fatal("external HTTP transport still available")
 	}
@@ -58,5 +60,34 @@ func TestDeviceNameDefaultAndCustom(t *testing.T) {
 		if got := DeviceName(input); got != want {
 			t.Fatalf("name %q != %q", got, want)
 		}
+	}
+}
+
+func TestNativeDefaultsAndExternalIsolation(t *testing.T) {
+	for _, key := range []string{"WEBSOCKET_ENABLED", "FINDHUB_NATIVE_ENABLED", "SPEECH_ENABLED", "TRANSCRIPTION_ENABLED", "DICTATION_ENABLED", "SPEECH_OPENAI_API_KEY", "SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON", "PUSHER_ENABLED", "RABBITMQ_ENABLED", "SQS_ENABLED", "S3_ENABLED"} {
+		t.Setenv(key, "")
+	}
+	t.Setenv("SPEECH_PROVIDER", "openai")
+	if !externalEnabled("websocket") || !nativeFindHubEnabled() {
+		t.Fatal("native resources require opt-in")
+	}
+	enabled, _, _, ready := speechConfig()
+	if !enabled || ready {
+		t.Fatal("speech capability must be present without pretending credentials configured")
+	}
+	for _, p := range []string{"pusher", "rabbitmq", "sqs"} {
+		if externalEnabled(p) {
+			t.Fatal("external provider enabled by default", p)
+		}
+	}
+	if s3Enabled() {
+		t.Fatal("external storage enabled by default")
+	}
+	t.Setenv("WEBSOCKET_ENABLED", "false")
+	t.Setenv("FINDHUB_NATIVE_ENABLED", "false")
+	t.Setenv("SPEECH_ENABLED", "false")
+	enabled, _, _, _ = speechConfig()
+	if externalEnabled("websocket") || nativeFindHubEnabled() || enabled {
+		t.Fatal("explicit optional feature opt-out ignored")
 	}
 }

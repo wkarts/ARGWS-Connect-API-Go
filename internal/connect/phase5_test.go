@@ -11,12 +11,11 @@ import (
 )
 
 func TestSocketIOEngineV4ScopedPolling(t *testing.T) {
-	t.Setenv("WEBSOCKET_ENABLED", "true")
-	t.Setenv("WEBSOCKET_GLOBAL_EVENTS", "true")
+	t.Setenv("WEBSOCKET_ENABLED", "")
+	t.Setenv("WEBSOCKET_GLOBAL_EVENTS", "false")
 	s, _ := setup(t)
 	create(t, s, "one", "one-token")
 	create(t, s, "two", "two-token")
-	want(t, s, "POST", "/websocket/set/one", "one-token", `{"websocket":{"enabled":true,"events":["MESSAGES_UPSERT"]}}`, 201)
 	// Emit before a namespace is connected: must not create an unauthenticated namespace.
 	i, _ := s.store.Get("one")
 	s.enqueue(i, Event{Name: "messages.upsert", Data: Object{"fixture": "early"}})
