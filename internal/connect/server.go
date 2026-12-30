@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.17"
+const Version = "0.6.18"
 const maxBody = 30 << 20
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
@@ -336,7 +336,7 @@ func (s *Server) event(i Instance, e Event) {
 			phase := str(v, "phase")
 			outcome := str(v, "outcome")
 			callID := str(v, "callId")
-			allowed := map[string]bool{"recipient": true, "offer-build": true, "offer-prepared": true, "offer-ack": true, "caller-preaccept": true, "remote-preaccept": true, "remote-accept": true, "remote-accept-unmatched": true, "remote-reject": true, "remote-terminate": true, "relay-latency": true, "initial-transport": true, "relay-plan": true, "relay-candidates": true, "relay-dial": true, "relay-registration": true, "media-initialization": true, "end-signal": true}
+			allowed := map[string]bool{"recipient": true, "offer-build": true, "offer-prepared": true, "offer-ack": true, "caller-preaccept": true, "remote-preaccept": true, "remote-accept": true, "remote-accept-unmatched": true, "remote-reject": true, "remote-terminate": true, "relay-latency": true, "initial-transport": true, "relay-plan": true, "relay-candidates": true, "relay-dial": true, "relay-registration": true, "media-initialization": true, "video-receive": true, "end-signal": true}
 			if allowed[phase] && (outcome == "ok" || outcome == "failed") && len(callID) <= 128 {
 				level := "info"
 				if outcome == "failed" {
@@ -361,6 +361,13 @@ func (s *Server) event(i Instance, e Event) {
 				if phase == "media-initialization" {
 					if b, ok := v["video"].(bool); ok {
 						details["video"] = b
+					}
+				}
+				if phase == "video-receive" {
+					for _, key := range []string{"videoRTP", "videoAuthenticated", "videoAuthFailed", "videoFrames", "videoFramesQueued", "videoRTX", "videoFeedback"} {
+						if n, ok := v[key].(uint64); ok && n <= 1<<40 {
+							details[key] = n
+						}
 					}
 				}
 				if phase == "relay-candidates" {

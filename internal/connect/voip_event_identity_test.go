@@ -30,7 +30,7 @@ func TestVerifiedCallAliasIsSameDeviceAndNotRejection(t *testing.T) {
 	meta := func(d types.JID) types.BasicCallMeta {
 		return types.BasicCallMeta{From: d, CallCreator: id.Creator, CallID: id.Call, Timestamp: time.Now()}
 	}
-	if !tracker.observe("reject", meta(b)) || !tracker.observe("reject", meta(aliasB)) || r.call.Snapshot().State != voip.Ringing {
+	if !tracker.observe("reject-busy", meta(b)) || !tracker.observe("reject-busy", meta(aliasB)) || r.call.Snapshot().State != voip.Ringing {
 		t.Fatal("same device reject counted twice")
 	}
 	accept := waBinary.Node{Tag: "accept", Attrs: waBinary.Attrs{"call-id": id.Call, "call-creator": id.Creator}}

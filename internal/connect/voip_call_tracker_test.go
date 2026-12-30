@@ -104,3 +104,33 @@ func TestIncomingOfferBound(t *testing.T) {
 		t.Fatal("expired offer retained")
 	}
 }
+
+func TestExplicitRemoteDeclineStopsRingingWhileBusyIsPerDevice(t *testing.T) {
+	for _, event := range []string{"reject", "reject-busy", "reject-unavailable"} {
+		t.Run(event, func(t *testing.T) {
+			tracker, r, id, a, b := outgoingFixture(t)
+			tracker.acknowledge(id.Call, voip.RelayAck{}, nil)
+			meta := func(d types.JID) types.BasicCallMeta {
+				return types.BasicCallMeta{From: d, CallCreator: id.Creator, CallID: id.Call}
+			}
+			if !tracker.observe(event, meta(a)) {
+				t.Fatal("verified reject refused")
+			}
+			if event == "reject" {
+				if r.call.Snapshot().State != voip.Ended || r.call.Snapshot().Reason != "rejected" {
+					t.Fatal("explicit decline must stop ringing at once")
+				}
+				if tracker.observe("accept", meta(b)) {
+					t.Fatal("late accept resurrected ended call")
+				}
+			} else {
+				if r.call.Snapshot().State != voip.Ringing {
+					t.Fatal("single companion's busy/unavailable must not end call")
+				}
+				if !tracker.observe(event, meta(b)) || r.call.Snapshot().State != voip.Ended {
+					t.Fatal("all offered devices rejected, should be terminal")
+				}
+			}
+		})
+	}
+}

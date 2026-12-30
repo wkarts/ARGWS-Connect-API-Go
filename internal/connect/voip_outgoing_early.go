@@ -125,6 +125,9 @@ func (w *WA) startOutgoingEarly(client *whatsmeow.Client, t *waCallTracker, sign
 			return
 		}
 		cfg, streams, e := voip.PlanMedia(signal, signal.Creator, peer, types.JID{}, key, key, video)
+		if e == nil && video {
+			cfg, streams = expandNativeVideoPlan(job.ctx, client, cfg, offered)
+		}
 		clear(cfg.SendCallKey[:])
 		clear(cfg.ReceiveCallKey[:])
 		if e != nil {

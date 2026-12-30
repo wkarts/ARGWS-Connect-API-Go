@@ -72,7 +72,7 @@ func (c *NovaClient) fetch(ctx context.Context, token string, selector Catalog) 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept-Language", "en-US")
-	req.Header.Set("User-Agent", "ConnectApiGo/0.6.17")
+	req.Header.Set("User-Agent", "ConnectApiGo/0.6.18")
 	resp, err := c.client.Do(req)
 	if err != nil {
 		result.err = errors.New("Find Hub catalogue unavailable")

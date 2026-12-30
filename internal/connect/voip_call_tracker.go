@@ -259,7 +259,11 @@ func (t *waCallTracker) observeLocked(event string, meta types.BasicCallMeta) bo
 		return true
 	case "reject", "reject-busy", "reject-unavailable":
 		r.rejected[r.canonicalDevice(meta.From)] = true
-		if len(r.rejected) != len(r.allowedDevices) && selected.IsEmpty() {
+		// Node reference: only busy/unavailable is per-device. A verified
+		// explicit decline (including the provider's empty reason) ends the
+		// outgoing call, otherwise the API keeps ringing after the phone
+		// has declined. The selected-device guard above remains unchanged.
+		if (event == "reject-busy" || event == "reject-unavailable") && len(r.rejected) != len(r.allowedDevices) && selected.IsEmpty() {
 			return true
 		}
 		if state.State == voip.Connecting || state.State == voip.Active {

@@ -67,7 +67,7 @@ const recentEnded = computed(() => calls.value.filter(call => !isCallActive(call
 const progressTone = new CallProgressTone()
 const rejectsIncoming = computed(() => Boolean(instanceSettings.value?.rejectCall))
 const mediaReady = computed(() => mediaState.value === 'ready')
-const activeVideoCall = computed(() => calls.value.find((call) => call.callId === mediaCallId.value))
+const activeVideoCall = computed(() => calls.value.find((call) => call.callId === mediaCallId.value && isCallActive(call)))
 const videoTitle = computed(() => activeVideoCall.value ? callName(activeVideoCall.value) : 'Chamada de vídeo')
 const videoAvatar = computed(() => activeVideoCall.value ? callAvatar(activeVideoCall.value) : undefined)
 const videoInitial = computed(() => videoTitle.value.trim().slice(0, 1).toUpperCase() || 'C')
@@ -290,9 +290,8 @@ async function attachVideo(callId: string, preparation: VideoMediaPreparation) {
         }
       },
       onError: message => { if (current()) mediaError.value = message },
-      // The video provider already emits an explicit terminal close when the
-      // call ends. Do not let a delayed calls-list snapshot close healthy
-      // media before that authoritative signal arrives.
+      // The provider close and a fresh, explicit terminal call snapshot are
+      // both authoritative. Generation checks protect a newer media session.
       onCallEnded: () => { if (current()) closeMedia() },
       onRemoteRecovery: () => { if (current()) remoteVideoRecovering.value = true },
       onRemoteFrame: () => {
@@ -369,7 +368,7 @@ function requestRemoteVideo() {
 
 function endVideoCall() {
   const call = activeVideoCall.value
-  if (call) void action(call, 'end')
+  if (call && isCallActive(call)) void action(call, 'end')
   else closeMedia()
 }
 
@@ -430,36 +429,45 @@ async function loadCalls(silent = false) {
   if (!silent) loading.value = true
   if (!silent) error.value = ''
   try {
-    const details = await connect.connection(instanceId).catch(() => instanceDetails.value)
-    if (!current()) return
-    const result = supportsCalls.value ? await connect.calls(instanceId) : []
+    // The call list is the authoritative state, not a connection-details
+    // request or the lifetime of the video WebSocket. A slow details
+    // request must not delay cancel/terminate detection.
+    // Keep this read independent of UI refresh capability loading so a
+    // transient capabilities error cannot look like an empty call list.
+    if (!supportsCalls.value && !mediaCallId.value) {
+      if (current()) calls.value = []
+      return
+    }
+    const result = await connect.calls(instanceId)
     // A snapshot requested before the current media was attached cannot end it.
     if (!current()) return
-    instanceDetails.value = details
     calls.value = result
-    const ringing = result.some(call => call.callId === mediaCallId.value && call.direction === 'outgoing' && isCallActive(call) && (call.raw?.providerState === 'ringing' || (!nativeWhatsMeow.value && call.state === 'ringing')))
+    const mediaCall = result.find(call => call.callId === mediaCallId.value)
+    const ringing = !!mediaCall && mediaCall.direction === 'outgoing' && isCallActive(mediaCall) && (mediaCall.raw?.providerState === 'ringing' || (!nativeWhatsMeow.value && mediaCall.state === 'ringing'))
     if (ringing) progressTone.start(); else progressTone.stop()
+    // Explicit terminal status always wins, including when a video socket
+    // still reports ready, during a pending action, or before its media
+    // ticket has arrived. Never attach media from a terminal snapshot.
+    if (mediaCallId.value && mediaCall && !isCallActive(mediaCall)) {
+      closeMedia()
+      return
+    }
     if (pendingNativeMedia?.instanceId === instanceId) {
       const pending = pendingNativeMedia
       const active = result.find(call => call.callId === pending.callId)
-      if (active?.raw?.mediaReady === true) {
+      if (active && isCallActive(active) && active.raw?.mediaReady === true) {
         pendingNativeMedia = undefined
         void attachMedia(pending.callId, pending.preparation)
         return
       }
     }
     void loadContacts()
-    if (mediaCallId.value && !busy.value) {
-      const current = calls.value.find((call) => call.callId === mediaCallId.value)
-      if (current && isCallActive(current)) mediaCallMissingSince = 0
-      // An established video socket is tied directly to the provider's
-      // onCallEnded event. The calls list is only a UI snapshot and may
-      // briefly report a terminal/missing state while the media plane is
-      // still carrying the same call. Keep the existing bounded fallback for
-      // voice and for video that has already failed to attach.
-      else if (videoSession && (videoState.value === 'ready' || videoState.value === 'connecting')) mediaCallMissingSince = 0
-      else if (current) closeMedia()
-      else {
+    if (mediaCallId.value) {
+      if (mediaCall && isCallActive(mediaCall)) mediaCallMissingSince = 0
+      else if (!busy.value) {
+        // A successful fresh but empty snapshot may briefly lag a newly
+        // offered call. Use the same bounded grace for audio and video.
+        // HTTP errors never count as an empty snapshot.
         mediaCallMissingSince ||= Date.now()
         if (Date.now() - mediaCallMissingSince >= MEDIA_CALL_MISSING_GRACE_MS) closeMedia()
       }
@@ -574,6 +582,16 @@ async function action(call: WhatsAppCall, next: 'accept' | 'reject' | 'end' | 'm
   }
 }
 
+function canAcceptCall(call: WhatsAppCall) {
+  if (!isCallActive(call) || call.direction !== 'incoming') return false
+  return nativeWhatsMeow.value ? call.raw?.canAccept === true : (!call.isVideo || call.state.toLowerCase().includes('ring'))
+}
+
+function canRejectCall(call: WhatsAppCall) {
+  if (!isCallActive(call) || call.direction !== 'incoming') return false
+  return nativeWhatsMeow.value ? call.raw?.canReject === true : true
+}
+
 function callDirection(call: WhatsAppCall) {
   if (call.direction === 'incoming') return 'Recebida'
   if (call.direction === 'outgoing') return 'Efetuada'
@@ -677,10 +695,10 @@ onBeforeUnmount(() => {
                 <small v-if="mediaCallId===call.callId">{{ mediaLabel }}</small>
               </div>
               <div class="call-actions">
-                <button v-if="call.direction==='incoming' && (!call.isVideo || call.state.toLowerCase().includes('ring'))" class="btn primary compact" :disabled="busy || (call.isVideo && !supportsVideo)" @click="action(call,'accept')">{{ call.isVideo ? 'Atender com vídeo' : 'Atender com áudio' }}</button>
+                <button v-if="canAcceptCall(call)" class="btn primary compact" :disabled="busy || (call.isVideo && !supportsVideo)" @click="action(call,'accept')">{{ call.isVideo ? 'Atender com vídeo' : 'Atender com áudio' }}</button>
                 <button v-if="call.isVideo && mediaCallId===call.callId && videoStream && !videoModalOpen" class="btn ghost compact" @click="openVideoModal">Abrir vídeo</button>
                 <button v-if="call.isVideo && mediaCallId===call.callId && !videoStream && (videoState==='error' || videoState==='closed')" class="btn ghost compact" :disabled="busy || !supportsVideo" @click="reconnectVideo">Reconectar vídeo</button>
-                <button v-if="call.direction==='incoming'" class="btn danger compact" :disabled="busy" @click="action(call,'reject')">Recusar</button>
+                <button v-if="canRejectCall(call)" class="btn danger compact" :disabled="busy" @click="action(call,'reject')">Recusar</button>
                 <button class="btn ghost compact" :disabled="busy" @click="action(call,'mute')">{{ call.muted ? 'Ativar microfone' : 'Silenciar' }}</button>
                 <button class="btn danger compact" :disabled="busy" @click="action(call,'end')">Encerrar</button>
               </div>

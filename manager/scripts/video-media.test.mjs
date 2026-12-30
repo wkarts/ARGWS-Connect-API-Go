@@ -499,7 +499,7 @@ function viewHarness({
     '@/services/errors': { friendlyError: error => error.message },
     '@/services/call-tone': { CallProgressTone: class { unlock() {} start() {} stop() {} dispose() {} } },
     '@/services/findhub-channel': load(read('src/services/findhub-channel.ts')),
-    '@/services/normalizers': { isCallActive: call => !['ended', 'failed'].includes(call.state) },
+    '@/services/normalizers': { isCallActive: call => call.raw?.terminal !== true && !['ended', 'failed', 'rejected', 'missed'].includes(call.state) },
     '@/services/video-media': { VideoMediaSession: { async prepare() {
       requests.push(['camera'])
       if (typeof rejectCamera === 'function' ? rejectCamera() : rejectCamera) throw new Error('Câmera negada')
@@ -511,7 +511,7 @@ function viewHarness({
     } } },
   }
   for (const item of ['@/layouts/AppShell.vue', '@/components/PageHeader.vue', '@/components/PanelCard.vue', '@/components/AppIcon.vue', '@/components/EmptyState.vue']) dependencies[item] = {}
-  const api = load(source + '\nmodule.exports = { makeTestCall, action, reconnectVideo, loadCalls, closeMedia, openVideoModal, minimizeVideoModal, startPolling, instances, number, callCapabilities, remoteCanvas, mediaState, mediaCallId, selected, feedback, videoState, videoStream, videoModalOpen, remoteVideoReady, remoteVideoRecovering, mediaError, error, busy, calls, instanceDetails };', {
+  const api = load(source + '\nmodule.exports = { makeTestCall, action, reconnectVideo, loadCalls, closeMedia, openVideoModal, minimizeVideoModal, startPolling, instances, number, callCapabilities, remoteCanvas, mediaState, mediaCallId, selected, feedback, videoState, videoStream, videoModalOpen, remoteVideoReady, remoteVideoRecovering, mediaError, error, busy, calls, activeCalls, recentEnded, instanceDetails };', {
     window: { setInterval(callback) { const id = ++intervalId; intervals.set(id, callback); return id }, clearInterval(id) { intervals.delete(id) } },
     Date: { now },
   }, dependencies)
@@ -743,7 +743,25 @@ test('voice media keeps its bounded calls-list fallback after a missing snapshot
   h.unmount()
 })
 
-test('video media survives stale call snapshots and closes only on the provider terminal event', async () => {
+test('fresh explicit terminal snapshot closes ready video modal, camera and audio without waiting for socket', async () => {
+  let terminal = false
+  const active = [{ callId: 'c1', state: 'active', isVideo: true }]
+  const h = viewHarness({ callsResponse: () => terminal ? [{ callId: 'c1', state: 'ended', raw:{terminal:true,mediaReady:true} }] : active })
+  await h.api.makeTestCall(true)
+  assert.equal(h.api.videoModalOpen.value,true)
+  terminal=true
+  // Remote termination must be processed even while a user action is pending.
+  h.api.busy.value=true
+  await h.api.loadCalls(true)
+  assert.equal(h.api.mediaCallId.value,'')
+  assert.equal(h.api.videoStream.value,null)
+  assert.equal(h.api.videoModalOpen.value,false)
+  assert.equal(h.track.readyState,'ended')
+  assert.equal(h.media.stops,1)
+  h.unmount()
+})
+
+test('fresh missing video snapshot has bounded grace, but transient absence can recover', async () => {
   let now = 1_000, missing = false
   const active = [{ callId: 'c1', state: 'active', isVideo: true }]
   const h = viewHarness({ now: () => now, callsResponse: () => missing ? [] : active })
@@ -751,17 +769,45 @@ test('video media survives stale call snapshots and closes only on the provider 
   h.api.minimizeVideoModal()
   missing = true
   await h.api.loadCalls(true)
-  now += 30_000
+  now += 7_999
   await h.api.loadCalls(true)
   assert.equal(h.api.mediaCallId.value, 'c1')
   assert.equal(h.api.videoStream.value.getVideoTracks()[0].readyState, 'live')
-  assert.equal(h.api.videoModalOpen.value, false)
-  assert.equal(h.media.stops, 0)
-  h.videoCallbacks[0].onCallEnded()
+  missing=false
+  await h.api.loadCalls(true)
+  missing=true
+  await h.api.loadCalls(true)
+  now+=8000
+  await h.api.loadCalls(true)
   assert.equal(h.api.mediaCallId.value, '')
   assert.equal(h.track.readyState, 'ended')
   assert.equal(h.media.stops, 1)
   h.unmount()
+})
+
+test('a pending call cancelled before acceptance never attaches on a terminal mediaReady flag', async () => {
+  let terminal=false
+  const h=viewHarness({callsResponse:()=>terminal? [{callId:'c1',state:'ended',raw:{terminal:true,mediaReady:true}}]:[{callId:'c1',state:'ringing'}]})
+  h.api.instances.value=[{id:'i1',provider:'WHATSAPP-WHATSMEOW',status:'connected',capabilities:{calls:true,voice:true}}]
+  await h.api.makeTestCall(true)
+  terminal=true
+  await h.api.loadCalls(true)
+  assert.equal(h.api.mediaCallId.value,'')
+  assert.equal(h.track.readyState,'ended')
+  assert.equal(h.requests.some(([type])=>type==='video'||type==='audio'),false)
+  h.unmount()
+})
+
+test('incoming ringing call removed immediately on fresh caller cancellation without opening media', async () => {
+  let terminal=false
+  const h=viewHarness({callsResponse:()=>terminal ? [{callId:'c1',state:'ended',direction:'incoming',raw:{terminal:true}}] : [{callId:'c1',state:'ringing',direction:'incoming'}]})
+  await h.api.loadCalls(true)
+  assert.equal(h.api.activeCalls.value.length,1)
+  terminal=true
+  await h.api.loadCalls(true)
+  assert.equal(h.api.activeCalls.value.length,0)
+  assert.equal(h.api.recentEnded.value.length,1)
+  assert.equal(h.requests.some(([type])=>['camera','audio','video'].includes(type)),false)
 })
 
 test('out-of-order polls cannot replace a newer call snapshot', async () => {

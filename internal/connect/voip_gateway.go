@@ -341,6 +341,14 @@ func (g *mediaGateway) serve(w http.ResponseWriter, r *http.Request, video bool)
 		enqueueMediaControl(control, Object{"type": "request_keyframe"})
 	}
 	g.readMedia(ctx, ws, grant, control)
+	// The reader may return first when the caller stops sending during
+	// teardown. If this exact stream is finished, send the terminal control
+	// instead of letting a bare socket close win the race.
+	select {
+	case <-grant.binding.stream.Done():
+		closeMedia(ws, websocket.CloseNormalClosure, "Call ended")
+	default:
+	}
 	cancel()
 	_ = ws.Close()
 	<-writerDone
@@ -452,7 +460,14 @@ func (g *mediaGateway) writeMedia(ctx context.Context, ws *websocket.Conn, v med
 			return
 		case <-verify.C:
 			if !g.validateGrant(v) {
-				closeMedia(ws, 4404, "Call unavailable")
+				// A terminal stream may race with the verification timer.
+				// Preserve stale-grant rejection for a still-live stream.
+				select {
+				case <-stream.Done():
+					closeMedia(ws, websocket.CloseNormalClosure, "Call ended")
+				default:
+					closeMedia(ws, 4404, "Call unavailable")
+				}
 				return
 			}
 		case <-ping.C:
@@ -479,6 +494,9 @@ func (g *mediaGateway) writeMedia(ctx context.Context, ws *websocket.Conn, v med
 			}
 		case f, ok := <-video:
 			if !ok {
+				// MediaSession closes its video channel just before Done.
+				// It is a terminal signal too, not a transport failure.
+				closeMedia(ws, websocket.CloseNormalClosure, "Call ended")
 				return
 			}
 			if waitKey && !f.KeyFrame {

@@ -4,6 +4,7 @@
 package voip
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 )
@@ -151,6 +152,8 @@ type H264Receiver struct {
 	nalHeader                                              byte
 	frame                                                  []byte
 	parts                                                  int
+	sps, pps                                               []byte
+	spsID, ppsID, ppsSPSID                                 uint32
 }
 
 func (r *H264Receiver) reset(ts uint32) {
@@ -193,12 +196,58 @@ func (r *H264Receiver) flush() *VideoFrame {
 	b := r.frame
 	r.frame = nil
 	r.parts = 0
-	key := false
-	for i := 0; i < len(b); i++ {
-		n := startSize(b, i)
-		if n > 0 && i+n < len(b) && b[i+n]&31 == 5 {
+	// Parameter sets can be separate authenticated access units. The
+	// gateway filters non-key frames before the first IDR, so cache complete
+	// bounded SPS/PPS on this exact receiver (never across streams).
+	key, hasSPS, hasPPS := false, false, false
+	idrValid := true
+	var idrPPS uint32
+	nals, err := splitNALs(b, false)
+	if err != nil {
+		r.awaitIDR = true
+		return nil
+	}
+	for _, nal := range nals {
+		switch nal[0] & 31 {
+		case 5:
+			id, ok := sliceParameterSetID(nal)
+			if !ok || (key && id != idrPPS) {
+				idrValid = false
+			}
+			idrPPS = id
 			key = true
-			break
+		case 7:
+			hasSPS = true
+			if id, ok := sequenceParameterSetID(nal); ok && len(nal) <= 32<<10 {
+				if !bytes.Equal(r.sps, nal) {
+					r.pps = nil
+				}
+				r.sps = bytes.Clone(nal)
+				r.spsID = id
+			} else {
+				r.sps = nil
+				r.pps = nil
+			}
+		case 8:
+			hasPPS = true
+			if pps, sps, ok := pictureParameterSetIDs(nal); ok && len(nal) <= 32<<10 {
+				r.pps = bytes.Clone(nal)
+				r.ppsID = pps
+				r.ppsSPSID = sps
+			} else {
+				r.pps = nil
+			}
+		}
+	}
+	// Never attach a parameter set from an unrelated ID or a different SSRC.
+	if key && idrValid && len(r.sps) > 0 && len(r.pps) > 0 && r.ppsSPSID == r.spsID && idrPPS == r.ppsID && (!hasSPS || !hasPPS) {
+		if len(b)+len(r.sps)+len(r.pps)+8 <= maxAccessUnit {
+			withSets := make([]byte, 0, len(b)+len(r.sps)+len(r.pps)+8)
+			withSets = append(withSets, startCode...)
+			withSets = append(withSets, r.sps...)
+			withSets = append(withSets, startCode...)
+			withSets = append(withSets, r.pps...)
+			b = append(withSets, b...)
 		}
 	}
 	if r.awaitIDR && !key {
@@ -312,4 +361,100 @@ func (r *H264Receiver) Push(payload []byte, ts uint32, marker bool, seq uint16) 
 		return f
 	}
 	return nil
+}
+
+// Read only the bounded RBSP prefix required to match parameter-set IDs.
+// Exp-Golomb fields cannot allocate memory or scan the complete frame.
+type h264Bits struct {
+	data []byte
+	bit  int
+}
+
+func h264RBSP(nal []byte) h264Bits {
+	var buf []byte
+	zero := 0
+	for _, b := range nal[1:] {
+		if len(buf) >= 64 {
+			break
+		}
+		if zero >= 2 && b == 3 {
+			zero = 0
+			continue
+		}
+		buf = append(buf, b)
+		if b == 0 {
+			zero++
+		} else {
+			zero = 0
+		}
+	}
+	return h264Bits{data: buf}
+}
+func (r *h264Bits) next() (uint32, bool) {
+	if r.bit < 0 || r.bit >= len(r.data)*8 {
+		return 0, false
+	}
+	b := (r.data[r.bit/8] >> uint(7-r.bit%8)) & 1
+	r.bit++
+	return uint32(b), true
+}
+func (r *h264Bits) ue() (uint32, bool) {
+	zeros := 0
+	for {
+		b, ok := r.next()
+		if !ok {
+			return 0, false
+		}
+		if b != 0 {
+			break
+		}
+		zeros++
+		if zeros > 31 {
+			return 0, false
+		}
+	}
+	var value uint32
+	for i := 0; i < zeros; i++ {
+		b, ok := r.next()
+		if !ok {
+			return 0, false
+		}
+		value = value<<1 | b
+	}
+	return (uint32(1) << uint(zeros)) - 1 + value, true
+}
+func sequenceParameterSetID(nal []byte) (uint32, bool) {
+	if len(nal) < 5 {
+		return 0, false
+	}
+	r := h264RBSP(nal)
+	r.bit = 24
+	id, ok := r.ue()
+	return id, ok && id <= 31
+}
+func pictureParameterSetIDs(nal []byte) (uint32, uint32, bool) {
+	if len(nal) < 2 {
+		return 0, 0, false
+	}
+	r := h264RBSP(nal)
+	p, ok := r.ue()
+	if !ok {
+		return 0, 0, false
+	}
+	s, ok := r.ue()
+	return p, s, ok && p <= 255 && s <= 31
+}
+func sliceParameterSetID(nal []byte) (uint32, bool) {
+	if len(nal) < 2 {
+		return 0, false
+	}
+	r := h264RBSP(nal)
+	if _, ok := r.ue(); !ok {
+		return 0, false
+	}
+	if _, ok := r.ue(); !ok {
+		return 0, false
+	}
+	p, ok := r.ue()
+	return p, ok && p <= 255
 }

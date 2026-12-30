@@ -319,3 +319,14 @@ func TestNativeInstanceCallLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestVideoChannelClosesBeforeDoneReportsTerminal(t *testing.T) {
+	s, f, h := mediaSetup(t)
+	ticket := fixtureTicket(t, s, "one", "one-token", true)
+	ws := mediaDial(t, h, "/video/media")
+	readyMedia(t, ws, ticket)
+	// MediaSession's defer order closes Video before Done. Reproduce exactly.
+	close(f["one"].stream.outVideo)
+	defer f["one"].stream.stop()
+	expectMediaClose(t, ws, websocket.CloseNormalClosure)
+}

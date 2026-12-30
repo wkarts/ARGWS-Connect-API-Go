@@ -146,6 +146,62 @@ func authenticatedPeerAlias(ctx context.Context, c *whatsmeow.Client, device, ac
 	return account.ToNonAD(), nil
 }
 
+// verifiedVideoPeers limits expansion to the already addressed peer account
+// and local PN/LID mappings. Never subscribe to another account merely because
+// its JID occurred in the relay ACK. No extra network queries are required.
+func verifiedVideoPeers(ctx context.Context, client *whatsmeow.Client, account, selected types.JID, candidates []types.JID) []voip.VerifiedVideoPeer {
+	if client == nil || client.Store == nil {
+		return nil
+	}
+	pn, lid := client.Store.GetJID(), client.Store.GetLID()
+	seen := map[types.JID]bool{selected: true}
+	list := append([]types.JID(nil), candidates...)
+	// The same accepted device may have distinct verified PN and LID stream IDs.
+	if client.Store.LIDs != nil {
+		var mapped types.JID
+		var err error
+		switch selected.Server {
+		case types.DefaultUserServer:
+			mapped, err = client.Store.LIDs.GetLIDForPN(ctx, selected.ToNonAD())
+		case types.HiddenUserServer:
+			mapped, err = client.Store.LIDs.GetPNForLID(ctx, selected.ToNonAD())
+		}
+		if err == nil && !mapped.IsEmpty() {
+			mapped.Device = selected.Device
+			list = append([]types.JID{mapped}, list...)
+		}
+	}
+	var out []voip.VerifiedVideoPeer
+	for _, d := range list {
+		if ctx.Err() != nil || len(out) >= 6 {
+			break
+		}
+		if seen[d] || d.IsEmpty() || d.ToNonAD() == pn.ToNonAD() || (!lid.IsEmpty() && d.ToNonAD() == lid.ToNonAD()) {
+			continue
+		}
+		seen[d] = true
+		alias, err := authenticatedPeerAlias(ctx, client, d, account)
+		if err == nil {
+			out = append(out, voip.VerifiedVideoPeer{Device: d, Alias: alias})
+		}
+	}
+	return out
+}
+
+func expandNativeVideoPlan(ctx context.Context, client *whatsmeow.Client, cfg voip.MediaConfig, hints []types.JID) (voip.MediaConfig, voip.RelayStreams) {
+	if cfg.PeerVideo == 0 {
+		return cfg, cfg.Streams
+	}
+	bounded, stop := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer stop()
+	peers := verifiedVideoPeers(bounded, client, cfg.Signal.Peer, cfg.PeerDevice, hints)
+	planned, streams, err := voip.WithVerifiedVideoPeers(cfg, peers)
+	if err != nil {
+		return cfg, cfg.Streams
+	}
+	return planned, streams
+}
+
 // maybeStartNativeOutgoingMedia is reachable only from an explicit internal
 // offer followed by a correlated remote accept and authenticated relay ACK.
 // No incoming call is auto-accepted; no HTTP call route is enabled here.
@@ -168,7 +224,9 @@ func (w *WA) maybeStartNativeOutgoingMedia(client *whatsmeow.Client, tracker *wa
 		defer claim.ack.ClearSecrets()
 		session, err := openNativeOutgoingMedia(client, claim, func(mode, phase string, e error) { w.callRelayPhase(id, mode, phase, e) })
 		w.callPhase(id, "media-initialization", err, claim.call.Snapshot().Video)
-		tracker.finishOutgoingMedia(claim, session, err)
+		if tracker.finishOutgoingMedia(claim, session, err) && claim.call.Snapshot().Video {
+			w.watchNativeVideoMedia(id, session)
+		}
 	}()
 }
 func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim, report voip.RelayAttemptReporter) (*voip.MediaSession, error) {
@@ -213,6 +271,10 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 	cfg, streams, err := voip.PlanMedia(claim.signal, own, claim.peer, alias, claim.key, rx, claim.call.Snapshot().Video)
 	if err != nil {
 		return nil, mediaStage("media-plan", err)
+	}
+	if claim.call.Snapshot().Video {
+		hints := append(append([]types.JID(nil), claim.otherDevices...), claim.ack.Participants...)
+		cfg, streams = expandNativeVideoPlan(claim.ctx, client, cfg, hints)
 	}
 	defer clear(cfg.SendCallKey[:])
 	defer clear(cfg.ReceiveCallKey[:])
@@ -309,4 +371,37 @@ func openNativeOutgoingMedia(client *whatsmeow.Client, claim *outgoingMediaClaim
 	}
 	owned = true
 	return session, nil
+}
+
+// Report bounded coarse counters only; this never includes RTP payload,
+// SSRC, phone/identity or cryptographic material. Stop with the media session.
+func (w *WA) watchNativeVideoMedia(id string, session *voip.MediaSession) {
+	if session == nil || w.emit == nil {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(3 * time.Second)
+		defer ticker.Stop()
+		emit := func() {
+			stats := session.Stats()
+			data := Object{"callId": id, "phase": "video-receive", "outcome": "ok", "videoRTP": stats.VideoRTP, "videoAuthenticated": stats.VideoAuthenticated, "videoAuthFailed": stats.VideoAuthFailed, "videoFrames": stats.VideoReceived, "videoFramesQueued": stats.VideoFramesQueued, "videoRTX": stats.VideoRTX, "videoFeedback": stats.VideoFeedback}
+			e := Event{Name: "internal.call.diagnostic", Data: data}
+			if w.callEvents != nil {
+				w.callEvents.diagnostic(e)
+			} else {
+				w.emit(e)
+			}
+		}
+		for n := 0; n < 4; n++ {
+			select {
+			case <-ticker.C:
+				emit()
+			case <-session.Done():
+				emit()
+				return
+			}
+		}
+		<-session.Done()
+		emit()
+	}()
 }

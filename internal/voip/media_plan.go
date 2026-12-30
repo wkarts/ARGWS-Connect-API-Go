@@ -91,3 +91,68 @@ func PlanMedia(signal SignalID, own, peer, verifiedAlias types.JID,
 	}
 	return cfg, streams, nil
 }
+
+// WithVerifiedVideoPeers expands subscriptions using already verified devices
+// of this call's peer account. Each candidate carries the verified account
+// association; this only changes routing, never SRTP keys or replay contexts.
+// Audio remains first for Binding v1, and every included primary/RTX pair
+// precedes auxiliary streams. The relay budget remains 16 peer SSRCs.
+type VerifiedVideoPeer struct {
+	Device types.JID
+	Alias  types.JID
+}
+
+func WithVerifiedVideoPeers(cfg MediaConfig, candidates []VerifiedVideoPeer) (MediaConfig, RelayStreams, error) {
+	if cfg.PeerVideo == 0 || cfg.PeerRTX == 0 {
+		return cfg, cfg.Streams, nil
+	}
+	if len(candidates) > 32 {
+		return cfg, cfg.Streams, ErrSignal
+	}
+	streams := RelayStreams{Self: append([]uint32(nil), cfg.Streams.Self...), Peer: []uint32{cfg.PeerAudio}}
+	seen := map[uint32]bool{cfg.PeerAudio: true}
+	for _, id := range streams.Self {
+		seen[id] = true
+	}
+	primary := []uint32{}
+	rtx := map[uint32]uint32{}
+	addPair := func(p, r uint32) {
+		if p == 0 || r == 0 || p == r || seen[p] || seen[r] || len(streams.Peer)+2 > 14 {
+			return
+		}
+		streams.Peer = append(streams.Peer, p, r)
+		seen[p] = true
+		seen[r] = true
+		primary = append(primary, p)
+		rtx[r] = p
+	}
+	addPair(cfg.PeerVideo, cfg.PeerRTX)
+	for _, c := range candidates {
+		if !mediaPeerMatches(cfg.Signal, c.Device, c.Alias) || c.Device.ToNonAD() == cfg.OwnDevice.ToNonAD() {
+			continue
+		}
+		p, e := DeriveStreamSSRC(cfg.Signal.Call, c.Device, 2)
+		if e != nil {
+			continue
+		}
+		r, e := DeriveStreamSSRC(cfg.Signal.Call, c.Device, 3)
+		if e != nil {
+			continue
+		}
+		addPair(p, r)
+	}
+	for _, id := range cfg.Streams.Peer {
+		if !seen[id] && len(streams.Peer) < 16 {
+			streams.Peer = append(streams.Peer, id)
+			seen[id] = true
+		}
+	}
+	checked, err := checkedStreams(streams)
+	if err != nil {
+		return cfg, cfg.Streams, err
+	}
+	cfg.Streams = checked
+	cfg.PeerVideoCandidates = primary
+	cfg.PeerRTXPrimary = rtx
+	return cfg, checked, nil
+}

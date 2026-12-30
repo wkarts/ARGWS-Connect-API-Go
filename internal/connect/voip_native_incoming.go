@@ -103,6 +103,9 @@ func (w *WA) acceptNativeIncoming(ctx context.Context, id string) (*voip.MediaSe
 		}
 		return nil, err
 	}
+	if claim.call.Snapshot().Video {
+		w.watchNativeVideoMedia(id, session)
+	}
 	return session, nil
 }
 
@@ -138,6 +141,9 @@ func openNativeIncomingMedia(client *whatsmeow.Client, tracker *waCallTracker, c
 	cfg, streams, err := voip.PlanMedia(claim.signal, own, claim.peer, types.JID{}, key, key, video)
 	if err != nil {
 		return nil, err
+	}
+	if video {
+		cfg, streams = expandNativeVideoPlan(claim.ctx, client, cfg, claim.ack.Participants)
 	}
 	defer clear(cfg.SendCallKey[:])
 	defer clear(cfg.ReceiveCallKey[:])
