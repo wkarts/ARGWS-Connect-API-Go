@@ -1,0 +1,31 @@
+services:
+  connect-api:
+    environment:
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_URI: amqp://connect_api:${RABBITMQ_PASSWORD:?Configure RABBITMQ_PASSWORD (hex aleatorio)}@rabbitmq:5672/connect_api
+      RABBITMQ_AUTO_DECLARE: ${RABBITMQ_LOCAL_AUTO_DECLARE:-true}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks: [default, infra]
+  rabbitmq:
+    image: ${RABBITMQ_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-rabbitmq:4.2.0-management}
+    profiles: [rabbitmq]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: connect_api
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Configure RABBITMQ_PASSWORD (hex aleatorio)}
+      RABBITMQ_DEFAULT_VHOST: connect_api
+    volumes:
+      - ./rabbitmq:/var/lib/rabbitmq
+    networks: [infra]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 30s
+networks:
+  default: {}
+  infra:
+    internal: true

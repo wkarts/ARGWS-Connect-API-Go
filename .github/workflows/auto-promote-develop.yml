@@ -1,0 +1,22 @@
+name: Connect API Go - Propor promoção validada
+on:
+  workflow_call:
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: connect-api-go-promotion-develop-main
+  cancel-in-progress: false
+jobs:
+  propose:
+    if: github.repository == 'wkarts/ARGWS-Connect-API-Go' && github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conferir refs/árvore e reaproveitar a PR existente
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/promote-develop.py

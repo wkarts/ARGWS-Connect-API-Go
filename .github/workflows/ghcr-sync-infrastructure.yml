@@ -1,0 +1,28 @@
+name: GHCR - Espelhos de infraestrutura Connect API Go
+on:
+  workflow_call:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: connect-api-go-infra-mirrors
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'wkarts/ARGWS-Connect-API-Go' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y skopeo
+      - name: Publicar somente digests revisados e verificar os espelhos
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/argws-connect-go-registry.json"
+          trap 'rm -f "$REGISTRY_AUTH_FILE"' EXIT
+          printf '%s' "$GHCR_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          python3 scripts/infra-images.py --publish

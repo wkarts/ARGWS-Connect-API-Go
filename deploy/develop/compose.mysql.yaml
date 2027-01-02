@@ -1,0 +1,32 @@
+services:
+  connect-api:
+    environment:
+      DATABASE_PROVIDER: mysql
+      DATABASE_CONNECTION_URI: mysql://connect_api:${MYSQL_PASSWORD:?Configure MYSQL_PASSWORD (hex aleatorio)}@mysql:3306/connect_api_go?tls=false
+      DATABASE_SCHEMA: connect_api_go
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [default, infra]
+  mysql:
+    image: ${MYSQL_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-mysql:8.4.9}
+    profiles: [mysql]
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: connect_api_go
+      MYSQL_USER: connect_api
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Configure MYSQL_PASSWORD (hex aleatorio)}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Configure MYSQL_ROOT_PASSWORD (hex aleatorio diferente)}
+    volumes:
+      - ./mysql:/var/lib/mysql
+    networks: [infra]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u connect_api connect_api_go -e 'SELECT 1' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 45s
+networks:
+  default: {}
+  infra:
+    internal: true
