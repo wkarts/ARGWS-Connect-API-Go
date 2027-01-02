@@ -14,8 +14,11 @@ export MINIO_ROOT_PASSWORD="$(openssl rand -hex 32)"
 export MINIO_APP_PASSWORD="$(openssl rand -hex 32)"
 export MINIO_IMAGE=argws-minio-fixture-amd64:local
 export COMPOSE_PROFILES=minio
-cid="$("${compose[@]}" run -d --use-aliases -p 127.0.0.1::9000 minio)"
-endpoint="http://$(docker port "$cid" 9000/tcp | head -1)"
+cid="$("${compose[@]}" run -d --use-aliases minio)"
+# GitHub-hosted Linux runner can reach the isolated bridge directly; no host port.
+fixture_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$cid")"
+[[ "$fixture_ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
+endpoint="http://$fixture_ip:9000"
 for i in {1..60}; do if curl -fsS "$endpoint/minio/health/live" >/dev/null; then break; fi; sleep 2; done
 curl -fsS "$endpoint/minio/health/live" >/dev/null
 "${compose[@]}" run --rm --no-deps minio-init

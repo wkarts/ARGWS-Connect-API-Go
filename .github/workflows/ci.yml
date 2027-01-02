@@ -69,7 +69,8 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - run: sudo apt-get update && sudo apt-get install -y skopeo
-      - name: Build verified official MinIO source and signed mc for two architectures
+      - id: minio_build
+        name: Build official MinIO and mc sources with reviewed security fixes for two architectures
         run: |
           docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH=1760549395 --output "type=oci,dest=$RUNNER_TEMP/minio-oci.tar,rewrite-timestamp=true" -f deploy/minio/Dockerfile .
           python3 scripts/minio-image.py "$RUNNER_TEMP/minio-oci.tar"
@@ -78,25 +79,36 @@ jobs:
             docker run --rm --platform "linux/$arch" "argws-minio-fixture-$arch:local" minio --version
             docker run --rm --platform "linux/$arch" "argws-minio-fixture-$arch:local" mc --version
           done
+      - name: Real disposable MinIO, bucket init twice and S3 roundtrip
+        run: bash scripts/test-minio-runtime.sh
       - name: Scan both final images; fail closed on known critical CVEs
+        if: always() && steps.minio_build.outcome == 'success'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/minio-scan"
           curl -fLsS --retry 3 https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o "$RUNNER_TEMP/trivy.tar.gz"
           echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
+          failed=0
           for arch in amd64 arm64; do
-            "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln --severity CRITICAL --exit-code 1 --format json --output "$RUNNER_TEMP/minio-scan/$arch.json" "argws-minio-fixture-$arch:local"
-            "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx --output "$RUNNER_TEMP/minio-scan/$arch.sbom.json" "argws-minio-fixture-$arch:local"
+            "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln --severity CRITICAL --exit-code 1 --format json --output "$RUNNER_TEMP/minio-scan/$arch.json" "argws-minio-fixture-$arch:local" || failed=1
+            "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx --output "$RUNNER_TEMP/minio-scan/$arch.sbom.json" "argws-minio-fixture-$arch:local" || failed=1
+            if [[ ! -s "$RUNNER_TEMP/minio-scan/$arch.json" ]]; then failed=1; continue; fi
+            python3 - "$RUNNER_TEMP/minio-scan/$arch.json" "$arch" <<'PY'
+          import json, sys
+          data=json.load(open(sys.argv[1]))
+          for result in data.get("Results", []):
+              for v in result.get("Vulnerabilities", []):
+                  print("SCAN_CRITICAL",sys.argv[2], v["VulnerabilityID"], v["PkgName"],v["InstalledVersion"],v.get("FixedVersion",""))
+          PY
           done
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: minio-scan-evidence
           path: ${{ runner.temp }}/minio-scan
           if-no-files-found: ignore
-      - name: Real disposable MinIO, bucket init twice and S3 roundtrip
-        run: bash scripts/test-minio-runtime.sh
       - name: Seal verified OCI archive for main only
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: cd "$RUNNER_TEMP" && sha256sum minio-oci.tar > minio-oci.tar.sha256
