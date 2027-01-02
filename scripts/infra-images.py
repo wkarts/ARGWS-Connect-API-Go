@@ -20,7 +20,7 @@ def load_lock():
     for name,v in x["images"].items():
         if set(v)!={"source","tag","digest","target"} or v["source"]!="docker.io/library/"+name or v["target"]!="ghcr.io/wkarts/argws-connect-api-go-"+name:
             raise ValueError("Namespace/origem de imagem não autorizado.")
-        if not re.fullmatch(r"sha256:[0-9a-f]{64}",v["digest"]) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9.-]+)?",v["tag"]):
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}",v["digest"]) or not re.fullmatch(r"[0-9]+\.[0-9]+" if name=="postgres" else r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9.-]+)?",v["tag"]):
             raise ValueError("Origem deve ser versão e digest fixos.")
     return x["images"]
 

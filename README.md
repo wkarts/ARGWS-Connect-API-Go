@@ -2,7 +2,9 @@
 
 Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, Redis, RabbitMQ embarcado, serviços de voz ou modelos locais para executar o núcleo de WhatsApp. Usa SQLite local por padrão, admite PostgreSQL e MySQL 8.4 externos opcionais para os metadados e mantém as sessões no armazenamento local do próprio WhatsMeow. O Manager original é servido como bundle estático pelo Go, sem Node em runtime.
 
-## Escopo desta versão candidata 0.6.28
+## Escopo desta versão candidata 0.6.29
+
+A distribuição Docker passa a oferecer [canais develop e production](deploy/README.md), SQLite local padrão, overlays opcionais para PostgreSQL, MySQL 8.4 e RabbitMQ e espelhos próprios GHCR. Redis permanece apenas imagem disponível, sem integração runtime. A proposta de promoção após push develop homologado é automática; a decisão de merge continua manual.
 
 O fluxo de chamadas trata o encerramento remoto e a recusa explícita como terminais; o Manager fecha câmera, áudio e modal ao receber o estado atualizado. Recuperação de vídeo remoto usa candidatos verificados do interlocutor, parametrização H.264 por fluxo e diagnóstico técnico local sem mídia. O receptor H.264 também admite uma fronteira de timestamp RTP contígua quando o NAL está completo, como no Node, sem relaxar autenticação ou proteção contra perdas. A homologação real de vídeo bidirecional segue necessária.
 
@@ -55,7 +57,7 @@ SQLite é integrado e continua padrão. PostgreSQL e MySQL 8.4 são opções de 
 
 ## Integrações opcionais v0.5.0
 
-Nenhum serviço externo é necessário para WhatsMeow: todas as integrações abaixo são opt-in e não adicionam Node, Kafka/NATS, ZooKeeper, brokers ou armazenamento ao Compose. O operador mantém tokens/segredos em volume/variáveis protegidas e valida destinatários antes de ativar.
+Nenhum serviço externo é necessário para WhatsMeow: todas as integrações abaixo são opt-in e não adicionam dependências obrigatórias ao Compose base. Os overlays locais de PostgreSQL/MySQL e RabbitMQ são opcionais. O operador mantém tokens/segredos em volume/variáveis protegidas e valida destinatários antes de ativar.
 
 ### Chatbots e Connect HUB
 
@@ -92,9 +94,9 @@ Acesse `/manager/`. O frontend original mantém visual, marca e atribuição e f
 
 ### Distribuição e deploy
 
-CI valida PR com Go/race, FFmpeg, testes e build Manager, smoke offline, imagens amd64/arm64. Push develop publica GHCR e pré-release `vX.Y.Z-dev.N`; main publica imagem e release estável `vX.Y.Z`. Uma versão estável já apontando para outro commit bloqueia publicação. Sem promoção/merge automático. Nenhum deploy de produção foi realizado.
+CI valida PR com Go/race, FFmpeg, testes e build Manager, smoke offline, imagens amd64/arm64. Push develop publica GHCR e pré-release `vX.Y.Z-dev.N`; main publica imagem e release estável `vX.Y.Z`. Uma versão estável já apontando para outro commit bloqueia publicação. A proposta de PR develop → main é automática após validação do push exato; o merge permanece manual. Nenhum deploy de produção foi realizado.
 
-Use os arquivos `deploy/compose.yaml`, `deploy/.env.example`, `deploy/deploy.sh` de uma release. Configure a tag imutável, chave e volume privado UID 10001. O script não altera .env; faz pull, up e aguarda health. Para rollback restaure a tag anterior e o backup consistente de ./data se necessário. Evite trocar versão sobre sessão ativa sem backup. A distribuição Windows possui instalador e configurador nativos (homologação real do WhatsApp pendente).
+Use os ZIPs por canal ou [deploy/develop](deploy/develop/) e [deploy/production](deploy/production/) de uma release. Os arquivos legados `deploy/compose.yaml`, `deploy/.env.example` e `deploy/deploy.sh` continuam disponíveis para instalações que fixam a imagem explicitamente. Configure a tag imutável, chave e volume privado UID 10001. O script não altera .env; faz pull, up e aguarda health. Para rollback restaure a tag anterior e o backup consistente de ./data se necessário. Evite trocar versão sobre sessão ativa sem backup. A distribuição Windows possui instalador e configurador nativos (homologação real do WhatsApp pendente).
 
 ## Executar localmente
 
@@ -126,7 +128,7 @@ docker compose up -d --build
 
 Montagem relativa `./data`. O container roda como UID/GID 10001, sem capacidades, filesystem raiz somente leitura e diretório temporário limitado. Para produção, use HTTPS via proxy reverso, TLS, limite de requisições e acesso de rede restrito. Não exponha o servidor sem autenticação e proxy adequados.
 
-A publicação GHCR é configurada para PR (teste/build sem push) e push nas branches develop/main e tags SemVer (push autorizado pelo workflow). O nome é derivado do repositório em minúsculas. Nenhum pacote foi publicado nesta entrega; o proprietário precisa manter a visibilidade do repositório/pacote conforme sua política.
+A publicação GHCR é configurada para PR (teste/build sem push) e push nas branches develop/main com tags SemVer; os espelhos próprios de infraestrutura somente em push main após CI aprovado. O nome é derivado do repositório em minúsculas. Nenhum pacote foi publicado nesta entrega; o proprietário precisa manter a visibilidade do repositório/pacote conforme sua política.
 
 ## Fluxo REST
 

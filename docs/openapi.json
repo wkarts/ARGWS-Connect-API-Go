@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Connect API Go",
-    "version": "0.6.28",
+    "version": "0.6.29",
     "description": "Contrato de referência: 246 de 258 operações implementadas ou adaptadas, 4 pendentes, 8 operações externas Meta desativadas (501). Cloud API interna usa WhatsMeow e token local; VoIP experimental habilitado com codec MLow, sem homologação real. Miniaplicativos locais opcionais são extensões Go documentadas em uma especificação separada do contrato Node."
   },
   "servers": [

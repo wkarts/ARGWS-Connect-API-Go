@@ -42,6 +42,7 @@ jobs:
           python3 scripts/test-deploy-channels.py
           python3 scripts/test-promotion-contract.py
           python3 scripts/test-promotion-proof.py
+          python3 scripts/test-infra-images.py
       - run: sudo apt-get update && sudo apt-get install -y skopeo
       - name: Verificar origem e digests (somente leitura)
         shell: bash
