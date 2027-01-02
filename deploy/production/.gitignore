@@ -5,3 +5,9 @@ mysql/
 rabbitmq/
 redis/
 minio/
+*.connectstack.gpg
+.connect-backup-*/
+.connect-restore-*/
+source.env
+source.compose.yaml
+RESTORE-*

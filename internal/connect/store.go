@@ -18,8 +18,9 @@ import (
 )
 
 type Store struct {
-	db  *portableDB
-	box cipher.AEAD
+	pgSessions *pgSessionStore
+	db         *portableDB
+	box        cipher.AEAD
 }
 
 func OpenStore(dir string) (*Store, error) {
@@ -171,7 +172,7 @@ func (s *Store) init() error {
 	_, e := s.db.Exec(applicationSchemaDDL)
 	return e
 }
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return errors.Join(s.pgSessions.close(), s.db.Close()) }
 func (s *Store) Insert(i Instance, token string, settings Object, webhook Webhook) error {
 	sealed, e := s.seal(i.ID, token)
 	if e != nil {
@@ -192,6 +193,11 @@ func (s *Store) Insert(i Instance, token string, settings Object, webhook Webhoo
 	_, e = tx.Exec("INSERT INTO local_templates(id,instance_id,name,language,components,enabled,version,created,updated) VALUES(?,?,?,?,?,?,?,?,?)", "lt_"+uuid.NewString(), i.ID, "hello", "pt_BR", string(c), true, 1, i.Created, i.Created)
 	if e != nil {
 		return e
+	}
+	if s.pgSessions != nil {
+		if e = s.pgSessions.provision(tx, i); e != nil {
+			return e
+		}
 	}
 	return tx.Commit()
 }
@@ -224,11 +230,22 @@ func (s *Store) List() ([]Instance, error) {
 	return out, r.Err()
 }
 func (s *Store) Delete(id string) error {
+	if s.pgSessions != nil {
+		if e := s.pgSessions.beginDelete(id); e != nil {
+			return e
+		}
+		defer s.pgSessions.endDelete(id)
+	}
 	tx, e := s.db.Begin()
 	if e != nil {
 		return e
 	}
 	defer tx.Rollback()
+	if s.pgSessions != nil {
+		if e = s.pgSessions.remove(tx, id); e != nil {
+			return e
+		}
+	}
 	if _, e = tx.Exec("DELETE FROM instances WHERE id=?", id); e != nil {
 		return e
 	}

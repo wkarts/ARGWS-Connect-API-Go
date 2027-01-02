@@ -77,7 +77,16 @@ func (s *Server) mediaQueue(i Instance, m Message) {
 		return
 	}
 	id := uuid.NewString()
-	_, _ = s.store.db.Exec("INSERT OR IGNORE INTO media_jobs(id,instance_id,message_id,jid,status,created,attempts,next_at) SELECT ?,?,?,?,'queued',?,0,? WHERE (SELECT count(*) FROM media_jobs WHERE status IN ('queued','processing'))<200", id, i.ID, str(m.Key, "id"), str(m.Key, "remoteJid"), time.Now().Unix(), time.Now().Unix())
+	result, e := s.store.db.Exec("INSERT OR IGNORE INTO media_jobs(id,instance_id,message_id,jid,status,created,attempts,next_at) SELECT ?,?,?,?,'queued',?,0,? WHERE (SELECT count(*) FROM media_jobs WHERE status IN ('queued','processing'))<200", id, i.ID, str(m.Key, "id"), str(m.Key, "remoteJid"), time.Now().Unix(), time.Now().Unix())
+	if e == nil {
+		if n, x := result.RowsAffected(); x == nil && n == 1 {
+			if s.mediaRabbit != nil {
+				notifyWake(s.mediaRabbit.notify)
+			} else {
+				notifyWake(s.mediaWake)
+			}
+		}
+	}
 }
 func (s *Server) mediaWorker() {
 	defer s.wg.Done()
@@ -89,6 +98,12 @@ func (s *Server) mediaWorker() {
 		case <-s.ctx.Done():
 			return
 		case <-tick.C:
+		case <-s.mediaWake:
+		}
+		if s.ctx.Err() != nil {
+			return
+		}
+		{
 			if !s3Enabled() {
 				continue
 			}
