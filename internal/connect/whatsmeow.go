@@ -24,6 +24,7 @@ import (
 )
 
 type WA struct {
+	pgSession        *pgSessionBinding
 	instanceID       string
 	pendingProxy     string
 	proxyConfigured  bool
@@ -56,23 +57,33 @@ var deviceRegistrationOnce sync.Once
 // DeviceProps are global to the SDK. Set the display identity once before
 // any client or reconnect can read it; per-instance mutations would race.
 // PairPhone's Browser (OS) handshake argument remains protocol-valid.
-func WhatsMeowFactory(dir string) Factory {
+func WhatsMeowFactory(dir string) Factory { return whatsMeowFactory(dir, nil) }
+func whatsMeowFactory(dir string, pg *pgSessionStore) Factory {
 	deviceRegistrationOnce.Do(func() {
 		waStore.DeviceProps.Os = proto.String(DeviceName(os.Getenv("WHATSAPP_DEVICE_NAME")))
 	})
 	return func(i Instance, emit func(Event)) (Engine, error) {
-		path := filepath.Join(dir, "sessions", i.ID)
-		if e := os.MkdirAll(path, 0700); e != nil {
-			return nil, e
+		var db *sqlstore.Container
+		var binding *pgSessionBinding
+		var e error
+		if pg != nil {
+			db, binding, e = pg.open(i)
+		} else {
+			path := filepath.Join(dir, "sessions", i.ID)
+			if e = os.MkdirAll(path, 0700); e != nil {
+				return nil, e
+			}
+			dbPath := filepath.Join(path, "auth.db")
+			db, e = sqlstore.New(context.Background(), "sqlite3", "file:"+dbPath+"?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000", nil)
+			if e == nil {
+				_ = os.Chmod(dbPath, 0600)
+			}
 		}
-		dbPath := filepath.Join(path, "auth.db")
-		db, e := sqlstore.New(context.Background(), "sqlite3", "file:"+dbPath+"?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000", nil)
 		if e != nil {
 			return nil, e
 		}
-		_ = os.Chmod(dbPath, 0600)
 		ctx, cancel := context.WithCancel(context.Background())
-		w := &WA{instanceID: i.ID, db: db, nativeVoIP: nativeVoIPConfigured(), ctx: ctx, cancel: cancel, emit: emit, state: "close", calls: map[string]types.BasicCallMeta{}, settings: Object{}}
+		w := &WA{pgSession: binding, instanceID: i.ID, db: db, nativeVoIP: nativeVoIPConfigured(), ctx: ctx, cancel: cancel, emit: emit, state: "close", calls: map[string]types.BasicCallMeta{}, settings: Object{}}
 		if w.VoIPEnabled() {
 			w.callEvents = newCallEventQueue(emit)
 		}
@@ -88,7 +99,24 @@ func WhatsMeowFactory(dir string) Factory {
 	}
 }
 func (w *WA) newClient() error {
-	dev, e := w.db.GetFirstDevice(w.ctx)
+	var dev *waStore.Device
+	var e error
+	if w.pgSession != nil {
+		var devices []*waStore.Device
+		devices, e = w.db.GetAllDevices(w.ctx)
+		if e == nil {
+			e = w.pgSession.validate(devices)
+		}
+		if e == nil {
+			if len(devices) == 0 {
+				dev = w.db.NewDevice()
+			} else {
+				dev = devices[0]
+			}
+		}
+	} else {
+		dev, e = w.db.GetFirstDevice(w.ctx)
+	}
 	if e != nil {
 		return e
 	}
@@ -130,7 +158,21 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		return
 	}
 	switch v := e.(type) {
+	case *events.PairSuccess:
+		if w.pgSession != nil && c.Store.ID != nil {
+			if e := w.pgSession.pin(c.Store.ID.String()); e != nil {
+				w.setConnectionFailure("session-binding-failed")
+				go c.Disconnect()
+			}
+		}
 	case *events.Connected:
+		if w.pgSession != nil {
+			if c.Store.ID == nil || w.pgSession.pin(c.Store.ID.String()) != nil {
+				w.setConnectionFailure("session-binding-failed")
+				go c.Disconnect()
+				return
+			}
+		}
 		if w.setting("alwaysOnline") {
 			ctx, cancel := context.WithTimeout(w.ctx, 10*time.Second)
 			_ = c.SendPresence(ctx, types.PresenceAvailable)
@@ -156,6 +198,9 @@ func (w *WA) handle(c *whatsmeow.Client, gen uint64, e any) {
 		w.setState("close")
 		w.emit(Event{Name: "connection.update", Data: Object{"state": "close"}})
 	case *events.LoggedOut:
+		if w.pgSession != nil {
+			_ = w.pgSession.clearAfterLogout(w.db)
+		}
 		if tracker != nil {
 			tracker.reset()
 		}
@@ -594,6 +639,11 @@ func (w *WA) Logout(ctx context.Context) error {
 	}
 	if e := w.client.Logout(ctx); e != nil {
 		return e
+	}
+	if w.pgSession != nil {
+		if e := w.pgSession.clearAfterLogout(w.db); e != nil {
+			return e
+		}
 	}
 	w.client.Disconnect()
 	w.cancelConnection()

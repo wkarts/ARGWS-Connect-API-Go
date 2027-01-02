@@ -2,7 +2,7 @@
 
 ## Instalação nova
 
-O binário tem SQLite integrado por padrão. Não precisa de Redis, Kafka, RabbitMQ, MinIO ou PostgreSQL para funcionar como servidor WhatsMeow local. PostgreSQL e MySQL 8.4 são opções de **metadados da aplicação**, incluindo empresas/instâncias, mensagens, recibos, configurações, templates, integrações e filas duráveis.
+O binário Windows/local tem SQLite integrado por padrão. Nos novos canais Docker PostgreSQL guarda metadados e sessões WhatsMeow (ver [sessões e backup](DOCKER-POSTGRES-AUTH.md)); Redis/MySQL não são iniciados. Não precisa de Redis, Kafka, RabbitMQ, MinIO ou PostgreSQL para funcionar como servidor WhatsMeow local. PostgreSQL e MySQL 8.4 são opções de **metadados da aplicação**, incluindo empresas/instâncias, mensagens, recibos, configurações, templates, integrações e filas duráveis.
 
 | Configuração | SQLite (padrão) | PostgreSQL opcional | MySQL 8.4 opcional |
 |---|---|---|---|
@@ -10,7 +10,7 @@ O binário tem SQLite integrado por padrão. Não precisa de Redis, Kafka, Rabbi
 | DATABASE_CONNECTION_URI | vazio | URI PostgreSQL protegida | URI MySQL protegida |
 | DATABASE_SCHEMA | vazio | connect_api_go (padrão) | nome do banco dedicado na URI |
 | DATA_DIR | pasta persistente | mesma pasta persistente | mesma pasta persistente |
-| Sessões WhatsMeow | SQLite por instância | SQLite por instância, local | SQLite por instância, local |
+| Sessões WhatsMeow | SQLite por instância | PostgreSQL por schema nos novos canais; SQLite somente legado | SQLite por instância, local legado |
 | Mídia externa | opcional S3/MinIO | opcional S3/MinIO | opcional S3/MinIO |
 
 Exemplo para instalação nova (valores fictícios, não versionar credenciais):
@@ -21,7 +21,7 @@ DATABASE_CONNECTION_URI=postgresql://connect_go:SENHA@postgres.interno:5432/conn
 DATABASE_SCHEMA=connect_api_go
 ```
 
-Use usuário e banco dedicados; se a política do servidor não permite CREATE SCHEMA, o administrador pode provisionar previamente um schema **vazio** com propriedade/permissões adequadas. A aplicação não usa schema public nem tabelas Prisma originais. O parâmetro Prisma `schema=public` na URI é descartado em favor do schema Go dedicado. Não use `sslmode=disable` fora de testes ou rede local isolada do perfil Docker; configure a autoridade certificadora conforme o ambiente. A configuração padrão Compose não sobe nem expõe PostgreSQL; os [perfis opcionais](../deploy/README.md) de canal usam banco dedicado na rede interna sem publicar portas. A API, Manager, WebSockets e documentação permanecem na mesma porta HTTP.
+Use usuário e banco dedicados; se a política do servidor não permite CREATE SCHEMA, o administrador pode provisionar previamente um schema **vazio** com propriedade/permissões adequadas. A aplicação não usa schema public nem tabelas Prisma originais. O parâmetro Prisma `schema=public` na URI é descartado em favor do schema Go dedicado. Não use `sslmode=disable` fora de testes ou rede local isolada do perfil Docker; configure a autoridade certificadora conforme o ambiente. O Compose legado não sobe nem expõe PostgreSQL; os [novos canais Docker](../deploy/README.md) usam PostgreSQL dedicado na rede interna sem publicar portas. A API, Manager, WebSockets e documentação permanecem na mesma porta HTTP.
 
 Para MySQL 8.4, provisione antecipadamente **um banco dedicado e vazio** (não a base antiga Prisma), com permissão de tabelas/índices para o usuário dedicado. Exemplo:
 
@@ -41,10 +41,10 @@ No instalador Windows, selecione SQLite, PostgreSQL ou MySQL antes da primeira c
 - PostgreSQL e MySQL usam schema/banco dedicado e um identificador aleatório da instalação, conferido com `database.backend` e a identidade criptográfica de `token.key`. Se outro banco ou outra chave for usado, falha sem inventar um banco vazio. Não há fallback para SQLite.
 - A conexão PostgreSQL única possui lock consultivo de sessão; outro processo não pode assumir a mesma base enquanto a conexão estiver ativa. Se a conexão é perdida, não reconecta silenciosamente, o servidor sinaliza indisponibilidade e o binário inicia encerramento. Não é clustering/alta disponibilidade nem garantia de failover instantâneo entre hosts.
 - SQLite conserva o modelo de conexão única e WAL. PostgreSQL conserva a atomicidade, unicidade e chaves estrangeiras; as consultas estáticas são traduzidas do dialeto, sem executar SQL fornecido pela API.
-- Pare o servidor antes de um backup consistente. Em SQLite preserve toda a pasta DATA_DIR (connect.db, sessões, token.key e arquivos associados). Em PostgreSQL/MySQL preserve, na mesma janela, dump do schema/banco da aplicação e toda DATA_DIR, incluindo database.backend, token.key e sessões. Teste restauração em ambiente isolado com AUTO_CONNECT=false. A perda da chave impede recuperar os tokens cifrados. Proteja dumps, arquivos e logs por ACL/criptografia de volume e controles do banco.
+- Pare o servidor antes de um backup consistente. Em SQLite preserve toda a pasta DATA_DIR (connect.db, sessões, token.key e arquivos associados). Em PostgreSQL/MySQL legado preserve dump de metadados e DATA_DIR. Para sessões PostgreSQL preserve o dump de todo o banco com schemas de sessão e DATA_DIR pelo [procedimento específico](DOCKER-POSTGRES-AUTH.md). Teste restauração em ambiente isolado com AUTO_CONNECT=false. A perda da chave impede recuperar os tokens cifrados. Proteja dumps, arquivos e logs por ACL/criptografia de volume e controles do banco.
 - **Com S3/MinIO opcional habilitado:** o banco guarda a chave/metadados da mídia, mas os bytes ficam no bucket. O conjunto recuperável deve incluir o banco, DATA_DIR e os objetos referenciados (mesma janela consistente, bucket/prefixo e versões aplicáveis). Preserve ACL/políticas e credenciais por procedimento seguro do operador; não reutilize URLs assinadas antigas. Sem os objetos, o histórico pode aparecer e o endpoint autenticado de nova URL retorna 404. Em homologação isolada, verifique a mídia restaurada pelo tamanho e SHA-256 dos bytes baixados com nova URL; inclua controle negativo: metadado recuperado sem objeto não é restauração bem-sucedida. Nenhuma exigência de bucket para o perfil SQLite/local. No Windows em outra máquina, reprovisione a configuração administrativa pelo configurador suportado em vez de copiar como portável a proteção DPAPI.
 
-- Não copie credenciais, chaves de sessão ou dados reais para fixtures. O importador offline parcial Node/Prisma PostgreSQL está documentado em [NODE-MIGRATION.md](NODE-MIGRATION.md). A importação Node MySQL e o backend MySQL 8.4 passaram a suíte de integração com servidor MySQL descartável na CI; Redis opcional para escala, conversão de sessões existentes e armazenamento de sessão remoto continuam pendentes. A portabilidade da URL da API não substitui reversivelmente uma migração de dados.
+- Não copie credenciais, chaves de sessão ou dados reais para fixtures. O importador offline parcial Node/Prisma PostgreSQL está documentado em [NODE-MIGRATION.md](NODE-MIGRATION.md). A importação Node MySQL e o backend MySQL 8.4 passaram a suíte de integração com servidor MySQL descartável na CI; Cache em memória foi adotado; conversão offline de sessões SQLite/Baileys existentes para auth PostgreSQL continua pendente. A portabilidade da URL da API não substitui reversivelmente uma migração de dados.
 
 ## Validação
 

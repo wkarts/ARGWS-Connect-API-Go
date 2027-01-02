@@ -8,9 +8,10 @@ services:
       AUTHENTICATION_API_KEY: ${AUTHENTICATION_API_KEY:?Set a strong key in .env}
       SERVER_URL: ${SERVER_URL:-http://localhost:8080}
       AUTO_CONNECT: ${AUTO_CONNECT:-true}
-      DATABASE_PROVIDER: ${DATABASE_PROVIDER:-sqlite}
-      DATABASE_CONNECTION_URI: ${DATABASE_CONNECTION_URI:-}
-      DATABASE_SCHEMA: ${DATABASE_SCHEMA:-}
+      DATABASE_PROVIDER: ${DATABASE_PROVIDER:-postgresql}
+      DATABASE_CONNECTION_URI: ${DATABASE_CONNECTION_URI-postgresql://connect_api:${POSTGRES_PASSWORD:-}@postgres:5432/connect_api_go?sslmode=disable}
+      DATABASE_SCHEMA: ${DATABASE_SCHEMA-connect_api_go}
+      WHATSAPP_SESSION_PROVIDER: ${WHATSAPP_SESSION_PROVIDER:-postgresql}
       WHATSAPP_DEVICE_NAME: ${WHATSAPP_DEVICE_NAME:-}
       CONNECT_NATIVE_VOIP_ENABLED: ${CONNECT_NATIVE_VOIP_ENABLED:-true}
       ZAPO_VOIP_ENABLED: ${ZAPO_VOIP_ENABLED:-true}
@@ -47,9 +48,10 @@ services:
       CHATBOT_ALLOWED_HOSTS: ${CHATBOT_ALLOWED_HOSTS:-}
       CHATBOT_ALLOW_HTTP: ${CHATBOT_ALLOW_HTTP:-false}
       PUSHER_ENABLED: ${PUSHER_ENABLED:-false}
-      RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-false}
-      RABBITMQ_URI: ${RABBITMQ_URI:-}
-      RABBITMQ_AUTO_DECLARE: ${RABBITMQ_AUTO_DECLARE:-false}
+      RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-true}
+      RABBITMQ_URI: ${RABBITMQ_URI-amqp://connect_api:${RABBITMQ_PASSWORD:-}@rabbitmq:5672/connect_api}
+      RABBITMQ_MEDIA_ENABLED: ${RABBITMQ_MEDIA_ENABLED:-true}
+      RABBITMQ_AUTO_DECLARE: ${RABBITMQ_AUTO_DECLARE:-true}
       SQS_ENABLED: ${SQS_ENABLED:-false}
       SQS_ACCESS_KEY_ID: ${SQS_ACCESS_KEY_ID:-}
       SQS_SECRET_ACCESS_KEY: ${SQS_SECRET_ACCESS_KEY:-}
@@ -84,9 +86,6 @@ services:
       postgres:
         condition: service_healthy
         required: false
-      mysql:
-        condition: service_healthy
-        required: false
       rabbitmq:
         condition: service_healthy
         required: false
@@ -113,24 +112,6 @@ services:
       timeout: 5s
       retries: 15
       start_period: 20s
-  mysql:
-    image: ${MYSQL_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-mysql:latest}
-    profiles: [mysql]
-    restart: unless-stopped
-    environment:
-      MYSQL_DATABASE: connect_api_go
-      MYSQL_USER: connect_api
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
-    volumes:
-      - ./mysql:/var/lib/mysql
-    networks: [infra]
-    healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u connect_api connect_api_go -e 'SELECT 1' >/dev/null"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 45s
   rabbitmq:
     image: ${RABBITMQ_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-rabbitmq:latest}
     profiles: [rabbitmq]
@@ -148,32 +129,6 @@ services:
       timeout: 10s
       retries: 15
       start_period: 30s
-  redis:
-    image: ${REDIS_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-redis:latest}
-    profiles: [redis]
-    restart: unless-stopped
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
-    command:
-      - sh
-      - -ec
-      - |
-        case "$$REDIS_PASSWORD" in ''|*[!0123456789abcdefABCDEF]*) echo "Configure REDIS_PASSWORD (hex aleatorio)" >&2; exit 1;; esac
-        test "$${#REDIS_PASSWORD}" -ge 64 || { echo "REDIS_PASSWORD deve ter 64 caracteres hex" >&2; exit 1; }
-        umask 077
-        printf 'appendonly yes\nrequirepass %s\n' "$$REDIS_PASSWORD" > /tmp/connect-redis.conf
-        chown redis:redis /tmp/connect-redis.conf
-        exec docker-entrypoint.sh redis-server /tmp/connect-redis.conf
-    volumes:
-      - ./redis:/data
-    tmpfs:
-      - /tmp
-    networks: [infra]
-    healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
   minio:
     image: ${MINIO_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-minio:latest}
     profiles: [minio]
