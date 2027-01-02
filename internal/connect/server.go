@@ -38,6 +38,8 @@ type Server struct {
 	sockets           *SocketRuntime
 	callMedia         *mediaGateway
 	graphMediaTickets *graphDownloadTickets
+	s3MediaTickets    *s3DownloadTickets
+	s3PrivateNetwork  *Network
 	externalEvents    *EventRuntime
 	bots              *BotRuntime
 	proxyMu           sync.Mutex
@@ -82,6 +84,17 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{store: store, factory: factory, network: network, tokenHash: digest(key), dataDir: dir, serverURL: serverURL, mux: http.NewServeMux(), engines: map[string]Engine{}, ctx: ctx, cancel: cancel}
+	s.s3MediaTickets = newS3DownloadTickets()
+	if host, e := s3ProxyHost(); e == nil && host != "" {
+		s.s3PrivateNetwork = NewNetwork([]string{host})
+	}
+	if s3Enabled() && s3ProxyEnabled() {
+		if e = s.s3ProxyReadiness(); e != nil {
+			cancel()
+			_ = store.Close()
+			return nil, errors.New("Private S3 storage not ready; verify bucket and credentials")
+		}
+	}
 	if store.db.postgres || store.db.mysql {
 		s.databaseLost = make(chan struct{})
 		s.wg.Add(1)
@@ -703,6 +716,7 @@ func (s *Server) routes() {
 	}
 	s.mux.HandleFunc("POST /s3/getMedia/{instanceName}", s.mediaAction)
 	s.mux.HandleFunc("POST /s3/getMediaUrl/{instanceName}", s.mediaAction)
+	s.mux.HandleFunc("GET /s3/media/{mediaId}/content", s.s3DownloadMedia)
 	s.mux.Handle("/socket.io/", http.HandlerFunc(s.sockets.serve))
 	s.mux.HandleFunc("GET /websocket/find/{instanceName}", s.externalEventAction)
 	s.mux.HandleFunc("POST /websocket/set/{instanceName}", s.externalEventAction)
@@ -1077,6 +1091,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, op string) {
 		return
 	}
 	_ = s.store.SaveUpdate(i.ID, str(m.Key, "id"), str(m.Key, "remoteJid"), "SERVER_ACK")
+	s.mediaQueue(i, m) // after confirmed provider acceptance and durable message save; duplicate upserts are deduped
 	s.enqueue(i, Event{Name: "send.message", Data: m})
 	write(w, 201, m)
 }

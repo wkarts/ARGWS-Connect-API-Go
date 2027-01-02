@@ -221,6 +221,7 @@ func (s *Server) graphPublishStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.store.SaveUpdate(i.ID, str(m.Key, "id"), "status@broadcast", "SERVER_ACK")
+	s.mediaQueue(i, m) // only after successful message persistence
 	s.enqueue(i, Event{Name: "send.message", Data: m})
 	write(w, 200, out)
 }

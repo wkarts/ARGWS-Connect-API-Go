@@ -45,7 +45,15 @@ func (s *Server) s3Client(public bool) (*s3.Client, string, error) {
 		}
 		endpoint = scheme + "://" + endpoint
 	}
-	cli := *s.network.Client
+	network := s.network
+	if s3ProxyEnabled() {
+		host, e := s3ProxyHost()
+		if e != nil || host == "" || s.s3PrivateNetwork == nil || !s.s3PrivateNetwork.allowed[host] {
+			return nil, "", bad("Internal S3 proxy requires a valid configured endpoint; restart after configuration changes")
+		}
+		network = s.s3PrivateNetwork
+	}
+	cli := *network.Client
 	cli.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("S3 redirect blocked") }
 	options := s3.Options{Region: region, Credentials: credentials.NewStaticCredentialsProvider(key, secret, os.Getenv("S3_SESSION_TOKEN")), HTTPClient: &cli, RetryMaxAttempts: 1}
 	if endpoint != "" {
@@ -247,6 +255,23 @@ func (s *Server) mediaAction(w http.ResponseWriter, r *http.Request) {
 		key := str(out[0], "fileName")
 		if _, e = client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)}); e != nil {
 			writeError(w, &ResponseError{404, "Stored media unavailable"})
+			return
+		}
+		if s3ProxyEnabled() {
+			base := strings.TrimRight(s.serverURL, "/")
+			parsed, x := url.Parse(base)
+			if base == "" || validURL(base) != nil || x != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+				writeError(w, &ResponseError{503, "SERVER_URL required for temporary media URL"})
+				return
+			}
+			token, x := s.s3MediaTickets.issue(i.ID, i.TokenHash, str(out[0], "id"), time.Duration(expiry)*time.Second)
+			if x != nil {
+				writeError(w, x)
+				return
+			}
+			out[0]["mediaUrl"] = base + "/s3/media/" + url.PathEscape(str(out[0], "id")) + "/content?" + url.Values{"ticket": []string{token}}.Encode()
+			w.Header().Set("Cache-Control", "no-store")
+			write(w, 200, out[0])
 			return
 		}
 		public, bucket, e := s.s3Client(true)

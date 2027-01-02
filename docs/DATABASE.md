@@ -21,7 +21,7 @@ DATABASE_CONNECTION_URI=postgresql://connect_go:SENHA@postgres.interno:5432/conn
 DATABASE_SCHEMA=connect_api_go
 ```
 
-Use usuário e banco dedicados; se a política do servidor não permite CREATE SCHEMA, o administrador pode provisionar previamente um schema **vazio** com propriedade/permissões adequadas. A aplicação não usa schema public nem tabelas Prisma originais. O parâmetro Prisma `schema=public` na URI é descartado em favor do schema Go dedicado. Não use `sslmode=disable` fora de testes ou rede local isolada do overlay Docker; configure a autoridade certificadora conforme o ambiente. A configuração padrão Compose não sobe nem expõe PostgreSQL; os [overlays opcionais](../deploy/README.md) de canal usam banco dedicado na rede interna sem publicar portas. A API, Manager, WebSockets e documentação permanecem na mesma porta HTTP.
+Use usuário e banco dedicados; se a política do servidor não permite CREATE SCHEMA, o administrador pode provisionar previamente um schema **vazio** com propriedade/permissões adequadas. A aplicação não usa schema public nem tabelas Prisma originais. O parâmetro Prisma `schema=public` na URI é descartado em favor do schema Go dedicado. Não use `sslmode=disable` fora de testes ou rede local isolada do perfil Docker; configure a autoridade certificadora conforme o ambiente. A configuração padrão Compose não sobe nem expõe PostgreSQL; os [perfis opcionais](../deploy/README.md) de canal usam banco dedicado na rede interna sem publicar portas. A API, Manager, WebSockets e documentação permanecem na mesma porta HTTP.
 
 Para MySQL 8.4, provisione antecipadamente **um banco dedicado e vazio** (não a base antiga Prisma), com permissão de tabelas/índices para o usuário dedicado. Exemplo:
 
@@ -55,7 +55,7 @@ go test -race -count=1 ./internal/connect
 CONNECT_LOAD_TEST=1 go test ./internal/connect -run '^TestSyntheticConcurrentInstances$' -v -count=1
 ```
 
-Cada teste cria schema exclusivo e o remove ao finalizar. Os testes de perda de ownership encerraram somente uma conexão sintética criada pelo próprio teste. Usam engines fictícios e dados sintéticos, não contam mensagens reais, nem testam o serviço WhatsApp. A CI inclui PostgreSQL 17.6 descartável; o binário não contém esse servidor; o overlay opcional usa o espelho GHCR fixado em 17.6.
+Cada teste cria schema exclusivo e o remove ao finalizar. Os testes de perda de ownership encerraram somente uma conexão sintética criada pelo próprio teste. Usam engines fictícios e dados sintéticos, não contam mensagens reais, nem testam o serviço WhatsApp. A CI inclui PostgreSQL 17.6 descartável; o binário não contém esse servidor; o perfil opcional usa o espelho GHCR fixado em 17.6.
 
 
 ### Teste de carga local (29/12/2026)

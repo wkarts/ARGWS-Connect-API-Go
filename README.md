@@ -4,7 +4,7 @@ Servidor REST independente em Go e WhatsMeow. Aplicação única, sem Node.js, R
 
 ## Escopo desta versão candidata 0.6.29
 
-A distribuição Docker passa a oferecer [canais develop e production](deploy/README.md), SQLite local padrão, overlays opcionais para PostgreSQL, MySQL 8.4 e RabbitMQ e espelhos próprios GHCR. Redis permanece apenas imagem disponível, sem integração runtime. A proposta de promoção após push develop homologado é automática; a decisão de merge continua manual.
+A distribuição Docker passa a oferecer [canais develop e production](deploy/README.md), SQLite local padrão, perfis opcionais para PostgreSQL, MySQL 8.4 e RabbitMQ e espelhos próprios GHCR. Redis permanece opcional, sem integração runtime; MinIO privado é padrão nos canais novos. A proposta de promoção após push develop homologado é automática; a decisão de merge continua manual.
 
 O fluxo de chamadas trata o encerramento remoto e a recusa explícita como terminais; o Manager fecha câmera, áudio e modal ao receber o estado atualizado. Recuperação de vídeo remoto usa candidatos verificados do interlocutor, parametrização H.264 por fluxo e diagnóstico técnico local sem mídia. O receptor H.264 também admite uma fronteira de timestamp RTP contígua quando o NAL está completo, como no Node, sem relaxar autenticação ou proteção contra perdas. A homologação real de vídeo bidirecional segue necessária.
 
@@ -57,7 +57,7 @@ SQLite é integrado e continua padrão. PostgreSQL e MySQL 8.4 são opções de 
 
 ## Integrações opcionais v0.5.0
 
-Nenhum serviço externo é necessário para WhatsMeow: todas as integrações abaixo são opt-in e não adicionam dependências obrigatórias ao Compose base. Os overlays locais de PostgreSQL/MySQL e RabbitMQ são opcionais. O operador mantém tokens/segredos em volume/variáveis protegidas e valida destinatários antes de ativar.
+Nenhum serviço externo é necessário para WhatsMeow: todas as integrações abaixo são opt-in e não adicionam dependências obrigatórias ao Compose base. Os perfis locais de PostgreSQL/MySQL e RabbitMQ são opcionais; nos novos canais MinIO é padrão para mídias, com opção de desativação. O operador mantém tokens/segredos em volume/variáveis protegidas e valida destinatários antes de ativar.
 
 ### Chatbots e Connect HUB
 
@@ -73,7 +73,7 @@ Connect HUB: o canal WhatsApp nativo do HUB usa REST, Graph interna e webhooks n
 - RabbitMQ: `RABBITMQ_ENABLED=false`, URI externa, topic exchange por instância, routing key por evento, publisher confirm e mandatory. `RABBITMQ_AUTO_DECLARE=false` por padrão; recurso pode ser preexistente. Não embarca RabbitMQ, não apaga filas.
 - SQS: `SQS_ENABLED=false`, credenciais AWS e região/conta; FIFO externo preexistente `<instance>_<event>.fifo`, SDK assina e usa ID estável para dedupe. Não cria/apaga filas.
 - Outbox durável por integração; três tentativas limitadas e mesma identidade; entregas podem ser duplicadas após confirmação incerta. QR/login e material de autenticação não são encaminhados a esses publicadores. Não se inclui apikey nos payloads.
-- S3: `S3_ENABLED=false`, bucket privado preexistente e chave dedicada, endpoint AWS/MinIO opcional, SDK assinado. Mídias WhatsApp recentes até 20 MiB são baixadas e gravadas sob prefixo `connect-go/<instance>/<id>`, índice após PUT confirmado, URLs assinadas limitadas por escopo/expiry. Não muda ACL/políticas; nenhuma limpeza automática de objetos externos/sessões. Excluir vínculo local não apaga objeto externo. Gestão storage do Manager ainda mostra exclusivamente metadados do banco configurado de status, não inventário S3.
+- S3: `S3_ENABLED=false`, bucket privado preexistente e chave dedicada, endpoint AWS/MinIO opcional, SDK assinado. Mídias WhatsApp recentes até 20 MiB são baixadas e gravadas sob prefixo `connect-go/<instance>/<id>`, índice após PUT confirmado, URLs assinadas limitadas por escopo/expiry; no perfil MinIO local, proxy próprio com ticket temporário evita expor host interno. Não muda ACL/políticas; nenhuma limpeza automática de objetos externos/sessões. Excluir vínculo local não apaga objeto externo. Gestão storage do Manager ainda mostra exclusivamente metadados do banco configurado de status, não inventário S3.
 
 ## Manager e integrações
 

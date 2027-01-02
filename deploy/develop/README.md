@@ -1,26 +1,13 @@
-# Connect API Go — canal develop
+# Connect API Go — develop
 
-Imagem oficial: `ghcr.io/wkarts/argws-connect-api-go:develop`. Este canal é independente dos volumes de outras instalações. Para rollback, defina `CONNECT_IMAGE` com tag de release ou digest verificado e preserve o backup de `./data` e do banco escolhido. Não use o diretório de um stack Node ou outro canal.
+Imagem do aplicativo: `ghcr.io/wkarts/argws-connect-api-go:develop`. Um único `compose.yaml` contém todos os serviços. SQLite é padrão; MinIO é iniciado por padrão para mídias em bucket privado. PostgreSQL, MySQL, RabbitMQ e Redis são opcionais.
 
-## Implantar
+1. Copie `.env.example` para `.env`; restrinja com `chmod 600 .env`. Gere três valores **distintos** com `openssl rand -hex 32`: AUTHENTICATION_API_KEY, MINIO_ROOT_PASSWORD e MINIO_APP_PASSWORD. Ajuste SERVER_URL à URL HTTPS do proxy.
+2. Prepare apenas uma instalação nova: `sudo install -d -m 700 -o 10001 -g 10001 data`. Preserve os dados e permissões existentes.
+3. Execute `bash deploy.sh`. O script valida parâmetros sem imprimir segredos, aguarda infraestrutura e inicializa o bucket antes da aplicação. Somente a porta HTTP da aplicação é publicada (127.0.0.1:8080 padrão).
+4. Para banco/broker local, use os exemplos em .env: `COMPOSE_PROFILES=minio,postgres,rabbitmq` ou `minio,mysql`; configure senhas e URI correspondentes. Não combine os bancos. Redis é opcional, sem integração de runtime com Go. Para desativar S3, remova minio dos perfis e defina S3_ENABLED=false e S3_INTERNAL_PROXY=false.
+5. Dockge/Portainer: importe o único compose e forneça .env, incluindo COMPOSE_PROFILES. A aplicação exige acesso ao bucket no início; o inicializador é idempotente e não altera credencial existente silenciosamente. Não disponibilize portas de infraestrutura nem console MinIO.
 
-1. Copie `.env.example` para `.env` e restrinja permissões (`chmod 600 .env`).
-2. Gere chave administrativa com `openssl rand -hex 32`. Ajuste `SERVER_URL` para a URL HTTPS do proxy. A porta do app é a única publicada e inicia em `127.0.0.1:8080`; use `CONNECT_BIND=0.0.0.0` somente se o acesso direto estiver autorizado e protegido.
-3. Para uma instalação nova, prepare `./data`: `sudo install -d -m 700 -o 10001 -g 10001 data`. Não altere permissões/dados de instalação existente sem backup.
-4. SQLite é padrão: `bash deploy.sh sqlite`. Não há Redis, banco nem RabbitMQ obrigatórios.
-5. Para PostgreSQL local, gere `POSTGRES_PASSWORD` com `openssl rand -hex 32`, salve no .env e execute `bash deploy.sh postgres`.
-6. Para MySQL 8.4 local, gere dois valores hex diferentes para `MYSQL_PASSWORD` e `MYSQL_ROOT_PASSWORD` e execute `bash deploy.sh mysql`. Não combine PostgreSQL e MySQL.
-7. Para RabbitMQ local, gere `RABBITMQ_PASSWORD` e acrescente `rabbitmq` ao comando escolhido (ex.: `bash deploy.sh sqlite rabbitmq`). Configure a integração por instância no Manager. O overlay habilita declare automático de exchange/queue para o broker dedicado; desative `RABBITMQ_LOCAL_AUTO_DECLARE` quando a topologia for administrada externamente.
+Imagens próprias GHCR: `argws-connect-api-go-{postgres,mysql,rabbitmq,redis,minio}:latest`. Os aliases correspondem a versões/digests revisados, não às tags flutuantes upstream. Use tags/digests canônicos para retorno controlado; não troque o major do banco sobre volumes existentes. MinIO é construção própria de código oficial arquivado (sem manutenção futura garantida), com cliente mc oficial verificado, fonte correspondente e licenças incluídas. **Não é um espelho OCI byte a byte.** Consulte [origem e limitações](../minio/SOURCE-OFFER.md). A publicação das imagens de infraestrutura ocorre somente em push aprovado na main; nenhum ambiente é implantado automaticamente. Até confirmada a primeira publicação e visibilidade pública, o Compose padrão depende de imagens que podem ainda não estar disponíveis.
 
-Em Dockge/Portainer, use o arquivo base `compose.yaml` e os overlays explicitamente escolhidos, com perfil correspondente: `docker compose -f compose.yaml -f compose.postgres.yaml --profile postgres up -d --wait`. Aplique os mesmos requisitos de senha forte. Não cole config resolvida que contenha chaves.
-
-As conexões locais dos overlays usam redes Docker internas, portas de banco/broker NÃO são publicadas, e as contas do app não são root. PG/MySQL armazenam metadados da aplicação; sessão WhatsMeow e chave local continuam em `./data`. O banco não pode ser trocado por simples alteração de .env: use a migração explícita/backup já oferecida pelo app. Para banco/broker externo, use o arquivo base, parâmetros `DATABASE_PROVIDER`, `DATABASE_CONNECTION_URI`, `DATABASE_SCHEMA`, `RABBITMQ_ENABLED`, `RABBITMQ_URI` e TLS apropriado. O perfil local utiliza conexão sem TLS apenas na rede interna.
-
-## Imagens de infraestrutura
-
-- PostgreSQL 17.6: `ghcr.io/wkarts/argws-connect-api-go-postgres:17.6`
-- MySQL 8.4.9: `ghcr.io/wkarts/argws-connect-api-go-mysql:8.4.9`
-- RabbitMQ 4.2.0 management: `ghcr.io/wkarts/argws-connect-api-go-rabbitmq:4.2.0-management`
-- Redis 7.4.8 alpine: `ghcr.io/wkarts/argws-connect-api-go-redis:7.4.8-alpine` é somente espelho disponível para futura integração. O Go não implementa Redis como dependência operacional, então nenhum serviço Redis é iniciado.
-
-As tags acima são canônicas e o alias `latest` de cada espelho aponta para o mesmo digest revisado. A publicação ocorre somente no CI de push aprovado em main; uma PR apenas valida manifestos e Compose, não cria imagens. Até a primeira publicação e liberação de visibilidade pública GHCR, overlays locais podem estar indisponíveis; verifique o resultado do CI e a visibilidade de cada pacote. Os arquivos .env e volumes nunca são empacotados.
+Volumes locais `./data`, `./minio`, etc.; preserve backup consistente antes de atualizar. MinIO armazena mídias recentes suportadas até 20 MiB; URLs temporárias utilizam proxy da própria aplicação; não há exposição pública do bucket. A troca de banco exige migração explícita, não somente alterar .env. Tag da aplicação pode ser fixada em CONNECT_IMAGE. 

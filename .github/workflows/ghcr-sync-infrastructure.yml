@@ -3,6 +3,7 @@ on:
   workflow_call:
 permissions:
   contents: read
+  actions: read
   packages: write
 concurrency:
   group: connect-api-go-infra-mirrors
@@ -16,6 +17,11 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y skopeo
+      - uses: actions/download-artifact@v4
+        with:
+          name: minio-oci-verified
+          path: ${{ runner.temp }}/minio-verified
+      - run: cd "$RUNNER_TEMP/minio-verified" && sha256sum -c minio-oci.tar.sha256
       - name: Publicar somente digests revisados e verificar os espelhos
         env:
           GHCR_TOKEN: ${{ github.token }}
@@ -26,3 +32,4 @@ jobs:
           trap 'rm -f "$REGISTRY_AUTH_FILE"' EXIT
           printf '%s' "$GHCR_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           python3 scripts/infra-images.py --publish
+          python3 scripts/minio-image.py "$RUNNER_TEMP/minio-verified/minio-oci.tar" --publish

@@ -78,6 +78,9 @@ def main():
             if old_alias!=v["digest"]:
                 copy(v["target"]+"@"+v["digest"],alias,v["digest"])
             print("ESPELHO_VERIFICADO",name,v["tag"])
+        elif opt.require_targets:
+            checked(alias,v["digest"])
+            print("ESPELHO_E_LATEST_VERIFICADOS",name,v["tag"])
         elif existing is None:
             print("ORIGEM_VERIFICADA; ESPELHO_AINDA_NAO_CONFIRMADO",name,state)
         else:
