@@ -1,0 +1,5 @@
+# The catalog patch and its source-archive metadata are verified byte-for-byte.
+# Preserve the exact reviewed LF blobs even when Windows uses core.autocrlf=true.
+/patches/whatsmeow/catalog-owner.patch -text
+/patches/whatsmeow/manifest.json -text
+/patches/whatsmeow/README.md -text

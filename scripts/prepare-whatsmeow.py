@@ -43,7 +43,7 @@ def pinned_zip_hash(archive):
 
 def source_archive(stage, out):
     with zipfile.ZipFile(out,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-        for path in sorted(stage.rglob("*")):
+        for path in sorted(stage.rglob("*"),key=lambda item:item.relative_to(stage).as_posix()):
             if path.is_file():
                 relative=path.relative_to(stage).as_posix()
                 entry=zipfile.ZipInfo("whatsmeow/"+relative,date_time=(2026,12,22,0,0,0))
@@ -113,7 +113,7 @@ def main():
         stage.rename(TARGET)
         os.replace(path/"source.zip",SOURCE)
     source_sha=sha(SOURCE.read_bytes())
-    (CACHE/"whatsmeow-catalog-source.zip.sha256").write_text(f"{source_sha}  {SOURCE.name}\n",encoding="ascii")
+    (CACHE/"whatsmeow-catalog-source.zip.sha256").write_bytes(f"{source_sha}  {SOURCE.name}\n".encode("ascii"))
     print("WHATSMEOW_CATALOG_PATCH_VERIFIED", VERSION, PATCH_SHA256, source_sha)
 
 if __name__=="__main__":
