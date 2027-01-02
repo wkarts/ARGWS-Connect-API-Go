@@ -346,6 +346,7 @@ func (s *Server) graphSend(w http.ResponseWriter, r *http.Request) {
 		write(w, 202, Object{"messaging_product": "whatsapp", "messages": []Object{{"id": str(m.Key, "id")}}, "warning": "Provider accepted; local persistence failed; do not resend"})
 		return
 	}
+	s.mediaQueue(i, m) // only after successful message persistence
 	s.enqueue(i, Event{Name: "send.message", Data: m})
 	write(w, 200, Object{"messaging_product": "whatsapp", "contacts": []Object{{"input": number, "wa_id": number}}, "messages": []Object{{"id": str(m.Key, "id")}}})
 }

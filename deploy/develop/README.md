@@ -1,0 +1,13 @@
+# Connect API Go — develop
+
+Imagem do aplicativo: `ghcr.io/wkarts/argws-connect-api-go:develop`. Um único `compose.yaml` contém todos os serviços. SQLite é padrão; MinIO é iniciado por padrão para mídias em bucket privado. PostgreSQL, MySQL, RabbitMQ e Redis são opcionais.
+
+1. Copie `.env.example` para `.env`; restrinja com `chmod 600 .env`. Gere três valores **distintos** com `openssl rand -hex 32`: AUTHENTICATION_API_KEY, MINIO_ROOT_PASSWORD e MINIO_APP_PASSWORD. Ajuste SERVER_URL à URL HTTPS do proxy.
+2. Prepare apenas uma instalação nova: `sudo install -d -m 700 -o 10001 -g 10001 data`. Preserve os dados e permissões existentes.
+3. Execute `bash deploy.sh`. O script valida parâmetros sem imprimir segredos, aguarda infraestrutura e inicializa o bucket antes da aplicação. Somente a porta HTTP da aplicação é publicada (127.0.0.1:8080 padrão).
+4. Para banco/broker local, use os exemplos em .env: `COMPOSE_PROFILES=minio,postgres,rabbitmq` ou `minio,mysql`; configure senhas e URI correspondentes. Não combine os bancos. Redis é opcional, sem integração de runtime com Go. Para desativar S3, remova minio dos perfis e defina S3_ENABLED=false e S3_INTERNAL_PROXY=false.
+5. Dockge/Portainer: importe o único compose e forneça .env, incluindo COMPOSE_PROFILES. A aplicação exige acesso ao bucket no início; o inicializador é idempotente e não altera credencial existente silenciosamente. Não disponibilize portas de infraestrutura nem console MinIO.
+
+Imagens próprias GHCR: `argws-connect-api-go-{postgres,mysql,rabbitmq,redis,minio}:latest`. Os aliases correspondem a versões/digests revisados, não às tags flutuantes upstream. Use tags/digests canônicos para retorno controlado; não troque o major do banco sobre volumes existentes. MinIO é construção própria de código oficial arquivado (sem manutenção futura garantida), com servidor e cliente mc reconstruídos de fontes oficiais e dependências corrigidas, fonte correspondente e licenças incluídas. **Não é um espelho OCI byte a byte.** Consulte [origem e limitações](../minio/SOURCE-OFFER.md). A publicação das imagens de infraestrutura ocorre somente em push aprovado na main; nenhum ambiente é implantado automaticamente. Até confirmada a primeira publicação e visibilidade pública, o Compose padrão depende de imagens que podem ainda não estar disponíveis.
+
+Volumes locais `./data`, `./minio`, etc.; preserve backup consistente antes de atualizar. MinIO armazena mídias recentes suportadas até 20 MiB; URLs temporárias utilizam proxy da própria aplicação; não há exposição pública do bucket. A troca de banco exige migração explícita, não somente alterar .env. Tag da aplicação pode ser fixada em CONNECT_IMAGE. 

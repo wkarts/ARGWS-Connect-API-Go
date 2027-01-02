@@ -1,0 +1,237 @@
+services:
+  connect-api:
+    image: ${CONNECT_IMAGE:-ghcr.io/wkarts/argws-connect-api-go:latest}
+    restart: unless-stopped
+    ports:
+      - "${CONNECT_BIND:-127.0.0.1}:${CONNECT_PORT:-8080}:8080"
+    environment:
+      AUTHENTICATION_API_KEY: ${AUTHENTICATION_API_KEY:?Set a strong key in .env}
+      SERVER_URL: ${SERVER_URL:-http://localhost:8080}
+      AUTO_CONNECT: ${AUTO_CONNECT:-true}
+      DATABASE_PROVIDER: ${DATABASE_PROVIDER:-sqlite}
+      DATABASE_CONNECTION_URI: ${DATABASE_CONNECTION_URI:-}
+      DATABASE_SCHEMA: ${DATABASE_SCHEMA:-}
+      WHATSAPP_DEVICE_NAME: ${WHATSAPP_DEVICE_NAME:-}
+      CONNECT_NATIVE_VOIP_ENABLED: ${CONNECT_NATIVE_VOIP_ENABLED:-true}
+      ZAPO_VOIP_ENABLED: ${ZAPO_VOIP_ENABLED:-true}
+      ZAPO_VOIP_MAX_CONCURRENT_CALLS: ${ZAPO_VOIP_MAX_CONCURRENT_CALLS:-4}
+      ALLOW_LEGACY_BAILEYS_ALIAS: ${ALLOW_LEGACY_BAILEYS_ALIAS:-true}
+      SPEECH_ENABLED: ${SPEECH_ENABLED:-true}
+      DICTATION_ENABLED: ${DICTATION_ENABLED:-true}
+      SPEECH_PROVIDER: ${SPEECH_PROVIDER:-openai}
+      SPEECH_MODEL: ${SPEECH_MODEL:-}
+      SPEECH_OPENAI_API_KEY: ${SPEECH_OPENAI_API_KEY:-}
+      SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON: ${SPEECH_GOOGLE_SERVICE_ACCOUNT_JSON:-}
+      SPEECH_LANGUAGE: ${SPEECH_LANGUAGE:-pt-BR}
+      TRANSCRIPTION_MAX_AUDIO_BYTES: ${TRANSCRIPTION_MAX_AUDIO_BYTES:-52428800}
+      TRANSCRIPTION_MAX_DECODED_BYTES: ${TRANSCRIPTION_MAX_DECODED_BYTES:-1073741824}
+      TRANSCRIPTION_MAX_DURATION_SECONDS: ${TRANSCRIPTION_MAX_DURATION_SECONDS:-0}
+      TRANSCRIPTION_NORMALIZE_TIMEOUT_SECONDS: ${TRANSCRIPTION_NORMALIZE_TIMEOUT_SECONDS:-600}
+      DICTATION_MAX_AUDIO_BYTES: ${DICTATION_MAX_AUDIO_BYTES:-5242880}
+      DICTATION_MAX_DURATION_SECONDS: ${DICTATION_MAX_DURATION_SECONDS:-60}
+      SPEECH_MAX_CONCURRENT_JOBS: ${SPEECH_MAX_CONCURRENT_JOBS:-}
+      SPEECH_MAX_PENDING_AUDIO_BYTES: ${SPEECH_MAX_PENDING_AUDIO_BYTES:-1310720000}
+      SPEECH_MAX_STORED_AUDIO_BYTES: ${SPEECH_MAX_STORED_AUDIO_BYTES:-2147483648}
+      SPEECH_MAX_ACTIVE_AUDIO_BYTES: ${SPEECH_MAX_ACTIVE_AUDIO_BYTES:-536870912}
+      OPERATIONS_AGENT_URL: ${OPERATIONS_AGENT_URL:-}
+      OPERATIONS_AGENT_TOKEN: ${OPERATIONS_AGENT_TOKEN:-}
+      CONNECT_BACKUP_TRUSTED_PROXY_IPS: ${CONNECT_BACKUP_TRUSTED_PROXY_IPS:-}
+      MANAGER_IFRAME_ENABLED: ${MANAGER_IFRAME_ENABLED:-false}
+      MANAGER_FRAME_ANCESTORS: ${MANAGER_FRAME_ANCESTORS:-}
+      ALLOWED_PROXY_HOSTS: ${ALLOWED_PROXY_HOSTS:-}
+      WEBSOCKET_ENABLED: ${WEBSOCKET_ENABLED:-true}
+      WEBSOCKET_GLOBAL_EVENTS: ${WEBSOCKET_GLOBAL_EVENTS:-false}
+      WEBSOCKET_ALLOWED_ORIGINS: ${WEBSOCKET_ALLOWED_ORIGINS:-}
+      CONNECT_HUB_ENABLED: ${CONNECT_HUB_ENABLED:-${CHATWOOT_ENABLED:-false}}
+      CHATBOT_ENABLED: ${CHATBOT_ENABLED:-false}
+      CHATBOT_ALLOWED_HOSTS: ${CHATBOT_ALLOWED_HOSTS:-}
+      CHATBOT_ALLOW_HTTP: ${CHATBOT_ALLOW_HTTP:-false}
+      PUSHER_ENABLED: ${PUSHER_ENABLED:-false}
+      RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-false}
+      RABBITMQ_URI: ${RABBITMQ_URI:-}
+      RABBITMQ_AUTO_DECLARE: ${RABBITMQ_AUTO_DECLARE:-false}
+      SQS_ENABLED: ${SQS_ENABLED:-false}
+      SQS_ACCESS_KEY_ID: ${SQS_ACCESS_KEY_ID:-}
+      SQS_SECRET_ACCESS_KEY: ${SQS_SECRET_ACCESS_KEY:-}
+      SQS_SESSION_TOKEN: ${SQS_SESSION_TOKEN:-}
+      SQS_ACCOUNT_ID: ${SQS_ACCOUNT_ID:-}
+      SQS_REGION: ${SQS_REGION:-}
+      SQS_ENDPOINT: ${SQS_ENDPOINT:-}
+      S3_ENABLED: ${S3_ENABLED:-true}
+      S3_INTERNAL_PROXY: ${S3_INTERNAL_PROXY:-true}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-connect-api-media}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${MINIO_APP_PASSWORD:-}}
+      S3_SESSION_TOKEN: ${S3_SESSION_TOKEN:-}
+      S3_BUCKET: ${S3_BUCKET:-connect-api-media}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_USE_SSL: ${S3_USE_SSL:-false}
+      S3_PORT: ${S3_PORT:-}
+      S3_SAVE_VIDEO: ${S3_SAVE_VIDEO:-true}
+      ALLOWED_PRIVATE_HOSTS: ${ALLOWED_PRIVATE_HOSTS:-}
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=160m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks: [default, infra]
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+      mysql:
+        condition: service_healthy
+        required: false
+      rabbitmq:
+        condition: service_healthy
+        required: false
+      minio:
+        condition: service_healthy
+        required: false
+      minio-init:
+        condition: service_completed_successfully
+        required: false
+  postgres:
+    image: ${POSTGRES_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-postgres:latest}
+    profiles: [postgres]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: connect_api_go
+      POSTGRES_USER: connect_api
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    networks: [infra]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U connect_api -d connect_api_go"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+  mysql:
+    image: ${MYSQL_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-mysql:latest}
+    profiles: [mysql]
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: connect_api_go
+      MYSQL_USER: connect_api
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
+    volumes:
+      - ./mysql:/var/lib/mysql
+    networks: [infra]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u connect_api connect_api_go -e 'SELECT 1' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 45s
+  rabbitmq:
+    image: ${RABBITMQ_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-rabbitmq:latest}
+    profiles: [rabbitmq]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: connect_api
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-}
+      RABBITMQ_DEFAULT_VHOST: connect_api
+    volumes:
+      - ./rabbitmq:/var/lib/rabbitmq
+    networks: [infra]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 30s
+  redis:
+    image: ${REDIS_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-redis:latest}
+    profiles: [redis]
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -ec
+      - |
+        case "$$REDIS_PASSWORD" in ''|*[!0123456789abcdefABCDEF]*) echo "Configure REDIS_PASSWORD (hex aleatorio)" >&2; exit 1;; esac
+        test "$${#REDIS_PASSWORD}" -ge 64 || { echo "REDIS_PASSWORD deve ter 64 caracteres hex" >&2; exit 1; }
+        umask 077
+        printf 'appendonly yes\nrequirepass %s\n' "$$REDIS_PASSWORD" > /tmp/connect-redis.conf
+        chown redis:redis /tmp/connect-redis.conf
+        exec docker-entrypoint.sh redis-server /tmp/connect-redis.conf
+    volumes:
+      - ./redis:/data
+    tmpfs:
+      - /tmp
+    networks: [infra]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  minio:
+    image: ${MINIO_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-minio:latest}
+    profiles: [minio]
+    restart: unless-stopped
+    command: ["minio", "server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: connect-api-admin
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+      MINIO_BROWSER: "off"
+      MINIO_UPDATE: "off"
+    volumes:
+      - ./minio:/data
+    networks: [infra]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+  minio-init:
+    image: ${MINIO_IMAGE:-ghcr.io/wkarts/argws-connect-api-go-minio:latest}
+    profiles: [minio]
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+      MINIO_APP_PASSWORD: ${MINIO_APP_PASSWORD:-}
+      MC_CONFIG_DIR: /tmp/.mc
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for secret in "$$MINIO_ROOT_PASSWORD" "$$MINIO_APP_PASSWORD"; do
+          case "$$secret" in ''|*[!0123456789abcdefABCDEF]*) echo "Gere senhas MinIO hex aleatorias." >&2; exit 1;; esac
+          test "$${#secret}" -ge 64 || { echo "Senha MinIO deve ter 64 caracteres hex." >&2; exit 1; }
+        done
+        test "$$MINIO_ROOT_PASSWORD" != "$$MINIO_APP_PASSWORD" || { echo "Senhas MinIO devem ser distintas." >&2; exit 1; }
+        export MC_HOST_local="http://connect-api-admin:$$MINIO_ROOT_PASSWORD@minio:9000"
+        export MC_HOST_app="http://connect-api-media:$$MINIO_APP_PASSWORD@minio:9000"
+        umask 077
+        mc mb --ignore-existing local/connect-api-media >/dev/null 2>&1 || { echo "Falha criando bucket privado MinIO." >&2; exit 1; }
+        mc anonymous set none local/connect-api-media >/dev/null 2>&1 || { echo "Falha garantindo bucket privado." >&2; exit 1; }
+        cat > /tmp/media-policy.json <<'POLICY'
+        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:ListBucket"],"Resource":["arn:aws:s3:::connect-api-media"]},{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject"],"Resource":["arn:aws:s3:::connect-api-media/connect-go/*"]}]}
+        POLICY
+        mc admin policy create local connect-api-go-media /tmp/media-policy.json >/dev/null 2>&1 || { echo "Falha aplicando politica dedicada." >&2; exit 1; }
+        if ! mc admin user info local connect-api-media >/dev/null 2>&1; then
+          mc admin user add local connect-api-media "$$MINIO_APP_PASSWORD" >/dev/null 2>&1 || { echo "Falha criando usuario MinIO dedicado." >&2; exit 1; }
+        fi
+        mc admin policy attach local connect-api-go-media --user connect-api-media >/dev/null 2>&1 || true
+        mc --json admin user info local connect-api-media 2>/dev/null | grep -Eq '"policyName"[[:space:]]*:[[:space:]]*"connect-api-go-media"' || { echo "Politica do usuario MinIO divergente." >&2; exit 1; }
+        mc ls app/connect-api-media/ >/dev/null 2>&1 || { echo "Credencial da aplicacao MinIO nao confere; preserve bucket e configure rotacao explicitamente." >&2; exit 1; }
+        echo "BUCKET_PRIVADO_MINIO_VERIFICADO"
+    tmpfs:
+      - /tmp
+    networks: [infra]
+networks:
+  default: {}
+  infra:
+    internal: true
