@@ -1,0 +1,395 @@
+{
+  "families": [
+    "STANDARD_TEXT",
+    "STANDARD_MEDIA",
+    "LOCATION_HEADER",
+    "COUPON_CODE",
+    "LIMITED_TIME_OFFER",
+    "MEDIA_CARD_CAROUSEL",
+    "CUSTOM_MARKETING",
+    "CATALOG_TEMPLATE",
+    "MPM_TEMPLATE",
+    "SPM_TEMPLATE",
+    "PRODUCT_CARD_CAROUSEL_TEMPLATE",
+    "FLOW_TEMPLATE",
+    "AUTH_COPY_CODE",
+    "AUTH_ONE_TAP",
+    "AUTH_ZERO_TAP",
+    "CALL_PERMISSION_REQUEST_MARKETING",
+    "CALL_PERMISSION_REQUEST_UTILITY",
+    "ORDER_DETAILS_TEMPLATE",
+    "ORDER_STATUS_TEMPLATE",
+    "CHECKOUT_BUTTON_TEMPLATE"
+  ],
+  "buttons": [
+    "CATALOG",
+    "COPY_CODE",
+    "EXTENSION",
+    "FLOW",
+    "MPM",
+    "ORDER_DETAILS",
+    "OTP",
+    "PHONE_NUMBER",
+    "POSTBACK",
+    "QUICK_REPLY",
+    "REMINDER",
+    "SEND_LOCATION",
+    "SPM",
+    "URL",
+    "VOICE_CALL"
+  ],
+  "runtimeFormats": [
+    "SINGLE_PRODUCT_INTERACTIVE",
+    "MULTI_PRODUCT_INTERACTIVE",
+    "INTERACTIVE_PRODUCT_CAROUSEL",
+    "CATALOG_MESSAGE",
+    "CATALOG_LINK_MESSAGE",
+    "ORDER_WEBHOOK",
+    "REFERRED_PRODUCT_CONTEXT"
+  ],
+  "examples": [
+    {
+      "example": "01-marketing-text-quick-replies.json",
+      "name": "promocao_sazonal_argws",
+      "category": "MARKETING",
+      "components": [
+        {
+          "type": "HEADER",
+          "format": "TEXT",
+          "buttons": []
+        },
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "FOOTER",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BUTTONS",
+          "format": "",
+          "buttons": [
+            "QUICK_REPLY",
+            "QUICK_REPLY"
+          ]
+        }
+      ]
+    },
+    {
+      "example": "02-utility-document-phone-url.json",
+      "name": "confirmacao_pedido_documento",
+      "category": "UTILITY",
+      "components": [
+        {
+          "type": "HEADER",
+          "format": "DOCUMENT",
+          "buttons": []
+        },
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BUTTONS",
+          "format": "",
+          "buttons": [
+            "PHONE_NUMBER",
+            "URL"
+          ]
+        }
+      ]
+    },
+    {
+      "example": "03-marketing-image-cta.json",
+      "name": "campanha_imagem_cta",
+      "category": "MARKETING",
+      "components": [
+        {
+          "type": "HEADER",
+          "format": "IMAGE",
+          "buttons": []
+        },
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "FOOTER",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BUTTONS",
+          "format": "",
+          "buttons": [
+            "PHONE_NUMBER",
+            "URL"
+          ]
+        }
+      ]
+    },
+    {
+      "example": "04-utility-location.json",
+      "name": "localizacao_atendimento",
+      "category": "UTILITY",
+      "components": [
+        {
+          "type": "HEADER",
+          "format": "LOCATION",
+          "buttons": []
+        },
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "FOOTER",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BUTTONS",
+          "format": "",
+          "buttons": [
+            "URL"
+          ]
+        }
+      ]
+    },
+    {
+      "example": "05-catalog.json",
+      "name": "catalogo_argws",
+      "category": "MARKETING",
+      "components": [
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "FOOTER",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BUTTONS",
+          "format": "",
+          "buttons": [
+            "CATALOG"
+          ]
+        }
+      ]
+    },
+    {
+      "example": "06-multi-product.json",
+      "name": "carrinho_abandonado_mpm",
+      "category": "MARKETING",
+      "components": [
+        {
+          "type": "HEADER",
+          "format": "TEXT",
+          "buttons": []
+        },
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BUTTONS",
+          "format": "",
+          "buttons": [
+            "MPM"
+          ]
+        }
+      ]
+    },
+    {
+      "example": "07-flow.json",
+      "name": "flow_agendamento",
+      "category": "UTILITY",
+      "components": [
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BUTTONS",
+          "format": "",
+          "buttons": [
+            "FLOW"
+          ]
+        }
+      ]
+    },
+    {
+      "example": "08-auth-copy-code.json",
+      "name": "codigo_autenticacao_copy",
+      "category": "AUTHENTICATION",
+      "components": [
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "FOOTER",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BUTTONS",
+          "format": "",
+          "buttons": [
+            "OTP"
+          ]
+        }
+      ]
+    },
+    {
+      "example": "09-auth-one-tap.json",
+      "name": "codigo_autenticacao_one_tap",
+      "category": "AUTHENTICATION",
+      "components": [
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "FOOTER",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BUTTONS",
+          "format": "",
+          "buttons": [
+            "OTP"
+          ]
+        }
+      ]
+    },
+    {
+      "example": "10-coupon-copy-code.json",
+      "name": "cupom_promocional",
+      "category": "MARKETING",
+      "components": [
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BUTTONS",
+          "format": "",
+          "buttons": [
+            "COPY_CODE"
+          ]
+        }
+      ]
+    },
+    {
+      "example": "11-limited-time-offer.json",
+      "name": "oferta_tempo_limitado",
+      "category": "MARKETING",
+      "components": [
+        {
+          "type": "HEADER",
+          "format": "IMAGE",
+          "buttons": []
+        },
+        {
+          "type": "LIMITED_TIME_OFFER",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "BUTTONS",
+          "format": "",
+          "buttons": [
+            "COPY_CODE",
+            "URL"
+          ]
+        }
+      ]
+    },
+    {
+      "example": "12-media-carousel.json",
+      "name": "carrossel_midia",
+      "category": "MARKETING",
+      "components": [
+        {
+          "type": "BODY",
+          "format": "",
+          "buttons": []
+        },
+        {
+          "type": "CAROUSEL",
+          "format": "",
+          "buttons": []
+        }
+      ]
+    },
+    {
+      "example": "13-auth-zero-tap.json",
+      "name": "13_auth_zero_tap",
+      "category": "AUTHENTICATION",
+      "components": []
+    },
+    {
+      "example": "14-voice-call.json",
+      "name": "14_voice_call",
+      "category": "UTILITY",
+      "components": []
+    },
+    {
+      "example": "15-call-permission-request.json",
+      "name": "15_call_permission_request",
+      "category": "UTILITY",
+      "components": []
+    },
+    {
+      "example": "16-payment-order-details.json",
+      "name": "16_payment_order_details",
+      "category": "UTILITY",
+      "components": []
+    },
+    {
+      "example": "17-payment-order-status.json",
+      "name": "17_payment_order_status",
+      "category": "UTILITY",
+      "components": []
+    },
+    {
+      "example": "18-checkout.json",
+      "name": "18_checkout",
+      "category": "MARKETING",
+      "components": []
+    },
+    {
+      "example": "19-product-carousel.json",
+      "name": "19_product_carousel",
+      "category": "MARKETING",
+      "components": []
+    },
+    {
+      "example": "20-single-product.json",
+      "name": "20_single_product",
+      "category": "MARKETING",
+      "components": []
+    }
+  ]
+}

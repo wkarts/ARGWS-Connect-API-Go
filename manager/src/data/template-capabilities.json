@@ -1,0 +1,289 @@
+[
+  {
+    "id": "standard_text",
+    "family": "STANDARD",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [
+      "BODY"
+    ],
+    "buttons": []
+  },
+  {
+    "id": "text_header",
+    "family": "STANDARD",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [
+      "HEADER:TEXT",
+      "BODY"
+    ],
+    "buttons": []
+  },
+  {
+    "id": "image_header",
+    "family": "MEDIA",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [
+      "HEADER:IMAGE",
+      "BODY"
+    ],
+    "buttons": []
+  },
+  {
+    "id": "video_header",
+    "family": "MEDIA",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [
+      "HEADER:VIDEO",
+      "BODY"
+    ],
+    "buttons": []
+  },
+  {
+    "id": "document_header",
+    "family": "MEDIA",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [
+      "HEADER:DOCUMENT",
+      "BODY"
+    ],
+    "buttons": []
+  },
+  {
+    "id": "location_header",
+    "family": "LOCATION",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [
+      "HEADER:LOCATION",
+      "BODY"
+    ],
+    "buttons": []
+  },
+  {
+    "id": "quick_reply",
+    "family": "CTA",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [],
+    "buttons": [
+      "QUICK_REPLY"
+    ]
+  },
+  {
+    "id": "url_cta",
+    "family": "CTA",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [],
+    "buttons": [
+      "URL"
+    ]
+  },
+  {
+    "id": "phone_number_cta",
+    "family": "CTA",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [],
+    "buttons": [
+      "PHONE_NUMBER"
+    ]
+  },
+  {
+    "id": "coupon_copy_code",
+    "family": "MARKETING_SPECIAL",
+    "categories": [
+      "MARKETING"
+    ],
+    "components": [],
+    "buttons": [
+      "COPY_CODE"
+    ]
+  },
+  {
+    "id": "limited_time_offer",
+    "family": "MARKETING_SPECIAL",
+    "categories": [
+      "MARKETING"
+    ],
+    "components": [
+      "LIMITED_TIME_OFFER"
+    ],
+    "buttons": []
+  },
+  {
+    "id": "flow",
+    "family": "FLOW",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [],
+    "buttons": [
+      "FLOW"
+    ]
+  },
+  {
+    "id": "catalog",
+    "family": "COMMERCE",
+    "categories": [
+      "MARKETING"
+    ],
+    "components": [],
+    "buttons": [
+      "CATALOG"
+    ]
+  },
+  {
+    "id": "multi_product",
+    "family": "COMMERCE",
+    "categories": [
+      "MARKETING"
+    ],
+    "components": [],
+    "buttons": [
+      "MPM"
+    ]
+  },
+  {
+    "id": "single_product",
+    "family": "COMMERCE",
+    "categories": [
+      "MARKETING"
+    ],
+    "components": [],
+    "buttons": [
+      "SPM"
+    ]
+  },
+  {
+    "id": "media_carousel",
+    "family": "CAROUSEL",
+    "categories": [
+      "MARKETING"
+    ],
+    "components": [
+      "CAROUSEL"
+    ],
+    "buttons": []
+  },
+  {
+    "id": "product_carousel",
+    "family": "CAROUSEL",
+    "categories": [
+      "MARKETING"
+    ],
+    "components": [
+      "CAROUSEL"
+    ],
+    "buttons": []
+  },
+  {
+    "id": "auth_copy_code",
+    "family": "AUTHENTICATION",
+    "categories": [
+      "AUTHENTICATION"
+    ],
+    "components": [],
+    "buttons": [
+      "OTP:COPY_CODE"
+    ]
+  },
+  {
+    "id": "auth_one_tap",
+    "family": "AUTHENTICATION",
+    "categories": [
+      "AUTHENTICATION"
+    ],
+    "components": [],
+    "buttons": [
+      "OTP:ONE_TAP"
+    ]
+  },
+  {
+    "id": "auth_zero_tap",
+    "family": "AUTHENTICATION",
+    "categories": [
+      "AUTHENTICATION"
+    ],
+    "components": [],
+    "buttons": [
+      "OTP:ZERO_TAP"
+    ]
+  },
+  {
+    "id": "voice_call",
+    "family": "CALLING",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [],
+    "buttons": [
+      "VOICE_CALL"
+    ]
+  },
+  {
+    "id": "call_permission_request",
+    "family": "CALLING",
+    "categories": [
+      "MARKETING",
+      "UTILITY"
+    ],
+    "components": [],
+    "buttons": [
+      "CALL_PERMISSION_REQUEST"
+    ]
+  },
+  {
+    "id": "payment_order_details",
+    "family": "PAYMENTS",
+    "categories": [
+      "UTILITY",
+      "MARKETING"
+    ],
+    "components": [],
+    "buttons": []
+  },
+  {
+    "id": "payment_order_status",
+    "family": "PAYMENTS",
+    "categories": [
+      "UTILITY"
+    ],
+    "components": [],
+    "buttons": []
+  },
+  {
+    "id": "checkout",
+    "family": "PAYMENTS",
+    "categories": [
+      "MARKETING"
+    ],
+    "components": [],
+    "buttons": []
+  }
+]

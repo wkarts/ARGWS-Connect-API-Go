@@ -1,0 +1,1715 @@
+[
+  {
+    "key": "promocao_generica",
+    "title": "Promoção genérica",
+    "category": "MARKETING",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, temos uma oferta especial para você: {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "oferta"
+      }
+    ]
+  },
+  {
+    "key": "cupom_desconto",
+    "title": "Cupom de desconto",
+    "category": "MARKETING",
+    "kind": "COUPON_COPY_CODE",
+    "body": "Olá {{1}}, liberamos um cupom especial para sua próxima compra.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "flash_sale",
+    "title": "Flash sale",
+    "category": "MARKETING",
+    "kind": "LIMITED_TIME_OFFER",
+    "body": "Olá {{1}}, nossa oferta relâmpago termina em breve. Aproveite {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "oferta"
+      }
+    ]
+  },
+  {
+    "key": "black_friday",
+    "title": "Black Friday",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, nossa Black Friday começou. Confira {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "beneficio"
+      }
+    ]
+  },
+  {
+    "key": "cyber_monday",
+    "title": "Cyber Monday",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, as ofertas digitais de hoje estão disponíveis.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "aniversario_cliente",
+    "title": "Aniversário do cliente",
+    "category": "MARKETING",
+    "kind": "COUPON_COPY_CODE",
+    "body": "Parabéns, {{1}}! Preparamos uma condição especial para seu aniversário.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "aniversario_empresa",
+    "title": "Aniversário da empresa",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Estamos comemorando {{1}} anos e queremos celebrar com você.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "anos"
+      }
+    ]
+  },
+  {
+    "key": "lancamento_produto",
+    "title": "Lançamento de produto",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, conheça nosso lançamento: {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "produto"
+      }
+    ]
+  },
+  {
+    "key": "pre_lancamento",
+    "title": "Pré-lançamento",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, você está entre os primeiros a conhecer {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "produto"
+      }
+    ]
+  },
+  {
+    "key": "produto_reestoque",
+    "title": "Produto voltou ao estoque",
+    "category": "MARKETING",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, {{2}} voltou ao estoque.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "produto"
+      }
+    ]
+  },
+  {
+    "key": "queda_preco",
+    "title": "Alerta de queda de preço",
+    "category": "MARKETING",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o preço de {{2}} baixou para {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "produto"
+      },
+      {
+        "position": 3,
+        "name": "preco"
+      }
+    ]
+  },
+  {
+    "key": "carrinho_abandonado",
+    "title": "Carrinho abandonado",
+    "category": "MARKETING",
+    "kind": "MULTI_PRODUCT",
+    "body": "Olá {{1}}, você deixou itens no carrinho. Quer continuar sua compra?",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "catalogo_geral",
+    "title": "Catálogo geral",
+    "category": "MARKETING",
+    "kind": "CATALOG",
+    "body": "Olá {{1}}, confira nosso catálogo atualizado.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "colecao_produtos",
+    "title": "Coleção de produtos",
+    "category": "MARKETING",
+    "kind": "MULTI_PRODUCT",
+    "body": "Olá {{1}}, selecionamos produtos que podem interessar a você.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "produto_unico",
+    "title": "Destaque de produto",
+    "category": "MARKETING",
+    "kind": "SINGLE_PRODUCT",
+    "body": "Olá {{1}}, confira este produto selecionado para você.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "carrossel_novidades",
+    "title": "Carrossel de novidades",
+    "category": "MARKETING",
+    "kind": "MEDIA_CAROUSEL",
+    "body": "Olá {{1}}, veja nossas principais novidades.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "carrossel_produtos",
+    "title": "Carrossel de produtos",
+    "category": "MARKETING",
+    "kind": "PRODUCT_CAROUSEL",
+    "body": "Olá {{1}}, navegue pelos produtos selecionados.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "cross_sell",
+    "title": "Cross-sell",
+    "category": "MARKETING",
+    "kind": "MULTI_PRODUCT",
+    "body": "Olá {{1}}, estes itens combinam com sua compra recente.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "up_sell",
+    "title": "Upsell",
+    "category": "MARKETING",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, existe uma opção superior de {{2}} que pode atender melhor você.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "produto_servico"
+      }
+    ]
+  },
+  {
+    "key": "renovacao_promocional",
+    "title": "Renovação promocional",
+    "category": "MARKETING",
+    "kind": "COUPON_COPY_CODE",
+    "body": "Olá {{1}}, renove {{2}} com uma condição especial.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "produto_servico"
+      }
+    ]
+  },
+  {
+    "key": "reativacao_cliente",
+    "title": "Reativação de cliente",
+    "category": "MARKETING",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, sentimos sua falta. Temos novidades esperando por você.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "cliente_inativo",
+    "title": "Campanha de cliente inativo",
+    "category": "MARKETING",
+    "kind": "COUPON_COPY_CODE",
+    "body": "Olá {{1}}, queremos ter você de volta. Preparamos uma condição especial.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "indicacao",
+    "title": "Programa de indicação",
+    "category": "MARKETING",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, indique um amigo e confira os benefícios do programa.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "fidelidade_pontos",
+    "title": "Programa de fidelidade",
+    "category": "MARKETING",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, você possui {{2}} pontos disponíveis.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pontos"
+      }
+    ]
+  },
+  {
+    "key": "cashback",
+    "title": "Cashback promocional",
+    "category": "MARKETING",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, você tem {{2}} de cashback disponível.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "valor"
+      }
+    ]
+  },
+  {
+    "key": "evento_convite",
+    "title": "Convite para evento",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, você está convidado para {{2}} em {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "evento"
+      },
+      {
+        "position": 3,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "webinar",
+    "title": "Convite para webinar",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, participe do nosso webinar {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "titulo"
+      }
+    ]
+  },
+  {
+    "key": "live",
+    "title": "Convite para live",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, nossa live {{2}} começa em {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "titulo"
+      },
+      {
+        "position": 3,
+        "name": "horario"
+      }
+    ]
+  },
+  {
+    "key": "campanha_sazonal",
+    "title": "Campanha sazonal",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, confira nossa campanha de {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "ocasiao"
+      }
+    ]
+  },
+  {
+    "key": "natal",
+    "title": "Natal",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, preparamos ofertas especiais de Natal.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "ano_novo",
+    "title": "Ano Novo",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, comece o ano aproveitando nossas novidades.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "dia_maes",
+    "title": "Dia das Mães",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, confira nossa seleção especial para o Dia das Mães.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "dia_pais",
+    "title": "Dia dos Pais",
+    "category": "MARKETING",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, confira nossa seleção especial para o Dia dos Pais.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "dia_consumidor",
+    "title": "Dia do Consumidor",
+    "category": "MARKETING",
+    "kind": "LIMITED_TIME_OFFER",
+    "body": "Olá {{1}}, nossa oferta de Dia do Consumidor está ativa por tempo limitado.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "pesquisa_marketing",
+    "title": "Pesquisa de preferência",
+    "category": "MARKETING",
+    "kind": "FLOW",
+    "body": "Olá {{1}}, responda uma pesquisa rápida para personalizarmos melhor nossas novidades.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "lead_nutricao",
+    "title": "Nutrição de lead",
+    "category": "MARKETING",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, separamos informações sobre {{2}} que podem ajudar na sua decisão.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "assunto"
+      }
+    ]
+  },
+  {
+    "key": "orcamento_followup_marketing",
+    "title": "Follow-up comercial de orçamento",
+    "category": "MARKETING",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, gostaria de continuar avaliando nossa proposta {{2}}?",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "referencia"
+      }
+    ]
+  },
+  {
+    "key": "demonstracao_produto",
+    "title": "Convite para demonstração",
+    "category": "MARKETING",
+    "kind": "FLOW",
+    "body": "Olá {{1}}, escolha o melhor horário para uma demonstração de {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "produto"
+      }
+    ]
+  },
+  {
+    "key": "newsletter_whatsapp",
+    "title": "Novidades por WhatsApp",
+    "category": "MARKETING",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, veja os principais destaques: {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "destaques"
+      }
+    ]
+  },
+  {
+    "key": "oferta_segmentada",
+    "title": "Oferta segmentada",
+    "category": "MARKETING",
+    "kind": "LIMITED_TIME_OFFER",
+    "body": "Olá {{1}}, há uma condição especial para {{2}} disponível por tempo limitado.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "segmento_produto"
+      }
+    ]
+  },
+  {
+    "key": "pedido_recebido",
+    "title": "Pedido recebido",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, recebemos seu pedido {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      }
+    ]
+  },
+  {
+    "key": "pedido_confirmado",
+    "title": "Pedido confirmado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, seu pedido {{2}} foi confirmado. Total: {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      },
+      {
+        "position": 3,
+        "name": "total"
+      }
+    ]
+  },
+  {
+    "key": "pedido_em_preparacao",
+    "title": "Pedido em preparação",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Seu pedido {{1}} está em preparação.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "pedido"
+      }
+    ]
+  },
+  {
+    "key": "pedido_pronto_retirada",
+    "title": "Pedido pronto para retirada",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, seu pedido {{2}} está pronto para retirada em {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      },
+      {
+        "position": 3,
+        "name": "local"
+      }
+    ]
+  },
+  {
+    "key": "pedido_enviado",
+    "title": "Pedido enviado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Seu pedido {{1}} foi enviado. Rastreamento: {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "pedido"
+      },
+      {
+        "position": 2,
+        "name": "rastreio"
+      }
+    ]
+  },
+  {
+    "key": "pedido_saiu_entrega",
+    "title": "Pedido saiu para entrega",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, seu pedido {{2}} saiu para entrega.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      }
+    ]
+  },
+  {
+    "key": "pedido_entregue",
+    "title": "Pedido entregue",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o pedido {{2}} foi marcado como entregue.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      }
+    ]
+  },
+  {
+    "key": "pedido_atrasado",
+    "title": "Atraso de pedido",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, houve uma atualização no prazo do pedido {{2}}: {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      },
+      {
+        "position": 3,
+        "name": "novo_prazo"
+      }
+    ]
+  },
+  {
+    "key": "pedido_cancelado",
+    "title": "Pedido cancelado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o pedido {{2}} foi cancelado. Motivo: {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      },
+      {
+        "position": 3,
+        "name": "motivo"
+      }
+    ]
+  },
+  {
+    "key": "alteracao_pedido",
+    "title": "Alteração de pedido",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o pedido {{2}} foi atualizado: {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      },
+      {
+        "position": 3,
+        "name": "alteracao"
+      }
+    ]
+  },
+  {
+    "key": "devolucao_recebida",
+    "title": "Devolução recebida",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, recebemos a devolução referente ao pedido {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      }
+    ]
+  },
+  {
+    "key": "reembolso_processado",
+    "title": "Reembolso processado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o reembolso de {{2}} foi processado.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "valor"
+      }
+    ]
+  },
+  {
+    "key": "nota_fiscal_disponivel",
+    "title": "Nota fiscal disponível",
+    "category": "UTILITY",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, a nota fiscal do pedido {{2}} está disponível.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      }
+    ]
+  },
+  {
+    "key": "recibo_disponivel",
+    "title": "Recibo disponível",
+    "category": "UTILITY",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, o recibo referente a {{2}} está disponível.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "referencia"
+      }
+    ]
+  },
+  {
+    "key": "pagamento_recebido",
+    "title": "Pagamento recebido",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, recebemos o pagamento de {{2}} referente a {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "valor"
+      },
+      {
+        "position": 3,
+        "name": "referencia"
+      }
+    ]
+  },
+  {
+    "key": "pagamento_pendente",
+    "title": "Pagamento pendente",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o pagamento de {{2}} referente a {{3}} permanece pendente.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "valor"
+      },
+      {
+        "position": 3,
+        "name": "referencia"
+      }
+    ]
+  },
+  {
+    "key": "pagamento_recusado",
+    "title": "Pagamento recusado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, não foi possível confirmar o pagamento de {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "valor"
+      }
+    ]
+  },
+  {
+    "key": "vencimento_proximo",
+    "title": "Lembrete de vencimento",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, {{2}} vence em {{3}}. Valor: {{4}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "documento"
+      },
+      {
+        "position": 3,
+        "name": "data"
+      },
+      {
+        "position": 4,
+        "name": "valor"
+      }
+    ]
+  },
+  {
+    "key": "titulo_vencido",
+    "title": "Título vencido",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, identificamos que {{2}} venceu em {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "documento"
+      },
+      {
+        "position": 3,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "boleto_disponivel",
+    "title": "Boleto disponível",
+    "category": "UTILITY",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, o boleto de {{2}} com vencimento em {{3}} está disponível.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "valor"
+      },
+      {
+        "position": 3,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "pix_cobranca",
+    "title": "Cobrança Pix disponível",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, a cobrança de {{2}} está disponível para pagamento via Pix.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "valor"
+      }
+    ]
+  },
+  {
+    "key": "assinatura_renovada",
+    "title": "Assinatura renovada",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, sua assinatura {{2}} foi renovada até {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "plano"
+      },
+      {
+        "position": 3,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "assinatura_expirando",
+    "title": "Assinatura próxima do vencimento",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, sua assinatura {{2}} vence em {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "plano"
+      },
+      {
+        "position": 3,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "assinatura_cancelada",
+    "title": "Assinatura cancelada",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, sua assinatura {{2}} foi cancelada.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "plano"
+      }
+    ]
+  },
+  {
+    "key": "agendamento_confirmado",
+    "title": "Agendamento confirmado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, seu agendamento está confirmado para {{2}} às {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "data"
+      },
+      {
+        "position": 3,
+        "name": "hora"
+      }
+    ]
+  },
+  {
+    "key": "lembrete_agendamento",
+    "title": "Lembrete de agendamento",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, lembramos do seu atendimento em {{2}} às {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "data"
+      },
+      {
+        "position": 3,
+        "name": "hora"
+      }
+    ]
+  },
+  {
+    "key": "reagendamento",
+    "title": "Agendamento reagendado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, seu atendimento foi reagendado para {{2}} às {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "data"
+      },
+      {
+        "position": 3,
+        "name": "hora"
+      }
+    ]
+  },
+  {
+    "key": "agendamento_cancelado",
+    "title": "Agendamento cancelado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, seu agendamento de {{2}} foi cancelado.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "confirmar_presenca",
+    "title": "Confirmação de presença",
+    "category": "UTILITY",
+    "kind": "QUICK_REPLY",
+    "body": "Olá {{1}}, confirme sua presença no atendimento de {{2}} às {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "data"
+      },
+      {
+        "position": 3,
+        "name": "hora"
+      }
+    ]
+  },
+  {
+    "key": "checkin_disponivel",
+    "title": "Check-in disponível",
+    "category": "UTILITY",
+    "kind": "FLOW",
+    "body": "Olá {{1}}, seu check-in está disponível.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      }
+    ]
+  },
+  {
+    "key": "reserva_confirmada",
+    "title": "Reserva confirmada",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, sua reserva {{2}} está confirmada para {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "reserva"
+      },
+      {
+        "position": 3,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "reserva_alterada",
+    "title": "Reserva alterada",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, sua reserva {{2}} foi atualizada: {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "reserva"
+      },
+      {
+        "position": 3,
+        "name": "alteracao"
+      }
+    ]
+  },
+  {
+    "key": "reserva_cancelada",
+    "title": "Reserva cancelada",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, sua reserva {{2}} foi cancelada.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "reserva"
+      }
+    ]
+  },
+  {
+    "key": "ticket_aberto",
+    "title": "Chamado aberto",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o chamado {{2}} foi aberto com sucesso.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "ticket"
+      }
+    ]
+  },
+  {
+    "key": "ticket_atualizado",
+    "title": "Atualização de chamado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o chamado {{2}} recebeu uma atualização: {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "ticket"
+      },
+      {
+        "position": 3,
+        "name": "status"
+      }
+    ]
+  },
+  {
+    "key": "ticket_resolvido",
+    "title": "Chamado resolvido",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o chamado {{2}} foi marcado como resolvido.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "ticket"
+      }
+    ]
+  },
+  {
+    "key": "atendimento_transferido",
+    "title": "Atendimento transferido",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, seu atendimento foi encaminhado para {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "setor"
+      }
+    ]
+  },
+  {
+    "key": "protocolo_atendimento",
+    "title": "Protocolo de atendimento",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, seu protocolo é {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "protocolo"
+      }
+    ]
+  },
+  {
+    "key": "cadastro_atualizado",
+    "title": "Cadastro atualizado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, seus dados cadastrais foram atualizados em {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "email_alterado",
+    "title": "E-mail alterado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o e-mail da sua conta foi alterado em {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "telefone_alterado",
+    "title": "Telefone alterado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o telefone da sua conta foi alterado em {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "senha_alterada",
+    "title": "Senha alterada",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, sua senha foi alterada em {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "acesso_novo_dispositivo",
+    "title": "Novo acesso detectado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, detectamos um acesso à sua conta em {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "data_hora"
+      }
+    ]
+  },
+  {
+    "key": "documento_pendente",
+    "title": "Documento pendente",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, precisamos do documento {{2}} para continuar {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "documento"
+      },
+      {
+        "position": 3,
+        "name": "processo"
+      }
+    ]
+  },
+  {
+    "key": "documento_aprovado",
+    "title": "Documento aprovado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o documento {{2}} foi aprovado.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "documento"
+      }
+    ]
+  },
+  {
+    "key": "documento_rejeitado",
+    "title": "Documento rejeitado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o documento {{2}} precisa ser reenviado. Motivo: {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "documento"
+      },
+      {
+        "position": 3,
+        "name": "motivo"
+      }
+    ]
+  },
+  {
+    "key": "processo_atualizado",
+    "title": "Processo atualizado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o processo {{2}} está agora em: {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "processo"
+      },
+      {
+        "position": 3,
+        "name": "status"
+      }
+    ]
+  },
+  {
+    "key": "entrega_documento",
+    "title": "Documento enviado",
+    "category": "UTILITY",
+    "kind": "STANDARD_MEDIA",
+    "body": "Olá {{1}}, o documento {{2}} está disponível.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "documento"
+      }
+    ]
+  },
+  {
+    "key": "alteracao_horario",
+    "title": "Alteração de horário",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, houve alteração no horário de {{2}}: {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "evento_servico"
+      },
+      {
+        "position": 3,
+        "name": "novo_horario"
+      }
+    ]
+  },
+  {
+    "key": "indisponibilidade_programada",
+    "title": "Manutenção programada",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, haverá manutenção de {{2}} entre {{3}} e {{4}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "servico"
+      },
+      {
+        "position": 3,
+        "name": "inicio"
+      },
+      {
+        "position": 4,
+        "name": "fim"
+      }
+    ]
+  },
+  {
+    "key": "servico_restabelecido",
+    "title": "Serviço restabelecido",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o serviço {{2}} foi restabelecido.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "servico"
+      }
+    ]
+  },
+  {
+    "key": "confirmacao_solicitacao",
+    "title": "Solicitação recebida",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, recebemos sua solicitação {{2}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "protocolo"
+      }
+    ]
+  },
+  {
+    "key": "resultado_solicitacao",
+    "title": "Resultado de solicitação",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, sua solicitação {{2}} foi concluída com status {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "protocolo"
+      },
+      {
+        "position": 3,
+        "name": "status"
+      }
+    ]
+  },
+  {
+    "key": "alteracao_endereco_entrega",
+    "title": "Endereço de entrega atualizado",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, o endereço de entrega do pedido {{2}} foi atualizado.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      }
+    ]
+  },
+  {
+    "key": "tentativa_entrega",
+    "title": "Tentativa de entrega",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, houve uma tentativa de entrega do pedido {{2}} em {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "pedido"
+      },
+      {
+        "position": 3,
+        "name": "data"
+      }
+    ]
+  },
+  {
+    "key": "confirmacao_inscricao",
+    "title": "Inscrição confirmada",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, sua inscrição em {{2}} foi confirmada.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "evento"
+      }
+    ]
+  },
+  {
+    "key": "lembrete_evento",
+    "title": "Lembrete de evento",
+    "category": "UTILITY",
+    "kind": "STANDARD_TEXT",
+    "body": "Olá {{1}}, {{2}} acontece em {{3}}.",
+    "variables": [
+      {
+        "position": 1,
+        "name": "nome"
+      },
+      {
+        "position": 2,
+        "name": "evento"
+      },
+      {
+        "position": 3,
+        "name": "data_hora"
+      }
+    ]
+  },
+  {
+    "key": "otp_copy_code",
+    "title": "OTP — copiar código",
+    "category": "AUTHENTICATION",
+    "kind": "AUTH_COPY_CODE",
+    "body": null,
+    "variables": []
+  },
+  {
+    "key": "otp_one_tap",
+    "title": "OTP — one-tap autofill",
+    "category": "AUTHENTICATION",
+    "kind": "AUTH_ONE_TAP",
+    "body": null,
+    "variables": []
+  },
+  {
+    "key": "otp_zero_tap",
+    "title": "OTP — zero-tap",
+    "category": "AUTHENTICATION",
+    "kind": "AUTH_ZERO_TAP",
+    "body": null,
+    "variables": []
+  }
+]

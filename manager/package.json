@@ -1,0 +1,34 @@
+{
+  "name": "connect-api-web",
+  "private": true,
+  "version": "0.5.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "check:language": "node scripts/check-visible-language.mjs",
+    "check:sfc": "node scripts/check-sfc-structure.mjs",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
+    "test:operations-auth": "node --test scripts/operations-auth.test.mjs",
+    "test": "node --test scripts/native-calls.test.mjs scripts/webhook-tabs.test.mjs scripts/speech-status.test.mjs scripts/template-studio.test.mjs scripts/local-miniapps.test.mjs scripts/backup-ui.test.mjs && npm run test:video-media && npm run test:diagnostics && npm run test:operations-auth && npm run test:communication-privacy && npm run test:instance-token && npm run check:language && npm run check:sfc && npm run build",
+    "test:visual": "node scripts/visual-template-studio.cjs && node scripts/visual-miniapps.cjs",
+    "test:video-media": "node --test scripts/video-media.test.mjs",
+    "test:communication-privacy": "node --test scripts/privacy-test-message.test.mjs",
+    "test:instance-token": "node --test scripts/instance-token.test.mjs",
+    "test:diagnostics": "node --test scripts/diagnostics.test.mjs"
+  },
+  "dependencies": {
+    "pinia": "3.0.3",
+    "qrcode": "1.5.4",
+    "vue": "3.5.21",
+    "vue-router": "4.5.1"
+  },
+  "devDependencies": {
+    "@types/qrcode": "1.5.5",
+    "@vitejs/plugin-vue": "6.0.1",
+    "typescript": "5.9.2",
+    "vite": "7.1.5",
+    "vue-tsc": "3.0.6"
+  }
+}

@@ -1,0 +1,14 @@
+.git
+.cache
+data
+dist
+.env
+*.db
+*.db-wal
+*.db-shm
+token.key
+
+manager/node_modules
+manager/dist
+
+vendor-build-cache/
