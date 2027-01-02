@@ -11,26 +11,7 @@ Os canais develop/production usam PostgreSQL para metadados e autenticação Wha
 
 ## Backup operacional do novo stack
 
-Faça backup coerente **com o aplicativo parado** e sem workers/instâncias concorrentes. Confirme que nenhuma outra instalação utiliza esse banco. Preserve a mesma versão, a configuração protegida `.env`, todo `./data` (token.key e marcadores), a íntegra dos schemas PostgreSQL e o bucket/volume MinIO. Não copie o diretório de dados físico PostgreSQL ativo.
-
-Exemplo para uma instalação própria, depois de preparar diretório privado de backup (off-site/criptografado recomendado):
-
-```bash
-umask 077
-mkdir -p ./backup-consistente
-docker compose stop connect-api
-docker compose exec -T postgres pg_dump -U connect_api -Fc connect_api_go > ./backup-consistente/postgres.dump
-docker compose exec -T postgres pg_restore -l < ./backup-consistente/postgres.dump > ./backup-consistente/schema-inventory.txt
-sudo tar -cpf - ./data > ./backup-consistente/data.tar
-docker compose stop minio
-sudo tar -cpf - ./minio > ./backup-consistente/minio.tar
-cp .env ./backup-consistente/.env
-sha256sum ./backup-consistente/postgres.dump ./backup-consistente/data.tar ./backup-consistente/minio.tar > ./backup-consistente/SHA256SUMS
-# Após verificação, inicie infraestrutura/aplicativo; mantenha backup em local seguro.
-bash deploy.sh
-```
-
-Não confunda a lista `pg_restore -l` ou checksums com restauração homologada. Restaure **somente em ambiente isolado**, para PostgreSQL vazio, mesma conta/propriedade/schema, DATA_DIR original e bucket correspondente. Não execute restore sobre banco existente nem duas instâncias autenticadas no WhatsApp ao mesmo tempo. A prova de preservação de dispositivo/Signal é feita com material sintético offline em CI; restauração completa operacional de cliente ainda deve ser homologada.
+A rotina `backup-stack.py` está incluída nos ZIPs develop e production. O formato Docker `.connectstack.gpg` preserva PostgreSQL íntegro (metadados e auth WhatsMeow), DATA_DIR, .env e MinIO privado, com arquivo cifrado e manifesto autenticado, validação SQL/SDK e hashes de cada objeto. A criação exige app parado; a restauração ocorre em projeto/diretório Docker novo com aplicação parada, sem rede externa e sem publicação de porta. Não sobrescreve instalação ativa nem migra SQLite automaticamente. Consulte o guia operacional do seu canal: [develop](../deploy/develop/BACKUP.md) ou [production](../deploy/production/BACKUP.md), incluindo requisitos, etapas, limites para serviços externos/filas Rabbit, cutover explícito e rollback.
 
 ## Cache e RabbitMQ
 

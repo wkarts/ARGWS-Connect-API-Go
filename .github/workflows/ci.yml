@@ -43,6 +43,7 @@ jobs:
           python3 scripts/test-promotion-contract.py
           python3 scripts/test-promotion-proof.py
           python3 scripts/test-infra-images.py
+          python3 scripts/test-docker-backup-archive.py
       - run: sudo apt-get update && sudo apt-get install -y skopeo
       - name: Verificar origem e digests (somente leitura)
         shell: bash
@@ -109,7 +110,7 @@ jobs:
           name: minio-scan-evidence
           path: ${{ runner.temp }}/minio-scan
           if-no-files-found: ignore
-      - name: Boot full default PostgreSQL/auth, RabbitMQ and MinIO Compose locally
+      - name: Boot and restore full PostgreSQL/auth, RabbitMQ and MinIO Compose locally
         run: |
           docker buildx build --platform linux/amd64 --load --cache-from type=gha --cache-to type=gha,mode=max -t argws-connect-api-default-fixture:local .
           bash scripts/test-default-compose-boot.sh
@@ -439,7 +440,7 @@ jobs:
           set -euo pipefail
           for channel in develop production; do
             archive="$GITHUB_WORKSPACE/dist/ConnectApiGo-deploy-$channel.zip"
-            (cd "deploy/$channel" && zip -q -X "$archive" compose.yaml .env.example .gitignore deploy.sh validate-config.py README.md)
+            (cd "deploy/$channel" && zip -q -X "$archive" compose.yaml .env.example .gitignore deploy.sh validate-config.py backup-stack.py BACKUP.md README.md)
             zip -q -X -j "$archive" deploy/minio/SOURCE-OFFER.md deploy/minio/build-lock.json docs/DOCKER-POSTGRES-AUTH.md
             (cd dist && sha256sum "ConnectApiGo-deploy-$channel.zip" > "ConnectApiGo-deploy-$channel.zip.sha256")
           done

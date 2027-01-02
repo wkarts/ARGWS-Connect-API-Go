@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+if [[ -e RESTORE-INCOMPLETE || -e RESTORE-VERIFIED ]]; then
+  echo "Restauração em staging. Não inicie/puxe versões por deploy.sh antes do cutover explícito; leia BACKUP.md." >&2
+  exit 1
+fi
 if (( $# != 0 )); then echo 'Configure COMPOSE_PROFILES e conexões diretamente em .env; execute bash deploy.sh sem argumentos.' >&2; exit 1; fi
 if [[ ! -f .env ]]; then
   echo 'Copie .env.example para .env, gere credenciais e ajuste CONNECT_PORT/SERVER_URL. Nenhum arquivo foi sobrescrito.' >&2

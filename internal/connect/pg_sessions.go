@@ -47,11 +47,11 @@ func pgSessionsSelected() bool {
 func ValidatePortableBackupSupported(dir string) error { return refusePostgresSessionPortable(dir) }
 func refusePostgresSessionPortable(dir string) error {
 	if pgSessionsSelected() {
-		return &ResponseError{409, "Sessões WhatsApp em PostgreSQL: o backup portátil legado não inclui autenticação. Use backup consistente de PostgreSQL e DATA_DIR com serviço parado."}
+		return &ResponseError{409, "Sessões WhatsApp em PostgreSQL: o backup portátil legado não inclui autenticação. Use backup-stack.py do pacote Docker, com serviço parado (guia BACKUP.md)."}
 	}
 	for _, name := range []string{pgSessionMarker, obsoletePGSessionMarker} {
 		if _, e := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(e) {
-			return &ResponseError{409, "Instalação com sessões WhatsApp PostgreSQL: backup/migração portátil legado bloqueado."}
+			return &ResponseError{409, "Instalação com sessões WhatsApp PostgreSQL: backup/migração portátil legado bloqueado; use backup-stack.py do pacote Docker."}
 		}
 	}
 	return nil
