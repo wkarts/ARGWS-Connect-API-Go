@@ -49,6 +49,7 @@ type WA struct {
 	callEvents       *callEventQueue
 	nativeVoIP       bool
 	settings         Object
+	catalogInFlight  int // bounded under mu, shared by native catalog and collections
 }
 
 var deviceRegistrationOnce sync.Once

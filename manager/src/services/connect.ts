@@ -121,6 +121,8 @@ export const connect = {
     const result = await invoke<WhatsAppCall[]>('calls', id)
     return result.map(sanitizeCallIdentity)
   },
+  businessCatalogCapability: (id: string): Promise<import('@/types/domain').BusinessCatalogCapability> => invoke('businessCatalogCapability', id),
+  businessCatalog: (id: string, kind: 'getCatalog' | 'getCollections', input: { number?: string; limit: number; cursor?: string; maxPages?: number }): Promise<import('@/types/domain').BusinessCatalogResult> => invoke('businessCatalog', id, kind, input),
   callCapabilities: (id: string): Promise<CallCapabilities> => invoke('callCapabilities', id),
   offerCall: (id: string, number: string, duration?: number, isVideo = false): Promise<any> => invoke('offerCall', id, number, duration, isVideo),
   callAction: (id: string, action: 'accept' | 'reject' | 'end' | 'mute', data: any = {}): Promise<any> => invoke('callAction', id, action, data),

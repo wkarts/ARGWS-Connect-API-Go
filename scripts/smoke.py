@@ -17,6 +17,16 @@ with tempfile.TemporaryDirectory() as d:
   with urllib.request.urlopen(req) as r: body=json.load(r);assert r.status==201 and body['instance']['status']=='close'
   req=urllib.request.Request(base+'/instance/connectionState/offline-fixture',headers={'apikey':body['hash']})
   with urllib.request.urlopen(req) as r: assert json.load(r)['instance']['state']=='close'
+  # Actual portable executable: capability is conditional, offline catalogue must refuse.
+  req=urllib.request.Request(base+'/business/capabilities/offline-fixture',headers={'apikey':body['hash']})
+  with urllib.request.urlopen(req,timeout=5) as r:
+   capability=json.load(r); assert capability['status']=='experimental' and capability['readCatalog'] and capability['readCollections'] and capability['writeCatalog'] is False
+  for method,endpoint,token,data,expected in [('GET','capabilities','wrong-fixture-key',None,401),('POST','getCatalog',body['hash'],b'{}',409),('POST','getCollections',body['hash'],b'{}',409),('POST','getCatalog',body['hash'],b'{"limit":0}',400)]:
+   req=urllib.request.Request(base+'/business/'+endpoint+'/offline-fixture',data=data,method=method,headers={'apikey':token,'Content-Type':'application/json'})
+   try:
+    urllib.request.urlopen(req,timeout=5);raise AssertionError('offline catalog unexpectedly succeeded')
+   except urllib.error.HTTPError as e: assert e.code==expected,(endpoint,e.code,expected)
+  print('PASS native catalog capability, scope and disconnected guard; no WhatsApp connection')
   if os.environ.get('MANAGER_DIR'):
    with urllib.request.urlopen(base+'/manager/',timeout=5) as x: assert x.status==200 and b'/manager/assets/' in x.read()
    with urllib.request.urlopen(base+'/manager/assets/runtime-config.js',timeout=5) as x: assert b'\"docs\":true' in x.read()

@@ -375,3 +375,22 @@ export type AuditItem = {
   actor?: string
   createdAt?: string
 }
+
+
+// Read-only provider-native commerce; availability is account/protocol dependent.
+export type BusinessCatalogCapability = {
+  status: 'experimental'; provider: 'WHATSAPP-WHATSMEOW'; transport: string;
+  readCatalog: boolean; readCollections: boolean; writeCatalog: false; requiresConnectedInstance: boolean; reason: string
+}
+export type BusinessCatalogProduct = {
+  id: string; name: string; description?: string; retailerId?: string; url?: string;
+  price?: number; priceRaw?: string; currency?: string; isHidden?: boolean; availability?: string;
+  imageUrls?: { requested?: string; original?: string }; reviewStatus?: { whatsapp?: string }
+}
+export type BusinessCatalogCollection = { id: string; name: string; products: BusinessCatalogProduct[]; status?: { status?: string; canAppeal?: boolean } }
+export type BusinessCatalogResult = {
+  wuid: string; provider: 'WHATSAPP-WHATSMEOW'; transport: string; capability: 'experimental'; pageSize: number;
+  isBusiness: boolean | null; numberExists: boolean | null;
+  catalog?: BusinessCatalogProduct[]; catalogLength?: number; nextPageCursor?: string; hasMore?: boolean;
+  collections?: BusinessCatalogCollection[]; collectionsLength?: number
+}

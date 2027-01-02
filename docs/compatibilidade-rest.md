@@ -2,7 +2,7 @@
 
 Referência develop `ee6f24af5d93e35049bd04d208780b7ef6c7a8b8`; PR #249 head `4610f24de9156cb551bff8f6fd6ec6c92ce47df4`.
 
-244 caminhos; 258 operações. **246 operações implementadas em Go ou adapter condicionado; 4 não implementadas e 8 rotas externas Meta intencionalmente desativadas (HTTP 501).** As seis ações de mídia VoIP estão condicionadas ao modo experimental e ao codec nativo; homologação externa ainda pendente.
+244 caminhos; 258 operações. **248 operações implementadas em Go ou adapter condicionado (incluindo 2 consultas de catálogo experimentais); 4 não implementadas e 6 rotas externas Meta intencionalmente desativadas (HTTP 501).** As seis ações de mídia VoIP estão condicionadas ao modo experimental e ao codec nativo; homologação externa ainda pendente.
 
 - 108 core Go/WhatsMeow/SQLite.
 - 133 executores Go condicionados a configuração/provedor opcional (speech, chatbots, brokers, S3 e VoIP experimental).
@@ -131,8 +131,8 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `POST /baileys/profilePictureUrl/{instanceName}` | native-core | Go nativo: alias de descoberta via WhatsMeow; API interna não exposta |
 | `POST /baileys/sendNode/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
 | `POST /baileys/signalRepositoryDecryptMessage/{instanceName}` | unsupported | 501 — Interno Baileys/signal/frames/chaves, não equivalente ou seguro expor em WhatsMeow |
-| `POST /business/getCatalog/{instanceName}` | out-of-scope | Integração externa Meta desativada (501); Cloud interna e catálogo local permanecem. |
-| `POST /business/getCollections/{instanceName}` | out-of-scope | Integração externa Meta desativada (501); Cloud interna e catálogo local permanecem. |
+| `POST /business/getCatalog/{instanceName}` | native-optional-provider | Consulta nativa experimental WhatsMeow (`w:biz:catalog`), somente leitura. Depende da conta/protocolo; não usa Meta Cloud. |
+| `POST /business/getCollections/{instanceName}` | native-optional-provider | Coleções nativas experimentais, somente leitura. Recusa, timeout ou resposta incompleta não são lista vazia. |
 | `POST /call/accept/{instanceName}` | native-optional-provider | VoIP nativo experimental: habilitado por padrão com build MLow; pode ser desativado; teste real pendente |
 | `POST /call/end/{instanceName}` | native-optional-provider | VoIP nativo experimental: habilitado por padrão com build MLow; pode ser desativado; teste real pendente |
 | `POST /call/mediaTicket/{instanceName}` | native-optional-provider | VoIP nativo experimental: habilitado por padrão com build MLow; pode ser desativado; teste real pendente |
