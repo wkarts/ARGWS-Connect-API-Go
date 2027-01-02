@@ -157,5 +157,10 @@ func (w *WA) applyProxy() error {
 	if !w.proxyConfigured {
 		return nil
 	}
-	return w.client.SetProxyAddress(w.pendingProxy)
+	if err := w.client.SetProxyAddress(w.pendingProxy); err != nil {
+		return err
+	}
+	w.catalogAppliedProxy = w.pendingProxy
+	w.catalogAppliedProxyConfigured = true
+	return nil
 }

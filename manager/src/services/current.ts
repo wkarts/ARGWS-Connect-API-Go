@@ -495,6 +495,19 @@ export const current = {
     })
   },
 
+  async businessCatalogCapability(id: string) {
+    return withInstance(id, async (_item, name, token) => api<import('@/types/domain').BusinessCatalogCapability>(`/business/capabilities/${encodeURIComponent(name)}`, { token }))
+  },
+  async businessCatalog(id: string, kind: 'getCatalog' | 'getCollections', input: { number?: string; limit: number; cursor?: string; maxPages?: number; transport?:'modern'|'legacy' }) {
+    return withInstance(id, async (_item, name, token) => api<import('@/types/domain').BusinessCatalogResult>(`/business/${kind}/${encodeURIComponent(name)}`, { method: 'POST', token, data: input, timeout: 65000 }))
+  },
+  async businessCatalogMutate(id: string, op: import('@/types/domain').BusinessCatalogMutationOperation, input: import('@/types/domain').BusinessCatalogMutationInput) {
+    return withInstance(id, async (_item, name, token) => api<import('@/types/domain').BusinessCatalogMutationResult>(`/business/${op}/${encodeURIComponent(name)}`, {method:'POST',token,data:input,timeout:85000}))
+  },
+  async businessCatalogMutationStatus(id:string, requestId:string, expectedOwnerJid:string) {
+    return withInstance(id, async (_item,name,token)=>api<import('@/types/domain').BusinessCatalogMutationResult>(`/business/mutationStatus/${encodeURIComponent(name)}?${new URLSearchParams({requestId,expectedOwnerJid})}`,{token}))
+  },
+
   async callCapabilities(id: string): Promise<CallCapabilities> {
     return withInstance(id, async (_item, name, token) => api<CallCapabilities>(`/call/capabilities/${encodeURIComponent(name)}`, { token }))
   },

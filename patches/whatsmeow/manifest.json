@@ -1,0 +1,39 @@
+{
+  "module": "go.mau.fi/whatsmeow",
+  "version": "v0.0.0-20261222190848-64f7de68a738",
+  "license": "MPL-2.0",
+  "files": [
+    {
+      "path": "client.go",
+      "original_sha256": "e2223d4f606a43ef28f1fb08a7777d9fdb88d3f823416041546c259caa905150",
+      "patched_sha256": "97081cad7bc67324c2026d46fb029dcfa7a45ebc6bdf0905bddce5413c0ecd0b",
+      "patched_bytes": 38420,
+      "patched_lines": 1203
+    },
+    {
+      "path": "request.go",
+      "original_sha256": "98c818b4e33e4ebd4b5340c635edabf66e8cfcb493098aaa51d4326ac3f490cc",
+      "patched_sha256": "c1b1a2aa7285c90c5eb0a6c4e23218aa4c9b526f150e04f1a15f9d6241299805",
+      "patched_bytes": 6255,
+      "patched_lines": 236
+    },
+    {
+      "path": "catalog_owner.go",
+      "original_sha256": null,
+      "patched_sha256": "1a993da5390f7c3b48bd25adb6d6c832fb6629e5a7e05ccfe7a04848fe3f4782",
+      "patched_bytes": 28515,
+      "patched_lines": 870
+    },
+    {
+      "path": "catalog_owner_test.go",
+      "original_sha256": null,
+      "patched_sha256": "56a64e179f7789a32eb1e583baa7928e9918a506d951ef2e66c2004fc97a4d00",
+      "patched_bytes": 17813,
+      "patched_lines": 460
+    }
+  ],
+  "patch_sha256": "6b7fb5062213209e351286b521073f328f5a8684857e666f9f7fdd95324d3071",
+  "patch_bytes": 50789,
+  "patch_lines": 1423,
+  "license_sha256": "32ee9dbf6196874fc9d406c54a888a6c4cbb9aa4a7f35b46befeaff43a78fe85"
+}

@@ -160,7 +160,9 @@ jobs:
           cache: npm
           cache-dependency-path: manager/package-lock.json
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python3 scripts/prepare-whatsmeow.py
       - run: go mod verify
+      - run: go test -race -count=1 go.mau.fi/whatsmeow -run '^TestCatalogOwner'
       - run: go vet ./...
       - run: go test -race -count=1 ./...
       - name: PostgreSQL real contract suite (disposable fixture)
@@ -188,6 +190,15 @@ jobs:
           mkdir -p dist
           CGO_CFLAGS="-I$RUNNER_TEMP/connect-mlow/include" CGO_LDFLAGS="-L$RUNNER_TEMP/connect-mlow/lib" go build -tags mlow -buildvcs=false -trimpath -o dist/connect-api ./cmd/connect-api
       - run: MANAGER_DIR="$PWD/manager/dist" python3 scripts/smoke.py
+      - name: Real Manager commerce browser (synthetic protocol only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/catalog-browser"
+          "$RUNNER_TEMP/catalog-browser/bin/pip" install playwright==1.62.0
+          google-chrome --version
+          go test -c -o "$RUNNER_TEMP/catalog-browser-fixture" ./internal/connect
+          CONNECT_CATALOG_TEST_BINARY="$RUNNER_TEMP/catalog-browser-fixture" CONNECT_CATALOG_MANAGER_DIST="$PWD/manager/dist" "$RUNNER_TEMP/catalog-browser/bin/python" scripts/smoke-business-catalog-browser.py
   windows-portable:
     needs: promotion-proof
     if: needs.promotion-proof.outputs.reuse != 'true'

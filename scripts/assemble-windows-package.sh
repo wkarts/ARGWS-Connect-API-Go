@@ -3,6 +3,7 @@
 set -euo pipefail
 out=${1:?Usage: scripts/assemble-windows-package.sh /absolute/package/dir}
 prefix=${2:?Specify MLow build prefix}
+python scripts/prepare-whatsmeow.py
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 prefix_win=$(cygpath -m "$prefix")
@@ -25,12 +26,14 @@ export PATH="$out/bin:$PATH"
 export FFMPEG_PATH="$(cygpath -m "$out/bin/ffmpeg.exe")"
 export CONNECT_REQUIRE_PACKAGED_FFMPEG=true
 go test -tags mlow -count=1 ./...
+go test -count=1 go.mau.fi/whatsmeow -run '^TestCatalogOwner'
 test -f manager/dist/index.html
 cp -a manager/dist "$out/manager"
 # Native, non-elevated browser-extension installation helper. No browser
 # profiles or cookies are accessed; it installs an explicitly selected ZIP.
 mkdir -p "$out/manager/downloads"
 cp -a licenses "$out/licenses"
+cp vendor-build-cache/whatsmeow-catalog-source.zip vendor-build-cache/whatsmeow-catalog-source.zip.sha256 "$out/licenses/"
 cp THIRD_PARTY_NOTICES.md "$out/"
 cp docs/WINDOWS.md "$out/LEIA-ME.md"
 cp deploy/windows/Start-ConnectApi.ps1 "$out/"

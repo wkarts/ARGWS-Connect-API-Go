@@ -24,31 +24,34 @@ import (
 )
 
 type WA struct {
-	instanceID       string
-	pendingProxy     string
-	proxyConfigured  bool
-	op               sync.Mutex
-	mu               sync.RWMutex
-	client           *whatsmeow.Client
-	db               *sqlstore.Container
-	ctx              context.Context
-	cancel           context.CancelFunc
-	qrCancel         context.CancelFunc
-	connectionCancel context.CancelFunc
-	connectionReason string
-	qrAttempt        uint64
-	qr               QR
-	qrUntil          time.Time
-	state            string
-	generation       uint64
-	emit             func(Event)
-	closed           bool
-	calls            map[string]types.BasicCallMeta
-	offerAcks        *offerAckGate
-	voipCalls        *waCallTracker
-	callEvents       *callEventQueue
-	nativeVoIP       bool
-	settings         Object
+	instanceID                    string
+	pendingProxy                  string
+	proxyConfigured               bool
+	catalogAppliedProxy           string // current transport; protected by op
+	catalogAppliedProxyConfigured bool
+	op                            sync.Mutex
+	mu                            sync.RWMutex
+	client                        *whatsmeow.Client
+	db                            *sqlstore.Container
+	ctx                           context.Context
+	cancel                        context.CancelFunc
+	qrCancel                      context.CancelFunc
+	connectionCancel              context.CancelFunc
+	connectionReason              string
+	qrAttempt                     uint64
+	qr                            QR
+	qrUntil                       time.Time
+	state                         string
+	generation                    uint64
+	emit                          func(Event)
+	closed                        bool
+	calls                         map[string]types.BasicCallMeta
+	offerAcks                     *offerAckGate
+	voipCalls                     *waCallTracker
+	callEvents                    *callEventQueue
+	nativeVoIP                    bool
+	settings                      Object
+	catalogInFlight               int // bounded under mu, shared by native catalog and collections
 }
 
 var deviceRegistrationOnce sync.Once

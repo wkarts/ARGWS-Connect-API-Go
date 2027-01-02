@@ -28,7 +28,7 @@ A documentação REST, Graph interna, templates e eventos fica disponível em `/
 
 Recursos nativos disponíveis na inicialização: REST e Graph interna simultâneas, chamadas quando o binário inclui codec, Socket.IO por instância, transcrição e ditado quando houver credenciais. O nome padrão do dispositivo é `Connect|API`; a personalização é opcional. O Manager usa as capacidades reais do WhatsMeow para chamadas, sem o bloqueio estático legado. Nenhuma integração externa é acionada automaticamente. Para destinatários novos, o envio consulta somente o número solicitado no WhatsApp e valida o PN exato e confirma o vínculo PN/LID gravado pelo WhatsMeow, sem substituir o número, adicionar dígitos ou reenviar automaticamente. A sessão só é pronta depois do evento Connected e socket autenticado, conforme CLI 0.4.2. A API distingue falhas de sessão, destinatário, limite, timeout e protocolo sem expor dados sensíveis.
 
-Esta é uma implementação testável de 246 de 258 operações (seis de VoIP experimentais; oito operações da integração externa Meta foram desativadas por definição do produto) do contrato PR #249, não uma substituição integral já homologada de todos os canais, integrações e serviços do contrato 1.5.1. A [matriz REST](docs/compatibilidade-rest.md) registra as operações mantidas do contrato original e distingue as implementadas das que ainda retornam HTTP 501. O [OpenAPI do subconjunto](docs/openapi.json) serve como referência de desenvolvimento; GenericResponse da origem não prova equivalência sem homologação.
+Esta é uma implementação testável de 248 de 258 operações (incluindo seis de VoIP e duas de catálogo comercial experimentais; seis operações da integração externa Meta foram desativadas por definição do produto) do contrato PR #249, não uma substituição integral já homologada de todos os canais, integrações e serviços do contrato 1.5.1. A [matriz REST](docs/compatibilidade-rest.md) registra as operações mantidas do contrato original e distingue as implementadas das que ainda retornam HTTP 501. O [OpenAPI do subconjunto](docs/openapi.json) serve como referência de desenvolvimento; GenericResponse da origem não prova equivalência sem homologação.
 
 - Instâncias isoladas, criação, listagem, QR PNG e código de pareamento, estado, reconexão de dispositivos registrados, restart, logout, exclusão local.
 - Token global no header `apikey`, tokens por instância e escopo na listagem; token de instância cifrado AES-256-GCM no banco, com hash separado para comparação; chave local 0600. A listagem devolve o token somente ao administrador global ou ao próprio titular, conforme o contrato legado.
@@ -103,8 +103,10 @@ Use os ZIPs por canal ou [deploy/develop](deploy/develop/) e [deploy/production]
 Go 1.27.5 e compilador C são necessários (SQLite CGO). Pinned versions em `go.mod/go.sum`.
 
 ```bash
+python3 scripts/prepare-whatsmeow.py
 go mod verify
 go test ./...
+go test go.mau.fi/whatsmeow -run '^TestCatalogOwner'
 go vet ./...
 go build -buildvcs=false -trimpath -o connect-api ./cmd/connect-api
 export DATA_DIR="$PWD/data"
@@ -168,3 +170,7 @@ Testes de contrato e integração local com engine falso e inicialização real 
 - A Cloud API interna é nativa e independe de flag global, na mesma porta HTTP e na mesma instância WhatsMeow. A autenticação Bearer usa o token local, não credenciais Meta. O contrato segue a fachada Graph da versão Node.js: mensagens, mídia, status, webhooks compatíveis, transcrição e templates locais. Consulte [Graph Compatibility](docs/GRAPH-COMPAT.md) e [Templates](docs/TEMPLATES-META.md).
 - Não existe integração externa com a Graph API da Meta, WABA ou onboarding Meta nesta distribuição. Registros históricos de provider Business importados permanecem inativos e protegidos, sem reconexão automática. Recursos avançados não implementados pelo motor local retornam erro explícito.
 - `WHATSAPP_DEVICE_NAME=Connect|API` define o nome de registro padrão do dispositivo. Alterações do nome exigem reinício do serviço e se aplicam ao novo pareamento; não desconectam dispositivos já vinculados automaticamente.
+
+### Catálogo comercial do provider App (experimental)
+
+As rotas Node de leitura de produtos e coleções usam a sessão WhatsMeow da instância; extensões nativas permitem solicitar cadastro, edição e exclusão do catálogo próprio, com imagens, confirmação, autenticação comercial efêmera e journal sem replay ambíguo. O SDK pinado recebe patch MPL-2.0 reproduzível; nenhum Meta Cloud ou fork remoto, e nenhuma garantia de suporte para toda conta. Coleções somente leitura. Consulte [contrato e limites](docs/business-catalog.md).

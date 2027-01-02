@@ -1,6 +1,6 @@
 # Third-party notices
 
-Dependencies are pinned in go.mod/go.sum. Source code for all modules remains available from the module paths and exact versions below. WhatsMeow is MPL-2.0 and is used unmodified. The original Connect API route inventory is an interface-reference adaptation from the authorized project, not a copy of its implementation.
+Dependencies are pinned in go.mod/go.sum. Source code for all modules remains available from the module paths and exact versions below. WhatsMeow is MPL-2.0; the pinned source has a native-commerce patch maintained in patches/whatsmeow. The complete corresponding modified MPL source is included as licenses/whatsmeow-catalog-source.zip in binary distributions, or reproducibly generated using scripts/prepare-whatsmeow.py from the unchanged upstream pin and verified patch. Protocol references: WhiskeySockets/Baileys PRs #3130 and #3257 (MIT upstream); independent Go implementation, original notices retained. The original Connect API route inventory is an interface-reference adaptation from the authorized project, not a copy of its implementation.
 
 | Module | Version | License notices copied |
 |---|---|---|

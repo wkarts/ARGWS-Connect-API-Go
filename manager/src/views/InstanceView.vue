@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/layouts/AppShell.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PanelCard from '@/components/PanelCard.vue'
+import BusinessCatalogPanel from '@/components/BusinessCatalogPanel.vue'
 import StatusPill from '@/components/StatusPill.vue'
 import AppModal from '@/components/AppModal.vue'
 import TestMessageModal from '@/components/TestMessageModal.vue'
@@ -14,7 +15,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import { connect } from '@/services/connect'
 import { instanceTokenSupported } from '@/services/instance-token'
 import { friendlyError } from '@/services/errors'
-import type { Message, ProviderMigrationResult, WhatsAppProvider } from '@/types/domain'
+import type { BusinessCatalogCapability, Message, ProviderMigrationResult, WhatsAppProvider } from '@/types/domain'
 
 const testOpen = ref(false)
 const statusOpen = ref(false)
@@ -23,6 +24,7 @@ const route = useRoute()
 const router = useRouter()
 const data = ref<any>(null)
 const nativeCallAvailable = ref(false)
+const catalogCapability = ref<BusinessCatalogCapability | null>(null)
 const error = ref('')
 const feedback = ref('')
 const busy = ref(false)
@@ -67,7 +69,7 @@ const capabilityGroups = computed(() => [
   { label: 'Mídia', enabled: capabilities.value.media },
   { label: 'Perfil', enabled: capabilities.value.profile },
   { label: 'Perfil comercial', enabled: capabilities.value.businessProfile },
-  { label: 'Catálogo comercial', enabled: capabilities.value.businessCatalog },
+  { label: catalogCapability.value?.status === 'experimental' ? 'Catálogo comercial (experimental)' : 'Catálogo comercial', enabled: capabilities.value.businessCatalog, conditional: catalogCapability.value?.status === 'experimental' },
   { label: 'Privacidade', enabled: capabilities.value.privacy },
   { label: 'Marcadores', enabled: capabilities.value.labels },
   { label: 'Confirmações', enabled: capabilities.value.receipts },
@@ -79,6 +81,7 @@ async function load() {
   try {
     data.value = await connect.connection(id)
     nativeCallAvailable.value = provider.value === 'WHATSAPP-WHATSMEOW' && (await connect.callCapabilities(id).catch(() => null))?.audio === true
+    catalogCapability.value = provider.value === 'WHATSAPP-WHATSMEOW' && session.hasPermission('messages.read') ? await connect.businessCatalogCapability(id).catch(() => null) : null
   }
   catch (e) { error.value = friendlyError(e) }
 }
@@ -284,7 +287,7 @@ onBeforeUnmount(stopWatch)
 
 <template>
   <AppShell>
-    <PageHeader :title="data?.name || data?.instanceName || 'Instância'" description="Conexão, recursos, integrações e configurações desta instância.">
+    <PageHeader class="instance-detail-header" :title="data?.name || data?.instanceName || 'Instância'" description="Conexão, recursos, integrações e configurações desta instância.">
       <button v-if="featureEnabled('instanceTestMessage', true) && session.hasPermission('messages.send')" class="btn primary" :disabled="busy || !connected || !capabilities.messaging" @click="testOpen = true">Enviar teste</button>
       <button v-if="featureEnabled('statusPublish', true) && session.hasPermission('messages.send')" class="btn ghost" :disabled="busy || !connected || !capabilities.statusPublish || provider === 'WHATSAPP-BUSINESS'" @click="statusOpen = true">Publicar Status</button>
       <button v-if="featureEnabled('voice', false) && provider==='WHATSAPP-WHATSMEOW' && session.hasPermission('pbx.read')" class="btn ghost" @click="router.push({ path: '/chamadas', query: { instance: id } })"><AppIcon name="phone" :size="16"/>Chamadas</button>
@@ -366,10 +369,12 @@ onBeforeUnmount(stopWatch)
         </div>
       </PanelCard>
 
+      <BusinessCatalogPanel v-if="catalogCapability?.status === 'experimental' && session.hasPermission('messages.read')" class="top-gap" :instance-id="id" :connected="connected" :capability="catalogCapability" :allow-write="session.hasPermission('messages.send')" />
+
       <PanelCard class="top-gap" title="Recursos do provider" description="Capacidades disponíveis para esta tecnologia de conexão.">
         <div class="capability-grid">
-          <div v-for="item in capabilityGroups" :key="item.label" :class="['capability-item', item.enabled ? 'available' : 'unavailable']">
-            <AppIcon :name="item.enabled ? 'check' : 'close'" :size="15"/><span>{{ item.label }}</span>
+          <div v-for="item in capabilityGroups" :key="item.label" :class="['capability-item', item.conditional ? 'conditional' : item.enabled ? 'available' : 'unavailable']">
+            <AppIcon :name="item.conditional ? 'warning' : item.enabled ? 'check' : 'close'" :size="15"/><span>{{ item.label }}</span>
           </div>
         </div>
       </PanelCard>
@@ -430,4 +435,9 @@ onBeforeUnmount(stopWatch)
 <style scoped>
 .status-list{display:grid;gap:7px}.status-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}.status-row-main{display:grid;gap:3px;min-width:0}.status-row-main strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}.status-row-main small{color:var(--muted);font-size:10px}.status-empty{padding:18px 8px;color:var(--muted);font-size:11px;text-align:center}
 .status-actions{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:640px){.status-row{align-items:stretch;flex-direction:column}.status-actions>*{flex:1}}
+
+.instance-detail-header{flex-wrap:wrap}
+.instance-detail-header :deep(.page-actions){flex-wrap:wrap;max-width:100%;min-width:0}
+@media(max-width:1280px){.instance-detail-header{flex-direction:column}.instance-detail-header :deep(.page-actions){width:100%;justify-content:flex-start}}
+.capability-item.conditional{border-color:#d5a33a;color:var(--text);background:color-mix(in srgb,#d5a33a 12%,var(--surface))}
 </style>

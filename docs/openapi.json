@@ -3,7 +3,7 @@
   "info": {
     "title": "Connect API Go",
     "version": "0.6.29",
-    "description": "Contrato de referência: 246 de 258 operações implementadas ou adaptadas, 4 pendentes, 8 operações externas Meta desativadas (501). Cloud API interna usa WhatsMeow e token local; VoIP experimental habilitado com codec MLow, sem homologação real. Miniaplicativos locais opcionais são extensões Go documentadas em uma especificação separada do contrato Node."
+    "description": "Contrato de referência: 248 de 258 operações implementadas ou adaptadas (incluindo duas consultas de catálogo experimentais), 4 pendentes, 6 operações externas Meta desativadas (501). Cloud API interna usa WhatsMeow e token local; VoIP experimental habilitado com codec MLow, sem homologação real. Miniaplicativos locais opcionais são extensões Go documentadas em uma especificação separada do contrato Node."
   },
   "servers": [
     {
@@ -581,7 +581,7 @@
         ],
         "summary": "Get Catalog",
         "operationId": "post_business_getcatalog_instancename",
-        "description": "Integração externa Meta fora do escopo desta edição. Retorna 501; use catálogo local e fachada Cloud interna.",
+        "description": "Consulta nativa experimental, somente leitura, sobre a sessão WhatsMeow desta instância. Depende da conta e do protocolo WhatsApp; não usa Meta Cloud nem catálogo local.",
         "parameters": [
           {
             "name": "instanceName",
@@ -600,8 +600,155 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo IQ WhatsApp; lista vazia apenas quando a estrutura válida é retornada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "wuid",
+                    "provider",
+                    "transport",
+                    "capability",
+                    "pageSize",
+                    "catalog",
+                    "catalogLength"
+                  ],
+                  "properties": {
+                    "wuid": {
+                      "type": "string"
+                    },
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "WHATSAPP-WHATSMEOW"
+                      ]
+                    },
+                    "capability": {
+                      "type": "string",
+                      "enum": [
+                        "experimental"
+                      ]
+                    },
+                    "transport": {
+                      "type": "string"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    },
+                    "numberExists": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "isBusiness": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "catalog": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "retailerId": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "price": {
+                            "type": "number",
+                            "description": "Unidade original do protocolo; sem conversão monetária."
+                          },
+                          "priceRaw": {
+                            "type": "string",
+                            "description": "Representação decimal original sem perda de precisão."
+                          },
+                          "currency": {
+                            "type": "string"
+                          },
+                          "isHidden": {
+                            "type": "boolean"
+                          },
+                          "availability": {
+                            "type": "string"
+                          },
+                          "imageUrls": {
+                            "type": "object",
+                            "properties": {
+                              "requested": {
+                                "type": "string",
+                                "format": "uri"
+                              },
+                              "original": {
+                                "type": "string",
+                                "format": "uri"
+                              }
+                            }
+                          },
+                          "reviewStatus": {
+                            "type": "object",
+                            "properties": {
+                              "whatsapp": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "catalogLength": {
+                      "type": "integer"
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    },
+                    "nextPageCursor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Acesso não autorizado"
+          },
+          "409": {
+            "description": "Instância desconectada"
+          },
+          "429": {
+            "description": "Limite de consultas"
+          },
           "501": {
-            "description": "Provider externo desativado"
+            "description": "Tecnologia não implementada"
+          },
+          "502": {
+            "description": "WhatsApp recusou ou retornou resposta inválida"
+          },
+          "504": {
+            "description": "WhatsApp não respondeu no prazo"
           }
         },
         "x-source-file": "src/api/routes/business.router.ts",
@@ -611,13 +758,37 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": true
+                "properties": {
+                  "number": {
+                    "type": "string",
+                    "maxLength": 50,
+                    "description": "Número internacional ou JID individual PN/LID. Omitido usa a conta autenticada desta instância."
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 10
+                  },
+                  "cursor": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "Cursor opaco retornado pelo WhatsApp."
+                  },
+                  "maxPages": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20,
+                    "description": "Padrão 5 sem cursor e 1 com cursor."
+                  }
+                },
+                "additionalProperties": false
               }
             }
           }
         },
         "x-connect-go-category": "native-optional-provider",
-        "deprecated": true
+        "x-connect-go-status": "native-optional-provider"
       }
     },
     "/business/getCollections/{instanceName}": {
@@ -627,7 +798,7 @@
         ],
         "summary": "Get Collections",
         "operationId": "post_business_getcollections_instancename",
-        "description": "Integração externa Meta fora do escopo desta edição. Retorna 501; use catálogo local e fachada Cloud interna.",
+        "description": "Consulta nativa experimental, somente leitura, sobre a sessão WhatsMeow desta instância. Depende da conta e do protocolo WhatsApp; não usa Meta Cloud nem catálogo local.",
         "parameters": [
           {
             "name": "instanceName",
@@ -646,8 +817,179 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo IQ WhatsApp; lista vazia apenas quando a estrutura válida é retornada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "wuid",
+                    "provider",
+                    "transport",
+                    "capability",
+                    "pageSize",
+                    "collections",
+                    "collectionsLength"
+                  ],
+                  "properties": {
+                    "wuid": {
+                      "type": "string"
+                    },
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "WHATSAPP-WHATSMEOW"
+                      ]
+                    },
+                    "capability": {
+                      "type": "string",
+                      "enum": [
+                        "experimental"
+                      ]
+                    },
+                    "transport": {
+                      "type": "string"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    },
+                    "numberExists": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "isBusiness": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "collections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "products"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "products": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "retailerId": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "price": {
+                                  "type": "number",
+                                  "description": "Unidade original do protocolo; sem conversão monetária."
+                                },
+                                "priceRaw": {
+                                  "type": "string",
+                                  "description": "Representação decimal original sem perda de precisão."
+                                },
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "isHidden": {
+                                  "type": "boolean"
+                                },
+                                "availability": {
+                                  "type": "string"
+                                },
+                                "imageUrls": {
+                                  "type": "object",
+                                  "properties": {
+                                    "requested": {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    "original": {
+                                      "type": "string",
+                                      "format": "uri"
+                                    }
+                                  }
+                                },
+                                "reviewStatus": {
+                                  "type": "object",
+                                  "properties": {
+                                    "whatsapp": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "status": {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string"
+                              },
+                              "canAppeal": {
+                                "type": "boolean"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "collectionsLength": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Acesso não autorizado"
+          },
+          "409": {
+            "description": "Instância desconectada"
+          },
+          "429": {
+            "description": "Limite de consultas"
+          },
           "501": {
-            "description": "Provider externo desativado"
+            "description": "Tecnologia não implementada"
+          },
+          "502": {
+            "description": "WhatsApp recusou ou retornou resposta inválida"
+          },
+          "504": {
+            "description": "WhatsApp não respondeu no prazo"
           }
         },
         "x-source-file": "src/api/routes/business.router.ts",
@@ -657,13 +999,26 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": true
+                "properties": {
+                  "number": {
+                    "type": "string",
+                    "maxLength": 50,
+                    "description": "Número internacional ou JID individual PN/LID. Omitido usa a conta autenticada desta instância."
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20
+                  }
+                },
+                "additionalProperties": false
               }
             }
           }
         },
         "x-connect-go-category": "native-optional-provider",
-        "deprecated": true
+        "x-connect-go-status": "native-optional-provider"
       }
     },
     "/call/capabilities/{instanceName}": {
@@ -19174,6 +19529,556 @@
           }
         },
         "x-connect-go-status": "native-optional-provider"
+      }
+    },
+    "/business/capabilities/{instanceName}": {
+      "get": {
+        "tags": [
+          "Business"
+        ],
+        "summary": "Capacidade de catálogo nativo experimental",
+        "operationId": "get_business_capabilities_instancename",
+        "description": "Consulta capacidade estática do adaptador, sem conexão WhatsApp. Não comprova disponibilidade na conta.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Capacidade experimental de leitura e publicação condicionada à sessão própria.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "experimental",
+                  "provider": "WHATSAPP-WHATSMEOW",
+                  "transport": "whatsmeow-w:biz:catalog",
+                  "readCatalog": true,
+                  "readCollections": true,
+                  "writeCatalog": true,
+                  "requiresConnectedInstance": true,
+                  "writeCollections": false,
+                  "writeStatus": "experimental",
+                  "writeReady": false,
+                  "writeOwnerJid": ""
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Acesso não autorizado"
+          },
+          "501": {
+            "description": "Tecnologia não implementada"
+          }
+        },
+        "x-connect-go-status": "native-optional-provider"
+      }
+    },
+    "/business/productCreate/{instanceName}": {
+      "post": {
+        "tags": [
+          "Business"
+        ],
+        "operationId": "post_business_productcreate_instancename",
+        "summary": "Cadastrar produto próprio",
+        "description": "Mutação nativa experimental do catálogo da própria sessão. Não há fallback automático, visibilidade pública não comprovada. Consulte status antes de repetir qualquer resultado desconhecido.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId",
+                  "expectedOwnerJid",
+                  "confirm",
+                  "name",
+                  "images"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 64
+                  },
+                  "expectedOwnerJid": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "transport": {
+                    "type": "string",
+                    "enum": [
+                      "modern",
+                      "legacy"
+                    ],
+                    "default": "modern"
+                  },
+                  "productId": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 4096
+                  },
+                  "retailerId": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "priceAmount1000": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,14})$"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "isHidden": {
+                    "type": "boolean"
+                  },
+                  "originCountryCode": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "countryExempt": {
+                    "type": "boolean"
+                  },
+                  "images": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "mime",
+                        "dataBase64"
+                      ],
+                      "properties": {
+                        "mime": {
+                          "type": "string",
+                          "enum": [
+                            "image/png",
+                            "image/jpeg"
+                          ]
+                        },
+                        "dataBase64": {
+                          "type": "string",
+                          "format": "byte"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "WhatsApp confirmou a operação e o ID; não comprova visibilidade."
+          },
+          "400": {
+            "description": "Parâmetros inválidos."
+          },
+          "401": {
+            "description": "Acesso não autorizado."
+          },
+          "409": {
+            "description": "Sessão, proprietário, confirmação ou solicitação reservada incompatíveis."
+          },
+          "429": {
+            "description": "Limite local."
+          },
+          "502": {
+            "description": "Resultado não confirmado/recusado."
+          },
+          "503": {
+            "description": "Registro indisponível."
+          },
+          "504": {
+            "description": "Timeout."
+          }
+        },
+        "x-connect-extension": true
+      }
+    },
+    "/business/productUpdate/{instanceName}": {
+      "post": {
+        "tags": [
+          "Business"
+        ],
+        "operationId": "post_business_productupdate_instancename",
+        "summary": "Alterar produto próprio",
+        "description": "Mutação nativa experimental do catálogo da própria sessão. Não há fallback automático, visibilidade pública não comprovada. Consulte status antes de repetir qualquer resultado desconhecido.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId",
+                  "expectedOwnerJid",
+                  "confirm",
+                  "productId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 64
+                  },
+                  "expectedOwnerJid": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "transport": {
+                    "type": "string",
+                    "enum": [
+                      "modern",
+                      "legacy"
+                    ],
+                    "default": "modern"
+                  },
+                  "productId": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 4096
+                  },
+                  "retailerId": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "priceAmount1000": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,14})$"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "isHidden": {
+                    "type": "boolean"
+                  },
+                  "originCountryCode": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "countryExempt": {
+                    "type": "boolean"
+                  },
+                  "images": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "mime",
+                        "dataBase64"
+                      ],
+                      "properties": {
+                        "mime": {
+                          "type": "string",
+                          "enum": [
+                            "image/png",
+                            "image/jpeg"
+                          ]
+                        },
+                        "dataBase64": {
+                          "type": "string",
+                          "format": "byte"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "WhatsApp confirmou a operação e o ID; não comprova visibilidade."
+          },
+          "400": {
+            "description": "Parâmetros inválidos."
+          },
+          "401": {
+            "description": "Acesso não autorizado."
+          },
+          "409": {
+            "description": "Sessão, proprietário, confirmação ou solicitação reservada incompatíveis."
+          },
+          "429": {
+            "description": "Limite local."
+          },
+          "502": {
+            "description": "Resultado não confirmado/recusado."
+          },
+          "503": {
+            "description": "Registro indisponível."
+          },
+          "504": {
+            "description": "Timeout."
+          }
+        },
+        "x-connect-extension": true
+      }
+    },
+    "/business/productDelete/{instanceName}": {
+      "post": {
+        "tags": [
+          "Business"
+        ],
+        "operationId": "post_business_productdelete_instancename",
+        "summary": "Excluir produto próprio",
+        "description": "Mutação nativa experimental do catálogo da própria sessão. Não há fallback automático, visibilidade pública não comprovada. Consulte status antes de repetir qualquer resultado desconhecido.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId",
+                  "expectedOwnerJid",
+                  "confirm",
+                  "productId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 64
+                  },
+                  "expectedOwnerJid": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "transport": {
+                    "type": "string",
+                    "enum": [
+                      "modern",
+                      "legacy"
+                    ],
+                    "default": "modern"
+                  },
+                  "productId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "WhatsApp confirmou a operação e o ID; não comprova visibilidade."
+          },
+          "400": {
+            "description": "Parâmetros inválidos."
+          },
+          "401": {
+            "description": "Acesso não autorizado."
+          },
+          "409": {
+            "description": "Sessão, proprietário, confirmação ou solicitação reservada incompatíveis."
+          },
+          "429": {
+            "description": "Limite local."
+          },
+          "502": {
+            "description": "Resultado não confirmado/recusado."
+          },
+          "503": {
+            "description": "Registro indisponível."
+          },
+          "504": {
+            "description": "Timeout."
+          }
+        },
+        "x-connect-extension": true
+      }
+    },
+    "/business/mutationStatus/{instanceName}": {
+      "get": {
+        "tags": [
+          "Business"
+        ],
+        "operationId": "get_business_mutationstatus_instancename",
+        "summary": "Consultar situação local de publicação",
+        "description": "Não reenvia solicitação ao WhatsApp.",
+        "parameters": [
+          {
+            "name": "instanceName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Nome exato da instância Connect|API. Preenchimento obrigatório antes de executar a requisição."
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedOwnerJid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado do registro local.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "operation": {
+                      "type": "string"
+                    },
+                    "mutationState": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "unknown",
+                        "confirmed",
+                        "not_submitted",
+                        "rejected"
+                      ]
+                    },
+                    "productId": {
+                      "type": "string"
+                    },
+                    "deleted": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Acesso não autorizado."
+          },
+          "404": {
+            "description": "Operação não encontrada."
+          },
+          "503": {
+            "description": "Registro indisponível."
+          }
+        },
+        "x-connect-extension": true
       }
     }
   },

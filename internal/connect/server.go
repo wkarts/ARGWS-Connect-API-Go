@@ -725,9 +725,26 @@ func (s *Server) routes() {
 		if strings.HasPrefix(path, "/template/") {
 			s.mux.HandleFunc(route, s.externalMetaDisabled)
 		} else if strings.HasPrefix(path, "/business/") {
-			s.mux.HandleFunc(route, s.externalMetaDisabled)
+			s.mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
+				r.SetPathValue("catalogOp", strings.Split(r.URL.Path, "/")[2])
+				s.businessCatalog(w, r)
+			})
 		}
 	}
+	for _, op := range []string{"productCreate", "productUpdate", "productDelete"} {
+		s.mux.HandleFunc("POST /business/"+op+"/{instanceName}", func(w http.ResponseWriter, r *http.Request) {
+			r.SetPathValue("catalogOp", op)
+			s.businessCatalogMutation(w, r)
+		})
+	}
+	s.mux.HandleFunc("GET /business/mutationStatus/{instanceName}", func(w http.ResponseWriter, r *http.Request) {
+		r.SetPathValue("catalogOp", "mutationStatus")
+		s.businessCatalogMutation(w, r)
+	})
+	s.mux.HandleFunc("GET /business/capabilities/{instanceName}", func(w http.ResponseWriter, r *http.Request) {
+		r.SetPathValue("catalogOp", "capabilities")
+		s.businessCatalog(w, r)
+	})
 	s.mux.HandleFunc("GET /meta/flow-endpoint/{instanceName}", s.externalMetaDisabled)
 	s.mux.HandleFunc("PUT /meta/flow-endpoint/{instanceName}", s.externalMetaDisabled)
 	s.mux.HandleFunc("POST /meta/flow-endpoint/{instanceName}", s.externalMetaDisabled)
