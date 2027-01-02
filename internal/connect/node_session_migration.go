@@ -467,6 +467,9 @@ func createPrivateNodeSessionStage(parent string) (string, error) {
 
 // ValidateNodeSessionTargetDirectory refuses unsafe paths before the CLI lock.
 func ValidateNodeSessionTargetDirectory(dir string) error {
+	if e := refusePostgresSessionPortable(dir); e != nil {
+		return e
+	}
 	return checkSessionPath(dir, true)
 }
 
@@ -476,6 +479,9 @@ func ValidateNodeSessionTargetDirectory(dir string) error {
 // source-stopped confirmation; never starts or reconnects a client.
 func MigrateNodeSession(ctx context.Context, o NodeSessionMigrationOptions) (NodeSessionMigrationReport, error) {
 	var r NodeSessionMigrationReport
+	if e := refusePostgresSessionPortable(o.DataDir); e != nil {
+		return r, e
+	}
 	if ctx == nil || ctx.Err() != nil || !filepath.IsAbs(o.DataDir) || filepath.Clean(o.DataDir) != o.DataDir {
 		return r, sessionErr("explicit offline target directory")
 	}

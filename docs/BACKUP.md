@@ -1,5 +1,7 @@
 # Backup, restauração e portabilidade no Manager
 
+**Novos canais Docker com sessões WhatsMeow em PostgreSQL:** o backup/restore portátil legado abaixo não inclui os schemas de autenticação e é recusado antes de parar o serviço. Siga o [backup consistente PostgreSQL, DATA_DIR e MinIO](DOCKER-POSTGRES-AUTH.md). Verificar arquivo antigo permanece disponível. Não automatizamos conversão de sessões SQLite/Baileys para auth PostgreSQL nesta revisão. O fluxo abaixo continua válido para instalações de sessão SQLite/local legadas.
+
 A versão Go reúne o núcleo de banco de dados, sessões e configurações locais num arquivo criptografado `.connectbak` próprio (assinatura CONNECT-GO-BACKUP-1). O formato não é o mesmo do backup da Node.js: não confundir os dois arquivos nem restaurar diretamente uma base Prisma sobre o Go.
 
 ## Manager

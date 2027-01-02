@@ -724,6 +724,9 @@ func nodeUnmapped(ctx context.Context, tx *sql.Tx, schema string, mysqlSource bo
 // fail closed. The public entry point returns counts and no source values.
 func MigrateNode(ctx context.Context, o NodeMigrationOptions) (NodeMigrationReport, error) {
 	r := NodeMigrationReport{Reference: NodeMigrationReference, ImporterFormat: nodeMigrationFormat, Mapped: map[string]int64{}, Unmapped: map[string]int64{}, Adjustments: map[string]int64{}}
+	if e := refusePostgresSessionPortable(o.DataDir); e != nil {
+		return r, e
+	}
 	u, e := url.Parse(o.SourceURI)
 	if e != nil || u == nil {
 		return r, errors.New("invalid source URI")

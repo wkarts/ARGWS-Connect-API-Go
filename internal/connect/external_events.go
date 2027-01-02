@@ -17,7 +17,6 @@ import (
 	"github.com/google/uuid"
 	amqp "github.com/rabbitmq/amqp091-go"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -228,9 +227,7 @@ func (e *EventRuntime) rabbitPublish(ctx context.Context, instance, event, paylo
 		return errors.New("RabbitMQ external URI missing")
 	}
 	if e.rabbit == nil || e.rabbit.IsClosed() {
-		c, x := amqp.DialConfig(uri, amqp.Config{Heartbeat: 30 * time.Second, Dial: func(network, address string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 8 * time.Second}).DialContext(ctx, network, address)
-		}})
+		c, x := dialRabbitBounded(ctx, uri)
 		if x != nil {
 			return x
 		}

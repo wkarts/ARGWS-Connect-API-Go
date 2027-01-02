@@ -15,7 +15,7 @@ def run(*args, fail=True):
 
 def load_lock():
     x=json.loads(LOCK.read_text())
-    if x.get("schema")!=1 or set(x.get("images",{}))!={"postgres","mysql","rabbitmq","redis"}:
+    if x.get("schema")!=1 or set(x.get("images",{}))!={"postgres","rabbitmq"}:
         raise ValueError("Contrato de imagens inválido.")
     for name,v in x["images"].items():
         if set(v)!={"source","tag","digest","target"} or v["source"]!="docker.io/library/"+name or v["target"]!="ghcr.io/wkarts/argws-connect-api-go-"+name:
