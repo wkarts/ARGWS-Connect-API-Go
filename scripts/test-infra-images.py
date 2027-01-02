@@ -8,7 +8,7 @@ def raw(arches):
 class Mirrors(unittest.TestCase):
     def test_lock_preserves_postgres_minor_tag_and_digests(self):
         lock=m.load_lock();self.assertEqual(lock["postgres"]["tag"],"17.6")
-        self.assertEqual(set(lock),{"postgres","rabbitmq"})
+        self.assertEqual(lock["mysql"]["tag"],"8.4.9");self.assertEqual(len(lock),4)
         self.assertEqual(lock["postgres"]["digest"],"sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929")
     def test_manifest_amd64_arm64_and_digest(self):
         b=raw(("amd64","arm64"))

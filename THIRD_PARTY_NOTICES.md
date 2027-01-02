@@ -74,7 +74,7 @@ Pinned editions; complete upstream license/notice copies in licenses/.
 - github.com/aws/aws-sdk-go-v2/service/ssooidc v1.28.15: LICENSE
 - github.com/aws/aws-sdk-go-v2/service/sts v1.33.15: LICENSE
 - github.com/aws/smithy-go v1.22.2: NOTICE, LICENSE
-- github.com/rabbitmq/amqp091-go v1.13.0: LICENSE
+- github.com/rabbitmq/amqp091-go v1.10.0: LICENSE
 
 | github.com/andybalholm/brotli | v1.2.0 | licenses/github.com__andybalholm__brotli/LICENSE |
 | github.com/aws/aws-sdk-go-v2 | v1.36.3 | licenses/github.com__aws__aws-sdk-go-v2/LICENSE.txt, licenses/github.com__aws__aws-sdk-go-v2/NOTICE.txt |
@@ -106,7 +106,7 @@ Pinned editions; complete upstream license/notice copies in licenses/.
 | github.com/prometheus/procfs | v0.12.0 | See upstream pinned module repository |
 | github.com/quic-go/qpack | v0.5.1 | licenses/github.com__quic-go__qpack/LICENSE.md |
 | github.com/quic-go/quic-go | v0.53.0 | licenses/github.com__quic-go__quic-go/LICENSE |
-| github.com/rabbitmq/amqp091-go | v1.13.0 | licenses/github.com__rabbitmq__amqp091-go/LICENSE |
+| github.com/rabbitmq/amqp091-go | v1.10.0 | licenses/github.com__rabbitmq__amqp091-go/LICENSE |
 | github.com/vmihailenco/msgpack/v5 | v5.4.1 | licenses/github.com__vmihailenco__msgpack__v5/LICENSE |
 | github.com/vmihailenco/tagparser/v2 | v2.0.0 | licenses/github.com__vmihailenco__tagparser__v2/LICENSE |
 | github.com/xo/terminfo | v0.0.0-20210125001918-ca9a967f8778 | licenses/github.com__xo__terminfo/LICENSE |

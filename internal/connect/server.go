@@ -34,9 +34,6 @@ const maxWebhooksPerInstance = 512
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 type Server struct {
-	mediaWake         chan struct{}
-	mediaRabbit       *mediaRabbitWake
-	hot               *hotCache
 	metaRequest       metaRequester
 	sockets           *SocketRuntime
 	callMedia         *mediaGateway
@@ -79,14 +76,8 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	if e != nil {
 		return nil, e
 	}
-	sessions, e := initPGSessionStore(dir, store)
-	if e != nil {
-		_ = store.Close()
-		return nil, e
-	}
-	store.pgSessions = sessions
 	if factory == nil {
-		factory = whatsMeowFactory(dir, sessions)
+		factory = WhatsMeowFactory(dir)
 	}
 	if network == nil {
 		network = NewNetwork(nil)
@@ -104,8 +95,6 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 			return nil, errors.New("Private S3 storage not ready; verify bucket and credentials")
 		}
 	}
-	s.hot = newHotCache(time.Now)
-	s.mediaWake = make(chan struct{}, 1)
 	if store.db.postgres || store.db.mysql {
 		s.databaseLost = make(chan struct{})
 		s.wg.Add(1)
@@ -117,18 +106,6 @@ func NewServer(dir, key, serverURL string, factory Factory, network *Network) (*
 	s.externalEvents = newEvents(s)
 	s.wg.Add(1)
 	go s.externalEvents.worker()
-	if s3Enabled() && rabbitMediaEnabled() {
-		deployment := s.hot.namespace
-		if store.db.postgres {
-			if e := store.db.QueryRow("SELECT id FROM store_identity WHERE singleton=1").Scan(&deployment); e != nil {
-				deployment = s.hot.namespace
-			}
-		}
-		s.mediaRabbit = newMediaRabbitWake(deployment)
-		s.mediaWake = s.mediaRabbit.wake
-		s.wg.Add(1)
-		go func() { defer s.wg.Done(); s.mediaRabbit.run(s.ctx, os.Getenv("RABBITMQ_URI")) }()
-	}
 	s.wg.Add(1)
 	go s.mediaWorker()
 	s.wg.Add(1)
@@ -227,9 +204,6 @@ func (s *Server) watchDatabase() {
 			ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
 			e := s.store.db.PingContext(ctx)
 			cancel()
-			if e == nil && s.store.pgSessions != nil {
-				e = s.pingPGAuthConnections()
-			}
 			if e != nil && s.ctx.Err() == nil {
 				close(s.databaseLost)
 				s.cancel()
@@ -512,7 +486,7 @@ func (s *Server) event(i Instance, e Event) {
 				if str(k, "remoteJid") == "status@broadcast" && str(u, "status") == "READ" {
 					_ = s.store.StatusView(i.ID, str(k, "id"), str(u, "participant"), int64(intv(u, "timestamp")))
 				}
-				if err := s.saveReceiptHint(i.ID, str(k, "id"), str(k, "remoteJid"), str(u, "status")); err != nil {
+				if err := s.store.SaveUpdate(i.ID, str(k, "id"), str(k, "remoteJid"), str(u, "status")); err != nil {
 					slog.Warn("message status persistence failed")
 				}
 			}
@@ -953,7 +927,7 @@ func (s *Server) fetch(w http.ResponseWriter, r *http.Request) {
 			writeError(w, err)
 			return
 		}
-		out = append(out, Object{"token": token, "clientName": "connect-api-go", "id": i.ID, "name": i.Name, "integration": i.Integration, "number": i.Number, "ownerJid": i.OwnerJID, "profileName": i.ProfileName, "connectionStatus": i.Status, "connectionReason": s.connectionReason(i), "createdAt": i.Created, "Setting": settings, "_count": Object{"Message": s.cachedMessageCount(r.Context(), i.ID)}})
+		out = append(out, Object{"token": token, "clientName": "connect-api-go", "id": i.ID, "name": i.Name, "integration": i.Integration, "number": i.Number, "ownerJid": i.OwnerJID, "profileName": i.ProfileName, "connectionStatus": i.Status, "connectionReason": s.connectionReason(i), "createdAt": i.Created, "Setting": settings, "_count": Object{"Message": s.store.Count(i.ID)}})
 	}
 	if !authorized {
 		writeError(w, unauthorized())
@@ -1776,29 +1750,4 @@ func (s *Server) statusDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.store.DeleteStatus(i.ID, id)
 	write(w, 200, v)
-}
-
-func (s *Server) pingPGAuthConnections() error {
-	s.mu.Lock()
-	var engines []*WA
-	for _, e := range s.engines {
-		if w, ok := e.(*WA); ok && w.pgSession != nil {
-			engines = append(engines, w)
-		}
-	}
-	s.mu.Unlock()
-	for _, w := range engines {
-		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
-		e := w.pgSession.connection.PingContext(ctx)
-		cancel()
-		if e != nil {
-			w.mu.RLock()
-			closed := w.closed
-			w.mu.RUnlock()
-			if !closed {
-				return errors.New("PostgreSQL auth connection ownership lost")
-			}
-		}
-	}
-	return nil
 }

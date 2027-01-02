@@ -373,7 +373,6 @@ func (m *backupManager) upload(w http.ResponseWriter, r *http.Request) {
 	backupJSON(w, 201, map[string]string{"id": id})
 }
 func (m *backupManager) start(w http.ResponseWriter, r *http.Request, kind, id string) {
-	if kind=="create"||kind=="restore" { if e:=connect.ValidatePortableBackupSupported(m.dir);e!=nil{backupError(w,409,e.Error());return} }
 	pass, confirm, e := parseBackupRequest(w, r)
 	if e != nil {
 		backupError(w, 400, e.Error())

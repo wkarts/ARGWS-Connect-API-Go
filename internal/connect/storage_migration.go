@@ -209,12 +209,6 @@ func StorageMigrationPaths(source, target string) (string, string, error) {
 
 func MigrateStorage(ctx context.Context, o StorageMigrationOptions) (StorageMigrationReport, error) {
 	r := StorageMigrationReport{}
-	if e := refusePostgresSessionPortable(o.SourceDir); e != nil {
-		return r, e
-	}
-	if e := refusePostgresSessionPortable(o.TargetDir); e != nil {
-		return r, e
-	}
 	src, dst, e := StorageMigrationPaths(o.SourceDir, o.TargetDir)
 	if e != nil {
 		return r, e
@@ -424,9 +418,6 @@ func verifyStorageMigration(ctx context.Context, dir, provider, uri, schema, pla
 }
 
 func ActivateStorageMigration(ctx context.Context, dir, provider, uri, schema, plan string) error {
-	if e := refusePostgresSessionPortable(dir); e != nil {
-		return e
-	}
 	if e := verifyStorageMigration(ctx, dir, provider, uri, schema, plan); e != nil {
 		return e
 	}

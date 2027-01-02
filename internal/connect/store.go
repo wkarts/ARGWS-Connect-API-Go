@@ -18,9 +18,8 @@ import (
 )
 
 type Store struct {
-	pgSessions *pgSessionStore
-	db         *portableDB
-	box        cipher.AEAD
+	db  *portableDB
+	box cipher.AEAD
 }
 
 func OpenStore(dir string) (*Store, error) {
@@ -194,11 +193,6 @@ func (s *Store) Insert(i Instance, token string, settings Object, webhook Webhoo
 	if e != nil {
 		return e
 	}
-	if s.pgSessions != nil {
-		if e = s.pgSessions.provision(tx, i); e != nil {
-			return e
-		}
-	}
 	return tx.Commit()
 }
 func scanInstance(r interface{ Scan(...any) error }) (Instance, error) {
@@ -235,11 +229,6 @@ func (s *Store) Delete(id string) error {
 		return e
 	}
 	defer tx.Rollback()
-	if s.pgSessions != nil {
-		if e = s.pgSessions.remove(tx, id); e != nil {
-			return e
-		}
-	}
 	if _, e = tx.Exec("DELETE FROM instances WHERE id=?", id); e != nil {
 		return e
 	}

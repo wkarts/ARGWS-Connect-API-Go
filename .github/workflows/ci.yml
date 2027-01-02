@@ -109,10 +109,6 @@ jobs:
           name: minio-scan-evidence
           path: ${{ runner.temp }}/minio-scan
           if-no-files-found: ignore
-      - name: Boot full default PostgreSQL/auth, RabbitMQ and MinIO Compose locally
-        run: |
-          docker buildx build --platform linux/amd64 --load --cache-from type=gha --cache-to type=gha,mode=max -t argws-connect-api-default-fixture:local .
-          bash scripts/test-default-compose-boot.sh
       - name: Seal verified OCI archive for main only
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: cd "$RUNNER_TEMP" && sha256sum minio-oci.tar > minio-oci.tar.sha256
@@ -141,17 +137,6 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U fixture -d connect_fixture"
           --health-interval 5s --health-timeout 5s --health-retries 12
-      rabbit-fixture:
-        image: rabbitmq:4.2.0-management@sha256:6431bbd0f22df99ace800138399367d7d6181442dfff09feb2795e15d4bd4b7a
-        env:
-          RABBITMQ_DEFAULT_USER: fixture
-          RABBITMQ_DEFAULT_PASS: synthetic-fixture-password
-          RABBITMQ_DEFAULT_VHOST: connect_fixture
-        ports:
-          - 5672/tcp
-        options: >-
-          --health-cmd "rabbitmq-diagnostics -q ping"
-          --health-interval 5s --health-timeout 5s --health-retries 20
       mysql-fixture:
         image: mysql:8.4.9
         env:
@@ -183,10 +168,6 @@ jobs:
           CONNECT_TEST_POSTGRES_URI: postgresql://fixture:synthetic-fixture-password@127.0.0.1:${{ job.services['postgres-fixture'].ports[5432] }}/connect_fixture?sslmode=disable
           CONNECT_TEST_POSTGRES_ALL: postgresql://fixture:synthetic-fixture-password@127.0.0.1:${{ job.services['postgres-fixture'].ports[5432] }}/connect_fixture?sslmode=disable
         run: go test -race -count=1 ./internal/connect
-      - name: Real RabbitMQ publisher confirmations, reconnect and media wake (disposable)
-        env:
-          CONNECT_TEST_RABBIT_URI: amqp://fixture:synthetic-fixture-password@127.0.0.1:${{ job.services['rabbit-fixture'].ports[5672] }}/connect_fixture
-        run: go test -race -count=1 ./internal/connect -run '^TestRabbitRealPublisherConfirmReconnectAndMediaWake$'
       - name: MySQL 8.4 real contract and migration suite (disposable fixture)
         env:
           CONNECT_TEST_MYSQL_URI: mysql://root:synthetic-fixture-password@127.0.0.1:${{ job.services['mysql-fixture'].ports[3306] }}/connect_fixture?tls=false
@@ -440,7 +421,6 @@ jobs:
           for channel in develop production; do
             archive="$GITHUB_WORKSPACE/dist/ConnectApiGo-deploy-$channel.zip"
             (cd "deploy/$channel" && zip -q -X "$archive" compose.yaml .env.example .gitignore deploy.sh validate-config.py README.md)
-            zip -q -X -j "$archive" deploy/minio/SOURCE-OFFER.md deploy/minio/build-lock.json docs/DOCKER-POSTGRES-AUTH.md
             (cd dist && sha256sum "ConnectApiGo-deploy-$channel.zip" > "ConnectApiGo-deploy-$channel.zip.sha256")
           done
       - name: Publish release after successful multi-architecture image and Windows packages
@@ -454,7 +434,7 @@ jobs:
           flags=()
           if [[ "$GITHUB_REF_NAME" == develop ]]; then flags+=(--prerelease); else flags+=(--latest); fi
           printf 'Imagem multi-arquitetura: `%s:%s`\n\nConsulte a matriz de compatibilidade antes da implantação.\n' "$IMAGE_NAME" "$RELEASE_TAG" > release-notes.md
-          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$RELEASE_TAG" --notes-file release-notes.md "${flags[@]}" deploy/compose.yaml deploy/.env.example deploy/deploy.sh docs/compatibilidade-rest.md dist/ConnectApiGo-Windows-x64.zip dist/ConnectApiGo-Windows-x64.zip.sha256 dist/ConnectApiGo-Setup-Windows-x64.exe dist/ConnectApiGo-Setup-Windows-x64.exe.sha256 dist/ConnectApiGo-deploy-develop.zip dist/ConnectApiGo-deploy-develop.zip.sha256 dist/ConnectApiGo-deploy-production.zip dist/ConnectApiGo-deploy-production.zip.sha256 deploy/infrastructure-images.json deploy/minio/build-lock.json deploy/minio/SOURCE-OFFER.md docs/DOCKER-POSTGRES-AUTH.md
+          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$RELEASE_TAG" --notes-file release-notes.md "${flags[@]}" deploy/compose.yaml deploy/.env.example deploy/deploy.sh docs/compatibilidade-rest.md dist/ConnectApiGo-Windows-x64.zip dist/ConnectApiGo-Windows-x64.zip.sha256 dist/ConnectApiGo-Setup-Windows-x64.exe dist/ConnectApiGo-Setup-Windows-x64.exe.sha256 dist/ConnectApiGo-deploy-develop.zip dist/ConnectApiGo-deploy-develop.zip.sha256 dist/ConnectApiGo-deploy-production.zip dist/ConnectApiGo-deploy-production.zip.sha256 deploy/infrastructure-images.json deploy/minio/build-lock.json deploy/minio/SOURCE-OFFER.md
 
   propose-promotion:
     needs: release

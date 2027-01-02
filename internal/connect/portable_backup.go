@@ -16,9 +16,6 @@ import (
 // rather than copying a running WAL or inventing a new database format.
 func CreatePortableBackup(ctx context.Context, dir string, output io.Writer, passphrase []byte) (backup.Result, error) {
 	var zero backup.Result
-	if e := refusePostgresSessionPortable(dir); e != nil {
-		return zero, e
-	}
 	source, err := databaseOptionsFromEnvironment()
 	if err != nil {
 		return zero, err
@@ -104,9 +101,6 @@ func VerifyPortableBackupStage(ctx context.Context, dir string) (string, error) 
 }
 
 func RestorePortableBackup(ctx context.Context, src io.Reader, passphrase []byte, dir string) (backup.Result, string, error) {
-	if e := refusePostgresSessionPortable(dir); e != nil {
-		return backup.Result{}, "", e
-	}
 	report, err := backup.Read(ctx, src, passphrase, dir)
 	if err != nil {
 		return backup.Result{}, "", err
