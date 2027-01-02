@@ -1,0 +1,306 @@
+name: Connect API Go — validation, build and release
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: go-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres-fixture:
+        image: postgres:17.6
+        env:
+          POSTGRES_DB: connect_fixture
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: synthetic-fixture-password
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U fixture -d connect_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      mysql-fixture:
+        image: mysql:8.4.9
+        env:
+          MYSQL_ROOT_PASSWORD: synthetic-fixture-password
+          MYSQL_ROOT_HOST: "%"
+          MYSQL_DATABASE: connect_fixture
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -uroot -psynthetic-fixture-password"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: manager/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - name: PostgreSQL real contract suite (disposable fixture)
+        env:
+          CONNECT_TEST_POSTGRES_URI: postgresql://fixture:synthetic-fixture-password@127.0.0.1:${{ job.services['postgres-fixture'].ports[5432] }}/connect_fixture?sslmode=disable
+          CONNECT_TEST_POSTGRES_ALL: postgresql://fixture:synthetic-fixture-password@127.0.0.1:${{ job.services['postgres-fixture'].ports[5432] }}/connect_fixture?sslmode=disable
+        run: go test -race -count=1 ./internal/connect
+      - name: MySQL 8.4 real contract and migration suite (disposable fixture)
+        env:
+          CONNECT_TEST_MYSQL_URI: mysql://root:synthetic-fixture-password@127.0.0.1:${{ job.services['mysql-fixture'].ports[3306] }}/connect_fixture?tls=false
+          CONNECT_TEST_MYSQL_ALL: mysql://root:synthetic-fixture-password@127.0.0.1:${{ job.services['mysql-fixture'].ports[3306] }}/connect_fixture?tls=false
+          CONNECT_TEST_POSTGRES_URI: postgresql://fixture:synthetic-fixture-password@127.0.0.1:${{ job.services['postgres-fixture'].ports[5432] }}/connect_fixture?sslmode=disable
+        run: go test -race -count=1 ./internal/connect
+      - name: Build pinned native MLow codec and test audio
+        run: |
+          sh scripts/build-mlow.sh "$RUNNER_TEMP/connect-mlow"
+          export CGO_CFLAGS="-I$RUNNER_TEMP/connect-mlow/include"
+          export CGO_LDFLAGS="-L$RUNNER_TEMP/connect-mlow/lib"
+          go test -race -tags mlow -count=1 ./...
+      - run: npm ci --no-audit --no-fund
+        working-directory: manager
+      - run: npm test
+        working-directory: manager
+      - run: |
+          mkdir -p dist
+          CGO_CFLAGS="-I$RUNNER_TEMP/connect-mlow/include" CGO_LDFLAGS="-L$RUNNER_TEMP/connect-mlow/lib" go build -tags mlow -buildvcs=false -trimpath -o dist/connect-api ./cmd/connect-api
+      - run: MANAGER_DIR="$PWD/manager/dist" python3 scripts/smoke.py
+  windows-portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: manager/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+        working-directory: manager
+      - run: npm run build
+        working-directory: manager
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          update: true
+          install: >-
+            base-devel curl tar gzip xz mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-nasm
+      - name: Build native Windows package with SQLite, MLow and FFmpeg
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          prefix="$(cygpath -u "$RUNNER_TEMP")/connect-mlow"
+          sh scripts/build-mlow.sh "$prefix"
+          bash scripts/assemble-windows-package.sh "$PWD/dist/windows-portable" "$prefix"
+      - name: Exercise Windows executable from package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:MANAGER_DIR = (Resolve-Path 'dist/windows-portable/manager').Path
+          $env:FFMPEG_PATH = (Resolve-Path 'dist/windows-portable/bin/ffmpeg.exe').Path
+          & $env:FFMPEG_PATH -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg failed' }
+          python scripts/smoke.py dist/windows-portable/ConnectApiGo.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Windows smoke test failed' }
+      - name: Exercise native Windows service lifecycle
+        shell: pwsh
+        run: ./scripts/smoke-windows-service.ps1 -Package dist/windows-portable
+      - name: Package files and checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Compress-Archive -Path dist/windows-portable/* -DestinationPath dist/ConnectApiGo-Windows-x64.zip
+          $f = Get-FileHash -Algorithm SHA256 dist/ConnectApiGo-Windows-x64.zip
+          "$($f.Hash.ToLowerInvariant())  ConnectApiGo-Windows-x64.zip" | Set-Content -Encoding ascii dist/ConnectApiGo-Windows-x64.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ConnectApiGo-Windows-x64
+          path: |
+            dist/ConnectApiGo-Windows-x64.zip
+            dist/ConnectApiGo-Windows-x64.zip.sha256
+          if-no-files-found: error
+  windows-installer:
+    needs: windows-portable
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ConnectApiGo-Windows-x64
+          path: dist
+      - name: Verify portable package and compile graphical controller
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = 'dist/ConnectApiGo-Windows-x64.zip'
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $wanted = ((Get-Content "$archive.sha256" -Raw).Trim() -split '\s+')[0]
+          if ($hash -ne $wanted) { throw 'Portable artifact checksum mismatch' }
+          Expand-Archive -Path $archive -DestinationPath dist/windows-installer-source
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          if (!(Test-Path $csc)) { throw 'Windows .NET Framework compiler unavailable' }
+          # Legacy Framework CSC parses forward slashes as switches. Use verified
+          # absolute Windows paths for every file argument, including the source.
+          $source = (Resolve-Path 'deploy\windows\ConnectApiControl.cs').Path
+          $package = (Resolve-Path 'dist\windows-installer-source').Path
+          $controller = Join-Path $package 'ConnectApiControl.exe'
+          $icon = (Resolve-Path (Join-Path $package 'manager\favicon.ico')).Path
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$icon" "/out:$controller" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.ServiceProcess.dll /reference:System.Web.Extensions.dll $source
+          if ($LASTEXITCODE -ne 0) { throw 'Configurator build failed' }
+      - name: Compile native Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) { throw 'Inno Setup 6 is not available on the runner' }
+          $version = [regex]::Match((Get-Content internal/connect/server.go -Raw),'const Version = "([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
+          if (!$version) { throw 'Version unavailable' }
+          $package = (Resolve-Path dist/windows-installer-source).Path
+          $out = (Resolve-Path dist).Path
+          $script = (Resolve-Path 'deploy\windows\ConnectApiGo.iss').Path
+          & $iscc "/DPackageDir=$package" "/DProductVersion=$version" "/O$out" $script
+          if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
+      - name: Validate fresh installation, same-version reinstall and service identity
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content internal/connect/server.go -Raw),'const Version = "([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
+          if (!$version) { throw 'Version unavailable' }
+          ./scripts/smoke-windows-installer.ps1 -Installer dist/ConnectApiGo-Setup-Windows-x64.exe -ExpectedVersion $version
+      - name: Hash native installer
+        shell: pwsh
+        run: |
+          $file = 'dist/ConnectApiGo-Setup-Windows-x64.exe'
+          $sum = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  ConnectApiGo-Setup-Windows-x64.exe" | Set-Content -Encoding ascii "$file.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ConnectApiGo-Setup-Windows-x64
+          path: |
+            dist/ConnectApiGo-Setup-Windows-x64.exe
+            dist/ConnectApiGo-Setup-Windows-x64.exe.sha256
+          if-no-files-found: error
+  version:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      name: ${{ steps.version.outputs.name }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=$(sed -n 's/^const Version = "\([^"]*\)"/\1/p' internal/connect/server.go)
+          [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="v$base"
+          publish=false
+          if [[ "$GITHUB_EVENT_NAME" != pull_request && "$GITHUB_REF_NAME" == develop ]]; then
+            tag="v$base-dev.$GITHUB_RUN_NUMBER"
+            publish=true
+          elif [[ "$GITHUB_EVENT_NAME" != pull_request && "$GITHUB_REF_NAME" == main ]]; then
+            publish=true
+          fi
+          if [[ "$publish" == true ]]; then
+            old=$(git ls-remote --tags origin "refs/tags/$tag" | cut -f1)
+            if [[ -n "$old" && "$old" != "$GITHUB_SHA" ]]; then
+              echo "Release $tag already references a different revision; increment Version before publishing." >&2
+              exit 1
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+  container:
+    needs: [test, version]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: needs.version.outputs.publish == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: metadata
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ needs.version.outputs.name }}
+          tags: |
+            type=ref,event=branch
+            type=sha,format=long
+            type=raw,value=${{ needs.version.outputs.tag }}
+            type=raw,value=latest,enable=${{ github.ref_name == 'main' && github.event_name != 'pull_request' }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.version.outputs.publish == 'true' }}
+          tags: ${{ steps.metadata.outputs.tags }}
+          labels: ${{ steps.metadata.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+  release:
+    needs: [version, container, windows-portable, windows-installer]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_TAG: ${{ needs.version.outputs.tag }}
+      IMAGE_NAME: ${{ needs.version.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ConnectApiGo-Windows-x64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: ConnectApiGo-Setup-Windows-x64
+          path: dist
+      - name: Verify Windows release artifacts
+        shell: bash
+        run: |
+          cd dist
+          sha256sum -c ConnectApiGo-Windows-x64.zip.sha256
+          sha256sum -c ConnectApiGo-Setup-Windows-x64.exe.sha256
+      - name: Publish release after successful multi-architecture image and Windows packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release already exists for this immutable tag."
+            exit 0
+          fi
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == develop ]]; then flags+=(--prerelease); else flags+=(--latest); fi
+          printf 'Imagem multi-arquitetura: `%s:%s`\n\nConsulte a matriz de compatibilidade antes da implantação.\n' "$IMAGE_NAME" "$RELEASE_TAG" > release-notes.md
+          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$RELEASE_TAG" --notes-file release-notes.md "${flags[@]}" deploy/compose.yaml deploy/.env.example deploy/deploy.sh docs/compatibilidade-rest.md dist/ConnectApiGo-Windows-x64.zip dist/ConnectApiGo-Windows-x64.zip.sha256 dist/ConnectApiGo-Setup-Windows-x64.exe dist/ConnectApiGo-Setup-Windows-x64.exe.sha256
+
