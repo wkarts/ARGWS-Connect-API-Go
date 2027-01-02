@@ -103,8 +103,10 @@ Use os ZIPs por canal ou [deploy/develop](deploy/develop/) e [deploy/production]
 Go 1.27.5 e compilador C são necessários (SQLite CGO). Pinned versions em `go.mod/go.sum`.
 
 ```bash
+python3 scripts/prepare-whatsmeow.py
 go mod verify
 go test ./...
+go test go.mau.fi/whatsmeow -run '^TestCatalogOwner'
 go vet ./...
 go build -buildvcs=false -trimpath -o connect-api ./cmd/connect-api
 export DATA_DIR="$PWD/data"
@@ -171,4 +173,4 @@ Testes de contrato e integração local com engine falso e inicialização real 
 
 ### Catálogo comercial do provider App (experimental)
 
-As rotas Node de leitura de produtos e coleções agora usam a sessão WhatsMeow da instância, com consulta nativa condicional e erros explícitos; sem Meta Cloud, sem CRUD e sem garantia de suporte para toda conta. Consulte [contrato e limites](docs/business-catalog.md).
+As rotas Node de leitura de produtos e coleções usam a sessão WhatsMeow da instância; extensões nativas permitem solicitar cadastro, edição e exclusão do catálogo próprio, com imagens, confirmação, autenticação comercial efêmera e journal sem replay ambíguo. O SDK pinado recebe patch MPL-2.0 reproduzível; nenhum Meta Cloud ou fork remoto, e nenhuma garantia de suporte para toda conta. Coleções somente leitura. Consulte [contrato e limites](docs/business-catalog.md).

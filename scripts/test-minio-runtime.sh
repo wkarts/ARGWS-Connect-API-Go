@@ -24,5 +24,6 @@ curl -fsS "$endpoint/minio/health/live" >/dev/null
 "${compose[@]}" run --rm --no-deps minio-init
 "${compose[@]}" run --rm --no-deps minio-init
 [[ "$(curl -s -o /dev/null -w '%{http_code}' "$endpoint/connect-api-media/")" == 403 ]]
+python3 scripts/prepare-whatsmeow.py
 CONNECT_TEST_MINIO_ENDPOINT="$endpoint" CONNECT_TEST_MINIO_KEY=connect-api-media CONNECT_TEST_MINIO_SECRET="$MINIO_APP_PASSWORD" CONNECT_TEST_MINIO_BUCKET=connect-api-media go test ./internal/connect -run '^TestMinIORealMediaRoundtrip$' -count=1
 echo MINIO_PRIVATE_BUCKET_ROUNDTRIP_VERIFIED

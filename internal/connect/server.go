@@ -731,6 +731,16 @@ func (s *Server) routes() {
 			})
 		}
 	}
+	for _, op := range []string{"productCreate", "productUpdate", "productDelete"} {
+		s.mux.HandleFunc("POST /business/"+op+"/{instanceName}", func(w http.ResponseWriter, r *http.Request) {
+			r.SetPathValue("catalogOp", op)
+			s.businessCatalogMutation(w, r)
+		})
+	}
+	s.mux.HandleFunc("GET /business/mutationStatus/{instanceName}", func(w http.ResponseWriter, r *http.Request) {
+		r.SetPathValue("catalogOp", "mutationStatus")
+		s.businessCatalogMutation(w, r)
+	})
 	s.mux.HandleFunc("GET /business/capabilities/{instanceName}", func(w http.ResponseWriter, r *http.Request) {
 		r.SetPathValue("catalogOp", "capabilities")
 		s.businessCatalog(w, r)

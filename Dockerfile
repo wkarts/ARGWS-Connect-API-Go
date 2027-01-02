@@ -6,10 +6,12 @@ RUN npm ci --no-audit --no-fund
 COPY manager/ ./
 RUN npm run build
 FROM golang:1.27.5-alpine AS build
-RUN apk add --no-cache build-base ca-certificates curl
+RUN apk add --no-cache build-base ca-certificates curl python3 git
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+COPY scripts/prepare-whatsmeow.py ./scripts/prepare-whatsmeow.py
+COPY patches/whatsmeow ./patches/whatsmeow
+RUN python3 scripts/prepare-whatsmeow.py && go mod download
 COPY scripts/build-mlow.sh ./scripts/build-mlow.sh
 RUN sh scripts/build-mlow.sh /opt/connect-mlow
 COPY cmd ./cmd
@@ -25,6 +27,7 @@ COPY --from=build /out/connect-api /usr/local/bin/connect-api
 COPY --from=manager-build /manager/dist /usr/share/connect-manager
 COPY THIRD_PARTY_NOTICES.md /usr/share/doc/connect-api/THIRD_PARTY_NOTICES.md
 COPY licenses /usr/share/doc/connect-api/licenses
+COPY --from=build /src/vendor-build-cache/whatsmeow-catalog-source.zip /src/vendor-build-cache/whatsmeow-catalog-source.zip.sha256 /usr/share/doc/connect-api/licenses/
 USER 10001:10001
 ENV DATA_DIR=/data LISTEN_ADDR=:8080
 EXPOSE 8080

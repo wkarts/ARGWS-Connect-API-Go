@@ -34,16 +34,18 @@ var catalogUser = regexp.MustCompile(`^[0-9]{1,32}(?::[0-9]{1,5})?@(s\.whatsapp\
 var catalogPrice = regexp.MustCompile(`^-?(0|[1-9][0-9]{0,29})(\.[0-9]{1,20})?$`)
 
 type catalogInput struct {
-	Number   string `json:"number"`
-	Limit    *int   `json:"limit"`
-	Cursor   string `json:"cursor"`
-	MaxPages *int   `json:"maxPages"`
+	Number    string `json:"number"`
+	Transport string `json:"transport,omitempty"`
+	Limit     *int   `json:"limit"`
+	Cursor    string `json:"cursor"`
+	MaxPages  *int   `json:"maxPages"`
 }
 type catalogPlan struct {
 	owner        types.JID
 	limit, pages int
 	cursor       string
 	collections  bool
+	transport    string
 }
 type nativeCatalogEngine interface {
 	ReadBusinessCatalog(context.Context, catalogPlan) (Object, error)
@@ -68,8 +70,14 @@ func catalogOwner(raw string) (types.JID, error) {
 	return j.ToNonAD(), nil
 }
 func planCatalog(in catalogInput, collections bool) (catalogPlan, error) {
-	p := catalogPlan{limit: 10, pages: 5, cursor: in.Cursor, collections: collections}
+	p := catalogPlan{limit: 10, pages: 5, cursor: in.Cursor, collections: collections, transport: in.Transport}
 	var e error
+	if in.Transport != "" && in.Transport != "modern" && in.Transport != "legacy" {
+		return p, bad("Transporte de catálogo inválido.")
+	}
+	if collections && in.Transport == "modern" {
+		return p, bad("Coleções usam somente consulta IQ legada nesta versão.")
+	}
 	p.owner, e = catalogOwner(in.Number)
 	if e != nil {
 		return p, e
@@ -486,6 +494,12 @@ func (w *WA) ReadBusinessCatalog(ctx context.Context, p catalogPlan) (Object, er
 		}
 		return resp, e
 	}
+	if !p.collections && (p.transport == "modern" || p.transport == "" && owner == own) {
+		if owner != own {
+			return nil, bad("Consulta moderna exige a própria conta da instância.")
+		}
+		return readModernCatalog(ctx, p, own, c, current)
+	}
 	out, e := readNativeCatalog(ctx, p, owner, send)
 	if e != nil {
 		return nil, e
@@ -510,7 +524,18 @@ func (s *Server) businessCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	op := r.PathValue("catalogOp")
 	if op == "capabilities" && r.Method == "GET" {
-		write(w, 200, Object{"status": catalogConditional, "provider": "WHATSAPP-WHATSMEOW", "transport": catalogTransport, "readCatalog": true, "readCollections": true, "writeCatalog": false, "requiresConnectedInstance": true, "reason": "Consulta nativa experimental; disponibilidade depende da conta e do protocolo WhatsApp. Não usa Meta Cloud."})
+		s.mu.Lock()
+		active := s.engines[i.ID]
+		s.mu.Unlock()
+		owner := ""
+		if _, ok := active.(catalogMutationEngine); ok && active.State() == "open" {
+			if raw, _ := active.Identity(); raw != "" {
+				if j, err := catalogOwner(raw); err == nil && !j.IsEmpty() {
+					owner = j.String()
+				}
+			}
+		}
+		write(w, 200, Object{"status": catalogConditional, "provider": "WHATSAPP-WHATSMEOW", "transport": catalogModernTransport, "readTransports": []string{"modern", "legacy"}, "writeTransports": []string{"modern", "legacy"}, "readCatalog": true, "readCollections": true, "writeCatalog": true, "writeStatus": catalogConditional, "writeOwnerJid": owner, "writeReady": owner != "", "writeCollections": false, "requiresConnectedInstance": true, "reason": "Consulta e publicação nativas experimentais; disponibilidade depende da conta e do protocolo WhatsApp. Não usa Meta Cloud."})
 		return
 	}
 	if r.Method != "POST" || (op != "getCatalog" && op != "getCollections") {

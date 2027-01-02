@@ -20,13 +20,17 @@ with tempfile.TemporaryDirectory() as d:
   # Actual portable executable: capability is conditional, offline catalogue must refuse.
   req=urllib.request.Request(base+'/business/capabilities/offline-fixture',headers={'apikey':body['hash']})
   with urllib.request.urlopen(req,timeout=5) as r:
-   capability=json.load(r); assert capability['status']=='experimental' and capability['readCatalog'] and capability['readCollections'] and capability['writeCatalog'] is False
+   capability=json.load(r); assert capability['status']=='experimental' and capability['readCatalog'] and capability['readCollections'] and capability['writeCatalog'] is True and capability['writeReady'] is False and capability['writeCollections'] is False
   for method,endpoint,token,data,expected in [('GET','capabilities','wrong-fixture-key',None,401),('POST','getCatalog',body['hash'],b'{}',409),('POST','getCollections',body['hash'],b'{}',409),('POST','getCatalog',body['hash'],b'{"limit":0}',400)]:
    req=urllib.request.Request(base+'/business/'+endpoint+'/offline-fixture',data=data,method=method,headers={'apikey':token,'Content-Type':'application/json'})
    try:
     urllib.request.urlopen(req,timeout=5);raise AssertionError('offline catalog unexpectedly succeeded')
    except urllib.error.HTTPError as e: assert e.code==expected,(endpoint,e.code,expected)
-  print('PASS native catalog capability, scope and disconnected guard; no WhatsApp connection')
+  req=urllib.request.Request(base+'/business/productDelete/offline-fixture',data=json.dumps({'requestId':'offline-catalog-0001','expectedOwnerJid':'5511999999999@s.whatsapp.net','productId':'12345','confirm':True}).encode(),method='POST',headers={'apikey':body['hash'],'Content-Type':'application/json'})
+  try:
+   urllib.request.urlopen(req,timeout=5);raise AssertionError('offline catalogue mutation unexpectedly succeeded')
+  except urllib.error.HTTPError as e: assert e.code==409,e.code
+  print('PASS native catalog capability, scope and disconnected mutation guard; no WhatsApp connection')
   if os.environ.get('MANAGER_DIR'):
    with urllib.request.urlopen(base+'/manager/',timeout=5) as x: assert x.status==200 and b'/manager/assets/' in x.read()
    with urllib.request.urlopen(base+'/manager/assets/runtime-config.js',timeout=5) as x: assert b'\"docs\":true' in x.read()

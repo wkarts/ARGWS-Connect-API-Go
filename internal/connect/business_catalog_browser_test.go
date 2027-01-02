@@ -22,10 +22,33 @@ type browserCatalogEngine struct {
 	own types.JID
 }
 
+func (f *browserCatalogEngine) Identity() (string, string) { return f.own.String(), "Fixture" }
+func (f *browserCatalogEngine) WriteBusinessCatalog(ctx context.Context, p catalogMutationPlan) (Object, string, error) {
+	if p.input.Transport == "modern" {
+		writer := &modernWriterFixture{}
+		if p.input.Name != nil && *p.input.Name == "Timeout Fixture" {
+			writer.err = whatsmeow.ErrCatalogOwnerUnknown
+		}
+		current := func() bool { return true }
+		reader := &modernReaderFixture{owner: f.own.User}
+		return runModernCatalogMutation(ctx, p, writer, func(context.Context, []byte) (string, error) { return "https://mmg.whatsapp.net/fixture-image", nil }, func(ctx context.Context, id string) (whatsmeow.CatalogOwnerProductInfo, error) {
+			return findModernCatalogProduct(ctx, reader, id, current)
+		}, current)
+	}
+	return runCatalogMutation(ctx, p, func(_ context.Context, q whatsmeow.DangerousInfoQuery) (*waBinary.Node, error) {
+		if p.input.Name != nil && *p.input.Name == "Timeout Fixture" {
+			return nil, whatsmeow.ErrIQTimedOut
+		}
+		return catalogWriteFixtureResponse(p, q), nil
+	}, func(context.Context, []byte) (string, error) { return "https://mmg.whatsapp.net/fixture-image", nil })
+}
 func (f *browserCatalogEngine) ReadBusinessCatalog(ctx context.Context, p catalogPlan) (Object, error) {
 	owner := p.owner
 	if owner.IsEmpty() {
 		owner = f.own
+	}
+	if !p.collections && p.transport != "legacy" && owner == f.own {
+		return readModernCatalog(ctx, p, owner, &modernReaderFixture{owner: owner.User}, func() bool { return true })
 	}
 	return readNativeCatalog(ctx, p, owner, func(_ context.Context, q whatsmeow.DangerousInfoQuery) (*waBinary.Node, error) {
 		if owner.User == "5511777777777" {

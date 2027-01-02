@@ -1,0 +1,1423 @@
+--- a/client.go
++++ b/client.go
+@@ -122,6 +122,7 @@
+ 
+ 	responseWaiters     map[string]chan<- *waBinary.Node
+ 	responseWaitersLock sync.Mutex
++	catalogOwner        catalogOwnerState
+ 
+ 	nodeHandlers      map[string]nodeHandler
+ 	eventHandlers     []wrappedEventHandler
+@@ -891,25 +892,42 @@
+ }
+ 
+ func (cli *Client) makeFrameHandler(queue chan *waBinary.Node) func(ctx context.Context, data []byte) {
++	epoch := cli.catalogOwner.newSocket()
+ 	return func(ctx context.Context, data []byte) {
+-		cli.handleFrame(ctx, data, queue)
++		cli.handleFrameWithCatalogEpoch(ctx, data, queue, epoch)
+ 	}
+ }
+ 
+ func (cli *Client) handleFrame(ctx context.Context, data []byte, queue chan *waBinary.Node) {
++	cli.handleFrameWithCatalogEpoch(ctx, data, queue, cli.catalogOwner.generation())
++}
++
++func (cli *Client) handleFrameWithCatalogEpoch(ctx context.Context, data []byte, queue chan *waBinary.Node, epoch uint64) {
+ 	decompressed, err := waBinary.Unpack(data)
+ 	if err != nil {
+ 		cli.Log.Warnf("Failed to decompress frame: %v", err)
+-		cli.Log.Debugf("Errored frame hex: %s", hex.EncodeToString(data))
++		if !cli.catalogOwner.hasSensitiveSession(epoch) {
++			cli.Log.Debugf("Errored frame hex: %s", hex.EncodeToString(data))
++		}
+ 		return
+ 	}
+ 	node, err := waBinary.Unmarshal(decompressed)
+ 	if err != nil {
+ 		cli.Log.Warnf("Failed to decode node in frame: %v", err)
+-		cli.Log.Debugf("Errored frame hex: %s", hex.EncodeToString(decompressed))
++		if !cli.catalogOwner.hasSensitiveSession(epoch) {
++			cli.Log.Debugf("Errored frame hex: %s", hex.EncodeToString(decompressed))
++		}
+ 		return
+ 	}
+-	if !cli.isKeepAliveNode(node) {
++	id, _ := node.Attrs["id"].(string)
++	sensitive := catalogSensitiveNode(node) || cli.catalogOwner.sensitiveFrame(epoch, id)
++	if catalogNonceNode(node) {
++		// Never put a nonce on the general handler queue or raw packet log.
++		cli.catalogOwner.deliverNonce(epoch, node)
++		cli.ackCatalogOwnerNonce(ctx, node)
++		return
++	}
++	if !cli.isKeepAliveNode(node) && !sensitive {
+ 		cli.recvLog.Debugf("%s", node)
+ 	}
+ 	if node.Tag == "xmlstreamend" {
+@@ -919,6 +937,9 @@
+ 		// TODO should we do something else?
+ 	} else if cli.receiveResponse(ctx, node) {
+ 		// handled
++	} else if sensitive {
++		// An expired or unmatched sensitive IQ must never reach generic logs.
++		return
+ 	} else if _, ok := cli.nodeHandlers[node.Tag]; ok {
+ 		select {
+ 		case queue <- node:
+@@ -1019,7 +1040,8 @@
+ 		return nil, fmt.Errorf("failed to marshal node: %w", err)
+ 	}
+ 
+-	if !cli.isKeepAliveNode(&node) {
++	id, _ := node.Attrs["id"].(string)
++	if !cli.isKeepAliveNode(&node) && !catalogSensitiveNode(&node) && !cli.catalogOwner.sensitiveFrame(cli.catalogOwner.generation(), id) {
+ 		cli.sendLog.Debugf("%s", &node)
+ 	}
+ 	return payload, sock.SendFrame(ctx, payload)
+--- a/request.go
++++ b/request.go
+@@ -41,6 +41,7 @@
+ }
+ 
+ func (cli *Client) clearResponseWaiters(node *waBinary.Node) {
++	cli.catalogOwner.disconnected()
+ 	cli.responseWaitersLock.Lock()
+ 	for _, waiter := range cli.responseWaiters {
+ 		select {
+--- /dev/null
++++ b/catalog_owner.go
+@@ -0,0 +1,870 @@
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this
++// file, You can obtain one at https://mozilla.org/MPL/2.0/.
++//
++// Owner-catalog protocol reference: WhiskeySockets/Baileys PRs #3130 and
++// #3257. This implementation is independent Go code; no static public
++// catalog credential or arbitrary actor/endpoint is accepted.
++package whatsmeow
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"errors"
++	"io"
++	"net/http"
++	"net/url"
++	"strconv"
++	"strings"
++	"sync"
++	"time"
++	"unicode/utf8"
++
++	waBinary "go.mau.fi/whatsmeow/binary"
++	"go.mau.fi/whatsmeow/types"
++)
++
++const (
++	ownerCatalogEndpoint     = "https://graph.facebook.com/graphql"
++	ownerCatalogOrigin       = "https://web.whatsapp.com"
++	ownerCatalogNonceTimeout = 30 * time.Second
++	ownerCatalogHTTPTimeout  = 60 * time.Second
++	ownerCatalogMaxResponse  = 1 << 20
++	ownerCatalogCreateDoc    = "24249359867999500"
++	ownerCatalogEditDoc      = "9889773371084956"
++	ownerCatalogDeleteDoc    = "9376108569185474"
++	ownerCatalogReadDoc      = "9957894520961099"
++)
++
++var (
++	ErrCatalogOwnerUnavailable = errors.New("owner catalog requires an authenticated WhatsApp session")
++	ErrCatalogOwnerBusy        = errors.New("owner catalog operation already in progress")
++	ErrCatalogOwnerReconnect   = errors.New("owner catalog authentication needs a fresh connection")
++	ErrCatalogOwnerRecovery    = errors.New("owner catalog recovery required on the primary device")
++	ErrCatalogOwnerAuth        = errors.New("owner catalog authorization rejected; reconnect before a new operation")
++	ErrCatalogOwnerProtocol    = errors.New("invalid owner catalog protocol response")
++	ErrCatalogOwnerTimeout     = errors.New("owner catalog authentication timed out")
++	ErrCatalogOwnerUnknown     = errors.New("owner catalog mutation outcome not confirmed; verify before repeating")
++	ErrCatalogOwnerRead        = errors.New("owner catalog read was not confirmed")
++	ErrCatalogOwnerInput       = errors.New("invalid owner catalog input")
++)
++
++type catalogOwnerAccess struct {
++	token, actor  string
++	owner, device types.JID
++}
++
++type catalogOwnerFlight struct {
++	epoch         uint64
++	ctx           context.Context
++	cancel        context.CancelFunc
++	nonce         chan string
++	access        *catalogOwnerAccess
++	owner, device types.JID
++}
++
++type catalogOwnerState struct {
++	mu          sync.Mutex
++	epoch       uint64
++	socketReady bool
++	blocked     bool
++	active      *catalogOwnerFlight
++	access      *catalogOwnerAccess
++	ids         map[string]struct{}
++}
++
++// A nonce notification has no request identifier. Capturing a new socket
++// generation and refusing further auth on an ambiguous generation prevents
++// a late nonce after cancellation/timeout from authorizing a new exchange.
++func (s *catalogOwnerState) newSocket() uint64 {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if s.active != nil {
++		s.active.cancel()
++	}
++	s.epoch++
++	s.socketReady = true
++	s.blocked = false
++	s.active = nil
++	s.access = nil
++	s.ids = make(map[string]struct{})
++	return s.epoch
++}
++func (s *catalogOwnerState) disconnected() {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if s.active != nil {
++		s.active.cancel()
++	}
++	s.socketReady = false
++	s.blocked = true
++	s.active = nil
++	s.access = nil
++	// retain sensitive IDs until the next generation; late IQs are redacted.
++}
++func (s *catalogOwnerState) generation() uint64 { s.mu.Lock(); defer s.mu.Unlock(); return s.epoch }
++func (s *catalogOwnerState) sensitiveFrame(epoch uint64, id string) bool {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if epoch != s.epoch {
++		return true
++	}
++	_, ok := s.ids[id]
++	return ok
++}
++func (s *catalogOwnerState) hasSensitiveSession(epoch uint64) bool {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return epoch != s.epoch || s.active != nil || len(s.ids) != 0
++}
++func (s *catalogOwnerState) registerID(f *catalogOwnerFlight, id string) bool {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if s.active != f || !s.socketReady || f.epoch != s.epoch || len(s.ids) >= 8 {
++		return false
++	}
++	s.ids[id] = struct{}{}
++	return true
++}
++func (s *catalogOwnerState) start(ctx context.Context) (*catalogOwnerFlight, error) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if ctx.Err() != nil {
++		return nil, ctx.Err()
++	}
++	if !s.socketReady || s.blocked {
++		return nil, ErrCatalogOwnerReconnect
++	}
++	if s.active != nil {
++		return nil, ErrCatalogOwnerBusy
++	}
++	child, cancel := context.WithCancel(ctx)
++	f := &catalogOwnerFlight{epoch: s.epoch, ctx: child, cancel: cancel, access: s.access}
++	if f.access == nil {
++		f.nonce = make(chan string, 1)
++	}
++	s.active = f
++	return f, nil
++}
++func (s *catalogOwnerState) finish(f *catalogOwnerFlight, invalidate bool) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	f.cancel()
++	if s.active != f {
++		return
++	}
++	s.active = nil
++	if invalidate {
++		s.blocked = true
++		s.access = nil
++	}
++}
++func (s *catalogOwnerState) cache(f *catalogOwnerFlight, a *catalogOwnerAccess) bool {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if s.active != f || !s.socketReady || f.epoch != s.epoch || f.ctx.Err() != nil {
++		return false
++	}
++	s.access = a
++	f.access = a
++	f.nonce = nil
++	return true
++}
++func (s *catalogOwnerState) current(f *catalogOwnerFlight) bool {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return s.active == f && s.socketReady && f.epoch == s.epoch && f.ctx.Err() == nil
++}
++func catalogText(n waBinary.Node, max int) string {
++	var t string
++	switch v := n.Content.(type) {
++	case []byte:
++		t = string(v)
++	case string:
++		t = v
++	}
++	if t == "" || len(t) > max || !utf8.ValidString(t) {
++		return ""
++	}
++	for _, c := range t {
++		if c <= 0x20 || c == 0x7f {
++			return ""
++		}
++	}
++	return t
++}
++func catalogDigits(s string, max int) bool {
++	if len(s) == 0 || len(s) > max {
++		return false
++	}
++	for _, c := range s {
++		if c < '0' || c > '9' {
++			return false
++		}
++	}
++	return true
++}
++func catalogNonceNode(n *waBinary.Node) bool {
++	return n != nil && n.Tag == "notification" && len(n.GetChildrenByTag("wa_ad_account_nonce")) != 0
++}
++func catalogSensitiveNode(n *waBinary.Node) bool {
++	if n == nil {
++		return false
++	}
++	if catalogNonceNode(n) {
++		return true
++	}
++	if n.Tag == "ack" && n.Attrs["class"] == "notification" && n.Attrs["type"] == "business" {
++		return true
++	}
++	if n.Tag == "iq" {
++		ns, _ := n.Attrs["xmlns"].(string)
++		sm, _ := n.Attrs["smax_id"].(string)
++		if ns == "fb:thrift_iq" && (sm == "118" || sm == "104") {
++			return true
++		}
++		if len(n.GetChildrenByTag("access_token")) != 0 || len(n.GetChildrenByTag("business_person")) != 0 {
++			return true
++		}
++	}
++	return false
++}
++func (s *catalogOwnerState) deliverNonce(epoch uint64, n *waBinary.Node) {
++	if !catalogNonceNode(n) || n.Attrs["type"] != "business" {
++		return
++	}
++	from, ok := n.Attrs["from"].(types.JID)
++	if !ok || from != types.ServerJID {
++		return
++	}
++	children := n.GetChildrenByTag("wa_ad_account_nonce")
++	if len(children) != 1 {
++		return
++	}
++	nonce := catalogText(children[0], 1024)
++	if nonce == "" {
++		return
++	}
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	f := s.active
++	if f == nil || f.nonce == nil || s.blocked || !s.socketReady || f.epoch != epoch || epoch != s.epoch || f.ctx.Err() != nil {
++		return
++	}
++	select {
++	case f.nonce <- nonce:
++	default:
++	}
++}
++
++// Acknowledge the nonce notification without the general raw ACK logger or
++// arbitrary sender/participant attributes. The nonce itself is never copied.
++func (cli *Client) ackCatalogOwnerNonce(ctx context.Context, node *waBinary.Node) {
++	from, ok := node.Attrs["from"].(types.JID)
++	id, idOK := node.Attrs["id"].(string)
++	if !ok || from != types.ServerJID || !idOK || id == "" || len(id) > 128 || node.Attrs["type"] != "business" {
++		return
++	}
++	cli.backgroundIfAsyncAck(func() {
++		err := cli.sendNode(ctx, waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{
++			"class": "notification", "type": "business", "id": id, "to": types.ServerJID,
++		}})
++		if err != nil {
++			cli.Log.Warnf("Owner catalog notification acknowledgement failed")
++		}
++	})
++}
++
++type catalogIQ func(context.Context, infoQuery) (*waBinary.Node, error)
++
++func (s *catalogOwnerState) acquire(f *catalogOwnerFlight, send catalogIQ) (*catalogOwnerAccess, error) {
++	if f.access != nil {
++		return f.access, nil
++	}
++	ctx, cancel := context.WithTimeout(f.ctx, ownerCatalogNonceTimeout)
++	defer cancel()
++	result, err := send(ctx, infoQuery{Namespace: "fb:thrift_iq", Type: iqGet, SMaxID: "118", To: types.ServerJID, NoRetry: true})
++	if err != nil || result == nil {
++		if ctx.Err() != nil {
++			return nil, ErrCatalogOwnerTimeout
++		}
++		return nil, ErrCatalogOwnerProtocol
++	}
++	statusNodes := result.GetChildrenByTag("result")
++	if len(statusNodes) != 1 {
++		return nil, ErrCatalogOwnerProtocol
++	}
++	status, _ := statusNodes[0].Attrs["status"].(string)
++	if status == "RecoveryRequired" {
++		return nil, ErrCatalogOwnerRecovery
++	}
++	if status != "Success" {
++		return nil, ErrCatalogOwnerProtocol
++	}
++	var nonce string
++	select {
++	case nonce = <-f.nonce:
++	case <-ctx.Done():
++		return nil, ErrCatalogOwnerTimeout
++	}
++	if ctx.Err() != nil || !s.current(f) {
++		return nil, ErrCatalogOwnerReconnect
++	}
++	resp, err := send(ctx, infoQuery{Namespace: "fb:thrift_iq", Type: iqGet, SMaxID: "104", To: types.ServerJID, NoRetry: true,
++		Content: []waBinary.Node{{Tag: "parameters", Content: []waBinary.Node{{Tag: "code", Content: []byte(nonce)}}}}})
++	nonce = ""
++	if err != nil || resp == nil {
++		return nil, ErrCatalogOwnerAuth
++	}
++	toks := resp.GetChildrenByTag("access_token")
++	actors := resp.GetChildrenByTag("business_person")
++	if len(toks) != 1 || len(actors) != 1 {
++		return nil, ErrCatalogOwnerProtocol
++	}
++	token := catalogText(toks[0], 8192)
++	actor, _ := actors[0].Attrs["id"].(string)
++	if token == "" || !catalogDigits(actor, 40) {
++		return nil, ErrCatalogOwnerProtocol
++	}
++	a := &catalogOwnerAccess{token: token, actor: actor, owner: f.owner, device: f.device}
++	if !s.cache(f, a) {
++		return nil, ErrCatalogOwnerReconnect
++	}
++	return a, nil
++}
++
++// The private IQ transport avoids retryFrame and discards the response waiter
++// without closing it (receiveResponse may already hold its channel). Raw
++// IQError/response nodes never escape this method.
++func (cli *Client) sendCatalogOwnerIQ(ctx context.Context, f *catalogOwnerFlight, q infoQuery) (*waBinary.Node, error) {
++	q.ID = cli.generateRequestID()
++	if !cli.catalogOwner.registerID(f, q.ID) {
++		return nil, ErrCatalogOwnerReconnect
++	}
++	ch, _, err := cli.sendIQAsyncAndGetData(ctx, &q)
++	if err != nil {
++		return nil, ErrCatalogOwnerProtocol
++	}
++	defer func() {
++		cli.responseWaitersLock.Lock()
++		delete(cli.responseWaiters, q.ID)
++		cli.responseWaitersLock.Unlock()
++	}()
++	select {
++	case res := <-ch:
++		if res == nil || isDisconnectNode(res) {
++			return nil, ErrCatalogOwnerReconnect
++		}
++		kind, _ := res.Attrs["type"].(string)
++		if res.Tag != "iq" || kind != "result" {
++			return nil, ErrCatalogOwnerAuth
++		}
++		if value, exists := res.Attrs["from"]; exists {
++			from, valid := value.(types.JID)
++			if !valid || from != types.ServerJID {
++				return nil, ErrCatalogOwnerAuth
++			}
++		}
++		return res, nil
++	case <-ctx.Done():
++		return nil, ErrCatalogOwnerTimeout
++	}
++}
++
++// CatalogOwnerProductInfo contains only caller-owned product fields. Images
++// must already have been uploaded by the existing WhatsApp media workflow.
++type CatalogOwnerProductInfo struct {
++	Name               string                  `json:"name"`
++	Media              CatalogOwnerMedia       `json:"media"`
++	IsHidden           *bool                   `json:"is_hidden,omitempty"`
++	Description        string                  `json:"description,omitempty"`
++	URL                string                  `json:"url,omitempty"`
++	RetailerID         string                  `json:"retailer_id,omitempty"`
++	Currency           string                  `json:"currency,omitempty"`
++	Price              *string                 `json:"price,omitempty"`
++	ComplianceInfo     *CatalogOwnerCompliance `json:"compliance_info,omitempty"`
++	ComplianceCategory string                  `json:"compliance_category,omitempty"`
++}
++type CatalogOwnerMedia struct {
++	Image []CatalogOwnerImage `json:"image"`
++}
++type CatalogOwnerImage struct {
++	URL string `json:"url"`
++}
++type CatalogOwnerCompliance struct {
++	CountryCodeOrigin string `json:"country_code_origin"`
++}
++type CatalogOwnerProduct struct {
++	ID          string                  `json:"id"`
++	Name        string                  `json:"name"`
++	Description string                  `json:"description"`
++	URL         string                  `json:"url"`
++	RetailerID  string                  `json:"retailer_id"`
++	Currency    string                  `json:"currency"`
++	Price       json.RawMessage         `json:"price"`
++	IsHidden    json.RawMessage         `json:"is_hidden"`
++	Media       *CatalogOwnerReadMedia  `json:"media,omitempty"`
++	StatusInfo  *CatalogOwnerStatusInfo `json:"status_info,omitempty"`
++	// The observed owner query does not return compliance data. It cannot
++	// establish that a full replacement preserves every existing field.
++}
++type CatalogOwnerReadMedia struct {
++	Images []CatalogOwnerReadImage `json:"images"`
++}
++type CatalogOwnerReadImage struct {
++	OriginalImageURL string `json:"original_image_url"`
++	RequestImageURL  string `json:"request_image_url"`
++}
++type CatalogOwnerStatusInfo struct {
++	Status    string          `json:"status"`
++	CanAppeal json.RawMessage `json:"can_appeal"`
++}
++type CatalogOwnerPage struct {
++	Products       []CatalogOwnerProduct
++	NextPageCursor string
++}
++type catalogOwnerOperation int
++
++const (
++	ownerCreate catalogOwnerOperation = iota
++	ownerEdit
++	ownerDelete
++)
++
++func validateOwnerProduct(p CatalogOwnerProductInfo) bool {
++	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 1024 || len(p.Media.Image) == 0 || len(p.Media.Image) > 10 {
++		return false
++	}
++	for _, image := range p.Media.Image {
++		u, err := url.Parse(image.URL)
++		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || len(image.URL) > 4096 {
++			return false
++		}
++	}
++	if p.Price != nil {
++		if !catalogDigits(*p.Price, 20) || len(p.Currency) != 3 || strings.ToUpper(p.Currency) != p.Currency {
++			return false
++		}
++		for _, c := range p.Currency {
++			if c < 'A' || c > 'Z' {
++				return false
++			}
++		}
++	} else if p.Currency != "" {
++		return false
++	}
++	if p.ComplianceInfo != nil {
++		country := p.ComplianceInfo.CountryCodeOrigin
++		if len(country) != 2 || strings.ToUpper(country) != country {
++			return false
++		}
++		for _, c := range country {
++			if c < 'A' || c > 'Z' {
++				return false
++			}
++		}
++	}
++	if p.ComplianceInfo != nil && p.ComplianceCategory != "" {
++		return false
++	}
++	if p.ComplianceCategory != "" && p.ComplianceCategory != "COUNTRY_ORIGIN_EXEMPT" {
++		return false
++	}
++	return true
++}
++func ownerJID(pn, lid types.JID) (types.JID, error) {
++	own := lid.ToNonAD()
++	if own.IsEmpty() {
++		own = pn.ToNonAD()
++	}
++	if own.IsEmpty() || !catalogDigits(own.User, 40) || (own.Server != types.DefaultUserServer && own.Server != types.HiddenUserServer) {
++		return types.EmptyJID, ErrCatalogOwnerUnavailable
++	}
++	return own, nil
++}
++func makeOwnerInput(op catalogOwnerOperation, own types.JID, actor, productID string, ids []string, info CatalogOwnerProductInfo) (string, map[string]any, error) {
++	if !catalogDigits(actor, 40) {
++		return "", nil, ErrCatalogOwnerAuth
++	}
++	input := map[string]any{"actor_id": actor}
++	switch op {
++	case ownerCreate, ownerEdit:
++		if !validateOwnerProduct(info) {
++			return "", nil, ErrCatalogOwnerInput
++		}
++		if op == ownerCreate && info.IsHidden == nil {
++			v := false
++			info.IsHidden = &v
++		}
++		p := map[string]any{"biz_jid": own.String(), "width": 100, "height": 100, "product_info": info}
++		doc := ownerCatalogCreateDoc
++		if op == ownerEdit {
++			if !catalogDigits(productID, 40) {
++				return "", nil, ErrCatalogOwnerInput
++			}
++			p["product_id"] = productID
++			doc = ownerCatalogEditDoc
++		}
++		input["product"] = p
++		return doc, input, nil
++	case ownerDelete:
++		if len(ids) == 0 || len(ids) > 100 {
++			return "", nil, ErrCatalogOwnerInput
++		}
++		seen := map[string]bool{}
++		for _, id := range ids {
++			if !catalogDigits(id, 40) || seen[id] {
++				return "", nil, ErrCatalogOwnerInput
++			}
++			seen[id] = true
++		}
++		input["biz_jid"] = own.String()
++		input["product_ids"] = ids
++		return ownerCatalogDeleteDoc, input, nil
++	default:
++		return "", nil, ErrCatalogOwnerInput
++	}
++}
++
++type ownerGraphQLResult struct {
++	Product *CatalogOwnerProduct
++	Deleted int
++}
++
++// Validate the selected public product fields; never return arbitrary
++// server JSON or a token echoed into a mutation response.
++func validateOwnerProductResponse(p *CatalogOwnerProduct, token string) bool {
++	if p == nil || !catalogDigits(p.ID, 40) {
++		return false
++	}
++	for _, value := range []string{p.ID, p.Name, p.Description, p.URL, p.RetailerID, p.Currency} {
++		if len(value) > 8192 || strings.Contains(value, token) {
++			return false
++		}
++	}
++	if p.Media != nil {
++		if len(p.Media.Images) > 10 {
++			return false
++		}
++		for _, image := range p.Media.Images {
++			for _, value := range []string{image.OriginalImageURL, image.RequestImageURL} {
++				if value == "" {
++					continue
++				}
++				u, e := url.Parse(value)
++				if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || len(value) > 4096 || strings.Contains(value, token) {
++					return false
++				}
++			}
++		}
++	}
++	if p.StatusInfo != nil {
++		if len(p.StatusInfo.Status) > 256 || strings.Contains(p.StatusInfo.Status, token) {
++			return false
++		}
++		if len(p.StatusInfo.CanAppeal) > 0 && string(p.StatusInfo.CanAppeal) != "null" {
++			switch string(p.StatusInfo.CanAppeal) {
++			case "true", "false", "\"true\"", "\"false\"", "\"TRUE\"", "\"FALSE\"":
++			default:
++				return false
++			}
++		}
++	}
++	if len(p.Price) != 0 && string(p.Price) != "null" {
++		var price string
++		if json.Unmarshal(p.Price, &price) != nil {
++			price = string(p.Price)
++		}
++		if !catalogDigits(price, 20) {
++			return false
++		}
++		p.Price = json.RawMessage(strconv.Quote(price))
++	}
++	if len(p.IsHidden) != 0 && string(p.IsHidden) != "null" {
++		var hidden bool
++		if json.Unmarshal(p.IsHidden, &hidden) != nil {
++			var v string
++			if json.Unmarshal(p.IsHidden, &v) != nil {
++				return false
++			}
++			switch v {
++			case "TRUE", "true", "ISHIDDEN_TRUE":
++				hidden = true
++			case "FALSE", "false", "ISHIDDEN_FALSE":
++				hidden = false
++			default:
++				return false
++			}
++		}
++		p.IsHidden = json.RawMessage(strconv.FormatBool(hidden))
++	}
++	return true
++}
++
++type catalogGraphQLError struct {
++	Code int `json:"code"`
++}
++type catalogGraphQLEnvelope struct {
++	Data   map[string]json.RawMessage `json:"data"`
++	Errors []catalogGraphQLError      `json:"errors"`
++	Error  *catalogGraphQLError       `json:"error"`
++}
++
++func callOwnerGraphQL(ctx context.Context, transport http.RoundTripper, device uint16, access *catalogOwnerAccess, doc string, variables map[string]any, unconfirmed error) (catalogGraphQLEnvelope, error) {
++	var out catalogGraphQLEnvelope
++	raw, err := json.Marshal(map[string]any{"access_token": access.token, "doc_id": doc, "variables": variables, "locale": "en_US"})
++	if err != nil {
++		return out, ErrCatalogOwnerInput
++	}
++	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ownerCatalogEndpoint, bytes.NewReader(raw))
++	if err != nil {
++		return out, ErrCatalogOwnerProtocol
++	}
++	// Disallow transparent replay and redirects (including same origin).
++	req.GetBody = nil
++	req.Header.Set("Accept", "application/json")
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Origin", ownerCatalogOrigin)
++	req.Header.Set("Referer", ownerCatalogOrigin+"/")
++	if device != 0 {
++		req.Header.Set("X-WA-Device-ID", strconv.Itoa(int(device)))
++	}
++	client := http.Client{Transport: transport, Timeout: ownerCatalogHTTPTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
++	res, err := client.Do(req)
++	if err != nil {
++		return out, unconfirmed
++	}
++	defer res.Body.Close()
++	body, err := io.ReadAll(io.LimitReader(res.Body, ownerCatalogMaxResponse+1))
++	if err != nil || len(body) > ownerCatalogMaxResponse {
++		return out, unconfirmed
++	}
++	var envelope catalogGraphQLEnvelope
++	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
++		return out, ErrCatalogOwnerAuth
++	}
++	if json.Unmarshal(body, &envelope) != nil {
++		return out, unconfirmed
++	}
++	if envelope.Error != nil {
++		envelope.Errors = append(envelope.Errors, *envelope.Error)
++	}
++	for _, e := range envelope.Errors {
++		if e.Code == 190 || e.Code == 400 {
++			return out, ErrCatalogOwnerAuth
++		}
++	}
++	if res.StatusCode < 200 || res.StatusCode >= 300 || len(envelope.Errors) != 0 || envelope.Data == nil {
++		return out, unconfirmed
++	}
++	return envelope, nil
++}
++
++func sendOwnerGraphQL(ctx context.Context, transport http.RoundTripper, device uint16, access *catalogOwnerAccess, doc string, input map[string]any, op catalogOwnerOperation) (ownerGraphQLResult, error) {
++	var out ownerGraphQLResult
++	envelope, err := callOwnerGraphQL(ctx, transport, device, access, doc, map[string]any{"input": input}, ErrCatalogOwnerUnknown)
++	if err != nil {
++		return out, err
++	}
++	switch op {
++	case ownerCreate, ownerEdit:
++		key := "xfb_whatsapp_catalog_add_product"
++		if op == ownerEdit {
++			key = "xfb_whatsapp_catalog_edit_product"
++		}
++		var result struct {
++			Product *CatalogOwnerProduct `json:"product"`
++		}
++		if json.Unmarshal(envelope.Data[key], &result) != nil || !validateOwnerProductResponse(result.Product, access.token) {
++			return out, ErrCatalogOwnerUnknown
++		}
++		out.Product = result.Product
++	case ownerDelete:
++		var result struct {
++			Count *int `json:"deleted_count"`
++		}
++		if json.Unmarshal(envelope.Data["xfb_whatsapp_catalog_delete_product"], &result) != nil || result.Count == nil || *result.Count < 0 {
++			return out, ErrCatalogOwnerUnknown
++		}
++		out.Deleted = *result.Count
++	default:
++		return out, ErrCatalogOwnerInput
++	}
++	return out, nil
++}
++
++func (cli *Client) catalogOwnerHTTPTransport() (*http.Transport, error) {
++	// Preserve the configured logged-in websocket HTTP/SOCKS proxy settings.
++	// Opaque custom transports are not accepted because replay policy is unknown.
++	if cli.websocketHTTP == nil {
++		return nil, ErrCatalogOwnerUnavailable
++	}
++	transport, ok := cli.websocketHTTP.Transport.(*http.Transport)
++	if !ok || transport == nil {
++		return nil, ErrCatalogOwnerUnavailable
++	}
++	return transport.Clone(), nil
++}
++func (cli *Client) catalogOwnerMutate(ctx context.Context, op catalogOwnerOperation, productID string, ids []string, info CatalogOwnerProductInfo) (ownerGraphQLResult, error) {
++	var out ownerGraphQLResult
++	if cli == nil || !cli.IsLoggedIn() || !cli.IsConnected() {
++		return out, ErrCatalogOwnerUnavailable
++	}
++	pn, lid := cli.getOwnID(), cli.getOwnLID()
++	own, err := ownerJID(pn, lid)
++	if err != nil {
++		return out, err
++	}
++	// Validate fields before acquiring access. Actor is never caller supplied.
++	if _, _, err = makeOwnerInput(op, own, "1", productID, ids, info); err != nil {
++		return out, err
++	}
++	f, err := cli.catalogOwner.start(ctx)
++	if err != nil {
++		return out, err
++	}
++	invalidate := true
++	defer func() { cli.catalogOwner.finish(f, invalidate) }()
++	f.owner, f.device = own, pn
++	if f.access != nil && (f.access.owner != own || f.access.device != pn) {
++		return out, ErrCatalogOwnerReconnect
++	}
++	access, err := cli.catalogOwner.acquire(f, func(c context.Context, q infoQuery) (*waBinary.Node, error) { return cli.sendCatalogOwnerIQ(c, f, q) })
++	if err != nil {
++		return out, err
++	}
++	doc, input, err := makeOwnerInput(op, own, access.actor, productID, ids, info)
++	if err != nil {
++		return out, err
++	}
++	if !cli.catalogOwner.current(f) || !cli.IsLoggedIn() || !cli.IsConnected() || cli.getOwnID() != pn || cli.getOwnLID() != lid {
++		return out, ErrCatalogOwnerReconnect
++	}
++	tr, err := cli.catalogOwnerHTTPTransport()
++	if err != nil {
++		return out, err
++	}
++	defer tr.CloseIdleConnections()
++	invalidate = false
++	out, err = sendOwnerGraphQL(f.ctx, tr, pn.Device, access, doc, input, op)
++	if errors.Is(err, ErrCatalogOwnerAuth) {
++		invalidate = true
++	}
++	if err == nil && !cli.catalogOwner.current(f) {
++		return ownerGraphQLResult{}, ErrCatalogOwnerUnknown
++	}
++	if err == nil && op == ownerEdit && out.Product.ID != productID {
++		return ownerGraphQLResult{}, ErrCatalogOwnerUnknown
++	}
++	if err == nil && op == ownerDelete && out.Deleted > len(ids) {
++		return ownerGraphQLResult{}, ErrCatalogOwnerUnknown
++	}
++	return out, err
++}
++
++// CatalogOwnerCreate, CatalogOwnerUpdate and CatalogOwnerDelete are owner-only
++// write operations over the native WhatsApp Web business account exchange.
++// No access token or business actor is accepted from or returned to callers.
++func (cli *Client) CatalogOwnerCreate(ctx context.Context, p CatalogOwnerProductInfo) (*CatalogOwnerProduct, error) {
++	r, e := cli.catalogOwnerMutate(ctx, ownerCreate, "", nil, p)
++	return r.Product, e
++}
++func (cli *Client) CatalogOwnerUpdate(ctx context.Context, id string, p CatalogOwnerProductInfo) (*CatalogOwnerProduct, error) {
++	r, e := cli.catalogOwnerMutate(ctx, ownerEdit, id, nil, p)
++	return r.Product, e
++}
++func (cli *Client) CatalogOwnerDelete(ctx context.Context, ids []string) (int, error) {
++	r, e := cli.catalogOwnerMutate(ctx, ownerDelete, "", ids, CatalogOwnerProductInfo{})
++	return r.Deleted, e
++}
++
++// CatalogOwnerRead retrieves one page of the authenticated owner's catalog.
++// It returns the observed listing fields, not an authoritative complete edit
++// model: the protocol reference does not establish compliance data coverage.
++func (cli *Client) CatalogOwnerRead(ctx context.Context, limit int, cursor string) (*CatalogOwnerPage, error) {
++	if limit < 1 || limit > 100 || len(cursor) > 4096 || strings.ContainsAny(cursor, "\x00\r\n") {
++		return nil, ErrCatalogOwnerInput
++	}
++	if cli == nil || !cli.IsLoggedIn() || !cli.IsConnected() {
++		return nil, ErrCatalogOwnerUnavailable
++	}
++	pn, lid := cli.getOwnID(), cli.getOwnLID()
++	own, err := ownerJID(pn, lid)
++	if err != nil {
++		return nil, err
++	}
++	f, err := cli.catalogOwner.start(ctx)
++	if err != nil {
++		return nil, err
++	}
++	invalidate := true
++	defer func() { cli.catalogOwner.finish(f, invalidate) }()
++	f.owner, f.device = own, pn
++	if f.access != nil && (f.access.owner != own || f.access.device != pn) {
++		return nil, ErrCatalogOwnerReconnect
++	}
++	access, err := cli.catalogOwner.acquire(f, func(c context.Context, q infoQuery) (*waBinary.Node, error) { return cli.sendCatalogOwnerIQ(c, f, q) })
++	if err != nil {
++		return nil, err
++	}
++	if !cli.catalogOwner.current(f) || !cli.IsLoggedIn() || !cli.IsConnected() || cli.getOwnID() != pn || cli.getOwnLID() != lid {
++		return nil, ErrCatalogOwnerReconnect
++	}
++	tr, err := cli.catalogOwnerHTTPTransport()
++	if err != nil {
++		return nil, err
++	}
++	defer tr.CloseIdleConnections()
++	invalidate = false
++	page, err := sendOwnerCatalogRead(f.ctx, tr, pn.Device, access, own, limit, cursor)
++	if errors.Is(err, ErrCatalogOwnerAuth) {
++		invalidate = true
++	}
++	if err == nil && !cli.catalogOwner.current(f) {
++		return nil, ErrCatalogOwnerRead
++	}
++	return page, err
++}
++func sendOwnerCatalogRead(ctx context.Context, transport http.RoundTripper, device uint16, access *catalogOwnerAccess, own types.JID, limit int, cursor string) (*CatalogOwnerPage, error) {
++	if own != access.owner || limit < 1 || limit > 100 || len(cursor) > 4096 || strings.ContainsAny(cursor, "\x00\r\n") || (cursor != "" && strings.Contains(cursor, access.token)) {
++		return nil, ErrCatalogOwnerInput
++	}
++	productCatalog := map[string]any{"width": "100", "height": "100", "limit": strconv.Itoa(limit), "jid": own.String(), "allow_shop_source": false}
++	if cursor != "" {
++		productCatalog["after"] = cursor
++	}
++	variables := map[string]any{"request": map[string]any{"product_catalog": productCatalog, "platform": "WEB"}}
++	envelope, err := callOwnerGraphQL(ctx, transport, device, access, ownerCatalogReadDoc, variables, ErrCatalogOwnerRead)
++	if err != nil {
++		return nil, err
++	}
++	var result struct {
++		Catalog *struct {
++			Products *[]CatalogOwnerProduct `json:"products"`
++			Paging   *struct {
++				After string `json:"after"`
++			} `json:"paging"`
++		} `json:"product_catalog"`
++	}
++	if json.Unmarshal(envelope.Data["xfb_whatsapp_catalog"], &result) != nil || result.Catalog == nil || result.Catalog.Products == nil || len(*result.Catalog.Products) > limit {
++		return nil, ErrCatalogOwnerRead
++	}
++	page := &CatalogOwnerPage{Products: *result.Catalog.Products}
++	seen := map[string]bool{}
++	for i := range page.Products {
++		p := &page.Products[i]
++		if !validateOwnerProductResponse(p, access.token) || seen[p.ID] {
++			return nil, ErrCatalogOwnerRead
++		}
++		seen[p.ID] = true
++	}
++	if result.Catalog.Paging != nil {
++		next := result.Catalog.Paging.After
++		if len(next) > 4096 || strings.ContainsAny(next, "\x00\r\n") || (next != "" && (next == cursor || strings.Contains(next, access.token))) {
++			return nil, ErrCatalogOwnerRead
++		}
++		page.NextPageCursor = next
++	}
++	return page, nil
++}
+--- /dev/null
++++ b/catalog_owner_test.go
+@@ -0,0 +1,460 @@
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this
++// file, You can obtain one at https://mozilla.org/MPL/2.0/.
++package whatsmeow
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io"
++	"net/http"
++	"net/url"
++	"strings"
++	"sync"
++	"testing"
++	"time"
++
++	waBinary "go.mau.fi/whatsmeow/binary"
++	"go.mau.fi/whatsmeow/types"
++	waLog "go.mau.fi/whatsmeow/util/log"
++)
++
++const fixtureNonce = "SYNTHETIC_NONCE_ONLY"
++const fixtureToken = "SYNTHETIC_TOKEN_ONLY"
++
++func nonceFixture(from types.JID, value string) *waBinary.Node {
++	return &waBinary.Node{Tag: "notification", Attrs: waBinary.Attrs{"type": "business", "from": from, "id": "synthetic-notification"}, Content: []waBinary.Node{{Tag: "wa_ad_account_nonce", Content: []byte(value)}}}
++}
++func statusFixture(status string) *waBinary.Node {
++	return &waBinary.Node{Tag: "iq", Attrs: waBinary.Attrs{"type": "result"}, Content: []waBinary.Node{{Tag: "result", Attrs: waBinary.Attrs{"status": status, "email": "synthetic-not-real@example.invalid"}}}}
++}
++func tokenFixture(token, actor string) *waBinary.Node {
++	return &waBinary.Node{Tag: "iq", Attrs: waBinary.Attrs{"type": "result"}, Content: []waBinary.Node{{Tag: "access_token", Content: []byte(token)}, {Tag: "business_person", Attrs: waBinary.Attrs{"id": actor}}}}
++}
++func assertIQ(t *testing.T, q infoQuery, smax string) {
++	t.Helper()
++	if q.Namespace != "fb:thrift_iq" || q.Type != iqGet || q.To != types.ServerJID || q.SMaxID != smax || !q.NoRetry {
++		t.Fatal("incorrect private owner IQ")
++	}
++}
++func TestCatalogOwnerNonceEarlyLateAndCache(t *testing.T) {
++	for _, early := range []bool{true, false} {
++		t.Run(fmt.Sprint(early), func(t *testing.T) {
++			var s catalogOwnerState
++			ep := s.newSocket()
++			f, err := s.start(context.Background())
++			if err != nil {
++				t.Fatal(err)
++			}
++			if _, err = s.start(context.Background()); !errors.Is(err, ErrCatalogOwnerBusy) {
++				t.Fatal("parallel acquisition accepted")
++			}
++			calls := 0
++			a, err := s.acquire(f, func(ctx context.Context, q infoQuery) (*waBinary.Node, error) {
++				calls++
++				if calls == 1 {
++					assertIQ(t, q, "118")
++					s.deliverNonce(ep, nonceFixture(types.NewJID("999", types.DefaultUserServer), "WRONG_SENDER"))
++					s.deliverNonce(ep, nonceFixture(types.ServerJID, "\x00"))
++					if early {
++						s.deliverNonce(ep, nonceFixture(types.ServerJID, fixtureNonce))
++					} else {
++						go func() {
++							time.Sleep(5 * time.Millisecond)
++							s.deliverNonce(ep, nonceFixture(types.ServerJID, fixtureNonce))
++						}()
++					}
++					return statusFixture("Success"), nil
++				}
++				assertIQ(t, q, "104")
++				n := waBinary.Node{Content: q.Content}
++				code, ok := n.GetOptionalChildByTag("parameters", "code")
++				if !ok || catalogText(code, 1024) != fixtureNonce {
++					t.Fatal("nonce mismatch")
++				}
++				return tokenFixture(fixtureToken, "123456"), nil
++			})
++			if err != nil || a.token != fixtureToken || a.actor != "123456" || calls != 2 {
++				t.Fatal("owner exchange failed", err)
++			}
++			s.finish(f, false)
++			f2, err := s.start(context.Background())
++			if err != nil {
++				t.Fatal(err)
++			}
++			_, err = s.acquire(f2, func(context.Context, infoQuery) (*waBinary.Node, error) {
++				t.Fatal("unexpected token refresh")
++				return nil, nil
++			})
++			if err != nil {
++				t.Fatal(err)
++			}
++			s.finish(f2, false)
++			s.disconnected()
++			if _, err = s.start(context.Background()); !errors.Is(err, ErrCatalogOwnerReconnect) {
++				t.Fatal("disconnected cache reused")
++			}
++		})
++	}
++}
++func TestCatalogOwnerTimeoutNoLateReuseAndEpoch(t *testing.T) {
++	var s catalogOwnerState
++	old := s.newSocket()
++	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
++	defer cancel()
++	f, err := s.start(ctx)
++	if err != nil {
++		t.Fatal(err)
++	}
++	_, err = s.acquire(f, func(context.Context, infoQuery) (*waBinary.Node, error) { return statusFixture("Success"), nil })
++	if !errors.Is(err, ErrCatalogOwnerTimeout) {
++		t.Fatal("expected timeout", err)
++	}
++	s.finish(f, true)
++	s.deliverNonce(old, nonceFixture(types.ServerJID, "LATE"))
++	if _, err = s.start(context.Background()); !errors.Is(err, ErrCatalogOwnerReconnect) {
++		t.Fatal("ambiguous epoch reused")
++	}
++	fresh := s.newSocket()
++	nf, err := s.start(context.Background())
++	if err != nil {
++		t.Fatal(err)
++	}
++	s.deliverNonce(old, nonceFixture(types.ServerJID, "STALE_SOCKET"))
++	select {
++	case <-nf.nonce:
++		t.Fatal("stale nonce accepted")
++	default:
++	}
++	s.deliverNonce(fresh, nonceFixture(types.ServerJID, fixtureNonce))
++	select {
++	case got := <-nf.nonce:
++		if got != fixtureNonce {
++			t.Fatal("wrong nonce")
++		}
++	default:
++		t.Fatal("fresh nonce declined")
++	}
++	s.finish(nf, true)
++}
++func TestCatalogOwnerDisconnectCancellation(t *testing.T) {
++	var s catalogOwnerState
++	s.newSocket()
++	f, err := s.start(context.Background())
++	if err != nil {
++		t.Fatal(err)
++	}
++	done := make(chan error, 1)
++	go func() {
++		_, err := s.acquire(f, func(context.Context, infoQuery) (*waBinary.Node, error) { return statusFixture("Success"), nil })
++		done <- err
++	}()
++	s.disconnected()
++	select {
++	case err := <-done:
++		if err == nil {
++			t.Fatal("disconnect accepted")
++		}
++	case <-time.After(time.Second):
++		t.Fatal("disconnect did not cancel")
++	}
++}
++func TestCatalogOwnerRecoveryAndMalformedResponse(t *testing.T) {
++	for _, tc := range []struct {
++		name     string
++		response *waBinary.Node
++		want     error
++	}{
++		{"recovery", statusFixture("RecoveryRequired"), ErrCatalogOwnerRecovery},
++		{"bad-status", statusFixture("Unexpected"), ErrCatalogOwnerProtocol},
++		{"bad-actor", tokenFixture(fixtureToken, "not-an-id"), ErrCatalogOwnerProtocol},
++		{"missing-token", tokenFixture("", "123"), ErrCatalogOwnerProtocol},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			var s catalogOwnerState
++			ep := s.newSocket()
++			f, _ := s.start(context.Background())
++			_, err := s.acquire(f, func(ctx context.Context, q infoQuery) (*waBinary.Node, error) {
++				if q.SMaxID == "118" {
++					if tc.name == "recovery" || tc.name == "bad-status" {
++						return tc.response, nil
++					}
++					s.deliverNonce(ep, nonceFixture(types.ServerJID, fixtureNonce))
++					return statusFixture("Success"), nil
++				}
++				return tc.response, nil
++			})
++			if !errors.Is(err, tc.want) || strings.Contains(err.Error(), "@") || strings.Contains(err.Error(), fixtureToken) {
++				t.Fatal("unsafe/misclassified result", err)
++			}
++			s.finish(f, true)
++			if _, err = s.start(context.Background()); !errors.Is(err, ErrCatalogOwnerReconnect) {
++				t.Fatal("bad exchange reused")
++			}
++		})
++	}
++}
++
++type captureCatalogLog struct {
++	mu sync.Mutex
++	b  bytes.Buffer
++}
++
++func (l *captureCatalogLog) put(s string, a ...any) {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	fmt.Fprintf(&l.b, s, a...)
++}
++func (l *captureCatalogLog) Warnf(s string, a ...any)  { l.put(s, a...) }
++func (l *captureCatalogLog) Errorf(s string, a ...any) { l.put(s, a...) }
++func (l *captureCatalogLog) Infof(s string, a ...any)  { l.put(s, a...) }
++func (l *captureCatalogLog) Debugf(s string, a ...any) { l.put(s, a...) }
++func (l *captureCatalogLog) Sub(string) waLog.Logger   { return l }
++func TestCatalogOwnerActualFramePrivacy(t *testing.T) {
++	l := &captureCatalogLog{}
++	cli := &Client{Log: l, recvLog: l, sendLog: l, SynchronousAck: true, responseWaiters: make(map[string]chan<- *waBinary.Node), nodeHandlers: make(map[string]nodeHandler)}
++	q := make(chan *waBinary.Node, 2)
++	handle := cli.makeFrameHandler(q)
++	f, err := cli.catalogOwner.start(context.Background())
++	if err != nil {
++		t.Fatal(err)
++	}
++	n := nonceFixture(types.ServerJID, fixtureNonce)
++	wire, err := waBinary.Marshal(*n)
++	if err != nil {
++		t.Fatal(err)
++	}
++	handle(context.Background(), wire)
++	select {
++	case got := <-f.nonce:
++		if got != fixtureNonce {
++			t.Fatal("wrong binary-decoded nonce")
++		}
++	default:
++		t.Fatal("nonce frame not delivered privately")
++	}
++	if len(q) != 0 {
++		t.Fatal("nonce escaped private path")
++	}
++	if !cli.catalogOwner.registerID(f, "synthetic-iq") {
++		t.Fatal("ID registration")
++	}
++	late := tokenFixture(fixtureToken, "123")
++	late.Attrs["id"] = "synthetic-iq"
++	wire, err = waBinary.Marshal(*late)
++	if err != nil {
++		t.Fatal(err)
++	}
++	handle(context.Background(), wire)
++	if len(q) != 0 {
++		t.Fatal("sensitive late IQ escaped")
++	}
++	if strings.Contains(l.b.String(), fixtureNonce) || strings.Contains(l.b.String(), fixtureToken) {
++		t.Fatal("secret in debug log")
++	}
++	cli.clearResponseWaiters(xmlStreamEndNode)
++	if !errors.Is(f.ctx.Err(), context.Canceled) {
++		t.Fatal("waiter disconnect not canceled")
++	}
++}
++
++type catalogRoundTrip func(*http.Request) (*http.Response, error)
++
++func (f catalogRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
++func syntheticResponse(r *http.Request, status int, body string) *http.Response {
++	return &http.Response{StatusCode: status, Status: fmt.Sprint(status), Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}
++}
++func productFixture() CatalogOwnerProductInfo {
++	price := "12345"
++	return CatalogOwnerProductInfo{Name: "Synthetic product", Media: CatalogOwnerMedia{Image: []CatalogOwnerImage{{URL: "https://example.invalid/synthetic.png"}}}, Currency: "BRL", Price: &price}
++}
++func TestCatalogOwnerGraphQLWireAndNoRetry(t *testing.T) {
++	own, err := ownerJID(types.NewJID("5511999999999", types.DefaultUserServer), types.NewJID("123456", types.HiddenUserServer))
++	if err != nil {
++		t.Fatal(err)
++	}
++	access := &catalogOwnerAccess{token: fixtureToken, actor: "777"}
++	for _, tc := range []struct {
++		op        catalogOwnerOperation
++		doc, body string
++		ids       []string
++		id        string
++	}{
++		{ownerCreate, ownerCatalogCreateDoc, `{"data":{"xfb_whatsapp_catalog_add_product":{"product":{"id":"11","name":"Synthetic"}}}}`, nil, ""},
++		{ownerEdit, ownerCatalogEditDoc, `{"data":{"xfb_whatsapp_catalog_edit_product":{"product":{"id":"11","name":"Edited"}}}}`, nil, "11"},
++		{ownerDelete, ownerCatalogDeleteDoc, `{"data":{"xfb_whatsapp_catalog_delete_product":{"deleted_count":2}}}`, []string{"11", "12"}, ""},
++	} {
++		doc, input, err := makeOwnerInput(tc.op, own, access.actor, tc.id, tc.ids, productFixture())
++		if err != nil || doc != tc.doc {
++			t.Fatal("mutation input", err)
++		}
++		calls := 0
++		res, err := sendOwnerGraphQL(context.Background(), catalogRoundTrip(func(r *http.Request) (*http.Response, error) {
++			calls++
++			if r.URL.String() != ownerCatalogEndpoint || r.Method != "POST" || r.GetBody != nil || r.Header.Get("X-WA-Device-ID") != "3" || r.Header.Get("Origin") != ownerCatalogOrigin {
++				t.Fatal("wrong HTTP contract")
++			}
++			var body struct {
++				Token     string `json:"access_token"`
++				Doc       string `json:"doc_id"`
++				Variables struct {
++					Input map[string]any `json:"input"`
++				} `json:"variables"`
++				Locale string `json:"locale"`
++			}
++			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Token != fixtureToken || body.Doc != tc.doc || body.Locale != "en_US" || body.Variables.Input["actor_id"] != "777" {
++				t.Fatal("wrong JSON auth/body")
++			}
++			if tc.op == ownerDelete {
++				if body.Variables.Input["biz_jid"] != own.String() || len(body.Variables.Input["product_ids"].([]any)) != 2 {
++					t.Fatal("wrong delete body")
++				}
++			} else {
++				p := body.Variables.Input["product"].(map[string]any)
++				if p["biz_jid"] != own.String() || p["width"] != float64(100) || p["height"] != float64(100) || p["product_info"].(map[string]any)["price"] != "12345" {
++					t.Fatal("wrong product body")
++				}
++				if tc.op == ownerEdit && p["product_id"] != "11" {
++					t.Fatal("wrong edit ID")
++				}
++			}
++			return syntheticResponse(r, 200, tc.body), nil
++		}), 3, access, doc, input, tc.op)
++		if err != nil || calls != 1 || (tc.op == ownerDelete && res.Deleted != 2) || (tc.op != ownerDelete && res.Product.ID != "11") {
++			t.Fatal("response failed", err)
++		}
++	}
++	for _, tc := range []struct {
++		status int
++		body   string
++		want   error
++	}{
++		{401, `{"error":{"message":"SYNTHETIC_TOKEN_ONLY"}}`, ErrCatalogOwnerAuth},
++		{200, `{"errors":[{"code":190,"message":"SYNTHETIC_TOKEN_ONLY"}]}`, ErrCatalogOwnerAuth},
++		{200, `{"data":{"xfb_whatsapp_catalog_add_product":{}}}`, ErrCatalogOwnerUnknown},
++		{200, "malformed", ErrCatalogOwnerUnknown},
++		{302, `{}`, ErrCatalogOwnerUnknown},
++	} {
++		doc, input, _ := makeOwnerInput(ownerCreate, own, access.actor, "", nil, productFixture())
++		calls := 0
++		_, err := sendOwnerGraphQL(context.Background(), catalogRoundTrip(func(r *http.Request) (*http.Response, error) {
++			calls++
++			res := syntheticResponse(r, tc.status, tc.body)
++			if tc.status == 302 {
++				res.Header.Set("Location", "https://example.invalid/redirect")
++			}
++			return res, nil
++		}), 0, access, doc, input, ownerCreate)
++		if !errors.Is(err, tc.want) || calls != 1 || strings.Contains(err.Error(), fixtureToken) {
++			t.Fatal("unsafe retry/error", err, calls)
++		}
++	}
++}
++
++func TestCatalogOwnerConfiguredProxyAndOwner(t *testing.T) {
++	p, err := url.Parse("http://synthetic.invalid:9000")
++	if err != nil {
++		t.Fatal(err)
++	}
++	cli := &Client{websocketHTTP: &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(p)}}}
++	tr, err := cli.catalogOwnerHTTPTransport()
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer tr.CloseIdleConnections()
++	req, _ := http.NewRequest(http.MethodPost, ownerCatalogEndpoint, nil)
++	got, err := tr.Proxy(req)
++	if err != nil || got.String() != p.String() {
++		t.Fatal("configured proxy lost")
++	}
++	cli.websocketHTTP.Transport = catalogRoundTrip(func(*http.Request) (*http.Response, error) { t.Fatal("opaque transport used"); return nil, nil })
++	if _, err = cli.catalogOwnerHTTPTransport(); !errors.Is(err, ErrCatalogOwnerUnavailable) {
++		t.Fatal("opaque transport accepted")
++	}
++	if _, err = ownerJID(types.NewJID("123", types.GroupServer), types.EmptyJID); !errors.Is(err, ErrCatalogOwnerUnavailable) {
++		t.Fatal("group accepted as catalogue owner")
++	}
++	lid := types.NewJID("456", types.HiddenUserServer)
++	own, err := ownerJID(types.NewJID("123", types.DefaultUserServer), lid)
++	if err != nil || own != lid {
++		t.Fatal("own LID not preferred")
++	}
++}
++
++func TestCatalogOwnerReadPagination(t *testing.T) {
++	own := types.NewJID("456", types.HiddenUserServer)
++	access := &catalogOwnerAccess{token: fixtureToken, actor: "777", owner: own}
++	calls := 0
++	for _, cursor := range []string{"", "opaque-next"} {
++		page, err := sendOwnerCatalogRead(context.Background(), catalogRoundTrip(func(r *http.Request) (*http.Response, error) {
++			calls++
++			var b struct {
++				Token     string                    `json:"access_token"`
++				Doc       string                    `json:"doc_id"`
++				Variables map[string]map[string]any `json:"variables"`
++			}
++			if json.NewDecoder(r.Body).Decode(&b) != nil || b.Token != fixtureToken || b.Doc != "9957894520961099" || r.GetBody != nil || r.URL.String() != ownerCatalogEndpoint {
++				t.Fatal("read contract")
++			}
++			q := b.Variables["request"]
++			p := q["product_catalog"].(map[string]any)
++			if q["platform"] != "WEB" || p["width"] != "100" || p["height"] != "100" || p["limit"] != "10" || p["jid"] != own.String() || p["allow_shop_source"] != false || len(b.Variables) != 1 {
++				t.Fatal("read scope")
++			}
++			if cursor == "" {
++				if _, ok := p["after"]; ok {
++					t.Fatal("unexpected cursor")
++				}
++				return syntheticResponse(r, 200, `{"data":{"xfb_whatsapp_catalog":{"product_catalog":{"products":[{"id":"11","name":"Synthetic","price":12345,"is_hidden":"ISHIDDEN_FALSE","media":{"images":[{"original_image_url":"https://example.invalid/orig.png","request_image_url":"https://example.invalid/thumb.png"}]},"status_info":{"status":"APPROVED","can_appeal":false}}],"paging":{"after":"opaque-next"}}}}}`), nil
++			}
++			if p["after"] != cursor {
++				t.Fatal("cursor lost")
++			}
++			return syntheticResponse(r, 200, `{"data":{"xfb_whatsapp_catalog":{"product_catalog":{"products":[]}}}}`), nil
++		}), 3, access, own, 10, cursor)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if cursor == "" {
++			if len(page.Products) != 1 || page.NextPageCursor != "opaque-next" || page.Products[0].Media.Images[0].OriginalImageURL != "https://example.invalid/orig.png" || string(page.Products[0].Price) != "\"12345\"" || page.Products[0].StatusInfo.Status != "APPROVED" {
++				t.Fatal("read fields not preserved")
++			}
++		} else if len(page.Products) != 0 || page.NextPageCursor != "" {
++			t.Fatal("invalid second page")
++		}
++	}
++	if calls != 2 {
++		t.Fatal("unexpected replay")
++	}
++	for _, tc := range []struct {
++		body   string
++		status int
++		want   error
++	}{
++		{`{"data":{"xfb_whatsapp_catalog":{"product_catalog":{}}}}`, 200, ErrCatalogOwnerRead},
++		{`{"data":{"xfb_whatsapp_catalog":{"product_catalog":{"products":null}}}}`, 200, ErrCatalogOwnerRead},
++		{`{"data":{"xfb_whatsapp_catalog":{"product_catalog":{"products":[{"id":"1"},{"id":"1"}]}}}}`, 200, ErrCatalogOwnerRead},
++		{`{"data":{"xfb_whatsapp_catalog":{"product_catalog":{"products":[],"paging":{"after":"same"}}}}}`, 200, ErrCatalogOwnerRead},
++		{`{"data":{"xfb_whatsapp_catalog":{"product_catalog":{"products":[{"id":"1","media":{"images":[{"original_image_url":"http://not-https.invalid/"}]}}]}}}}`, 200, ErrCatalogOwnerRead},
++		{`{"error":{"code":190}}`, 200, ErrCatalogOwnerAuth},
++		{`{}`, 302, ErrCatalogOwnerRead},
++	} {
++		n := 0
++		_, err := sendOwnerCatalogRead(context.Background(), catalogRoundTrip(func(r *http.Request) (*http.Response, error) {
++			n++
++			res := syntheticResponse(r, tc.status, tc.body)
++			res.Header.Set("Location", "https://example.invalid")
++			return res, nil
++		}), 0, access, own, 10, "same")
++		if !errors.Is(err, tc.want) || n != 1 {
++			t.Fatal("bad read error/retry", err, n)
++		}
++	}
++	_, err := sendOwnerCatalogRead(context.Background(), catalogRoundTrip(func(*http.Request) (*http.Response, error) { t.Fatal("foreign owner accepted"); return nil, nil }), 0, access, types.NewJID("999", types.HiddenUserServer), 10, "")
++	if !errors.Is(err, ErrCatalogOwnerInput) {
++		t.Fatal("foreign owner not rejected")
++	}
++}

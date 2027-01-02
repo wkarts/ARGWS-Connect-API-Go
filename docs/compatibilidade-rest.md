@@ -271,3 +271,9 @@ Nenhuma homologação real inferida. Opções não implementadas são explicitam
 | `PUT /n8n/update/{n8nId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `PUT /openai/update/{openaiBotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
 | `PUT /typebot/update/{typebotId}/{instanceName}` | native-optional-provider | Go nativo: configuração/sessões/execução HTTP de texto para provedor externo; opções avançadas, mídia, trigger advanced e OpenAI assistant não implementados |
+
+### Extensões Go: catálogo comercial próprio
+
+- `POST /business/productCreate/{instanceName}`, `productUpdate`, `productDelete`: nativo experimental, confirmação e proprietário autenticado; GraphQL WhatsApp Web com nonce efêmero, alternativa IQ legado explicitamente selecionada.
+- `GET /business/mutationStatus/{instanceName}`: registro local idempotente, não reenvia ação incerta.
+- Coleções somente consulta. As extensões não alteram a contagem de 258 rotas Node. Ver [contrato](business-catalog.md).

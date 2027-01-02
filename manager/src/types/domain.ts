@@ -377,10 +377,10 @@ export type AuditItem = {
 }
 
 
-// Read-only provider-native commerce; availability is account/protocol dependent.
+// Provider-native commerce; availability is account/protocol dependent.
 export type BusinessCatalogCapability = {
   status: 'experimental'; provider: 'WHATSAPP-WHATSMEOW'; transport: string;
-  readCatalog: boolean; readCollections: boolean; writeCatalog: false; requiresConnectedInstance: boolean; reason: string
+  readCatalog: boolean; readCollections: boolean; writeCatalog: boolean; writeStatus: "experimental"; writeOwnerJid: string; writeReady: boolean; writeCollections: false; requiresConnectedInstance: boolean; reason: string
 }
 export type BusinessCatalogProduct = {
   id: string; name: string; description?: string; retailerId?: string; url?: string;
@@ -394,3 +394,7 @@ export type BusinessCatalogResult = {
   catalog?: BusinessCatalogProduct[]; catalogLength?: number; nextPageCursor?: string; hasMore?: boolean;
   collections?: BusinessCatalogCollection[]; collectionsLength?: number
 }
+
+export type BusinessCatalogMutationOperation = 'productCreate' | 'productUpdate' | 'productDelete'
+export type BusinessCatalogMutationInput = { requestId:string; transport?:"modern"|"legacy"; expectedOwnerJid:string; confirm:true; productId?:string; name?:string; description?:string; retailerId?:string; priceAmount1000?:string; currency?:string; isHidden?:boolean; originCountryCode?:string; countryExempt?:boolean; images?:{mime:string;dataBase64:string}[] }
+export type BusinessCatalogMutationResult = {requestId:string;operation:BusinessCatalogMutationOperation;mutationState:'confirmed'|'pending'|'unknown'|'rejected'|'not_submitted';productId?:string;deleted?:number;replayed?:boolean;product?:BusinessCatalogProduct;source?:string}

@@ -80,3 +80,6 @@ require (
 	golang.org/x/time v0.14.0 // indirect
 	golang.org/x/tools v0.54.0 // indirect
 )
+
+// Native commercial catalog owner support: run scripts/prepare-whatsmeow.py.
+replace go.mau.fi/whatsmeow => ./vendor-build-cache/whatsmeow

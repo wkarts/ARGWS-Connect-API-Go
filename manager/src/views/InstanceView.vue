@@ -369,7 +369,7 @@ onBeforeUnmount(stopWatch)
         </div>
       </PanelCard>
 
-      <BusinessCatalogPanel v-if="catalogCapability?.status === 'experimental' && session.hasPermission('messages.read')" class="top-gap" :instance-id="id" :connected="connected" :capability="catalogCapability" />
+      <BusinessCatalogPanel v-if="catalogCapability?.status === 'experimental' && session.hasPermission('messages.read')" class="top-gap" :instance-id="id" :connected="connected" :capability="catalogCapability" :allow-write="session.hasPermission('messages.send')" />
 
       <PanelCard class="top-gap" title="Recursos do provider" description="Capacidades disponíveis para esta tecnologia de conexão.">
         <div class="capability-grid">

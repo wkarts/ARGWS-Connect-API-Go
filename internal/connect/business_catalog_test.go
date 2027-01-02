@@ -174,7 +174,7 @@ func TestBusinessCatalogRESTInstanceAuthAndExplicitCapability(t *testing.T) {
 	create(t, s, "one", "one-token")
 	create(t, s, "two", "two-token")
 	cap := want(t, s, "GET", "/business/capabilities/one", "one-token", "", 200)
-	if !strings.Contains(string(cap), `"status":"experimental"`) || !strings.Contains(string(cap), `"writeCatalog":false`) {
+	if !strings.Contains(string(cap), `"status":"experimental"`) || !strings.Contains(string(cap), `"writeCatalog":true`) || !strings.Contains(string(cap), `"writeReady":false`) {
 		t.Fatal("false capability advertised")
 	}
 	want(t, s, "POST", "/business/getCatalog/two", "one-token", `{}`, 401)

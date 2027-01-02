@@ -122,7 +122,9 @@ export const connect = {
     return result.map(sanitizeCallIdentity)
   },
   businessCatalogCapability: (id: string): Promise<import('@/types/domain').BusinessCatalogCapability> => invoke('businessCatalogCapability', id),
-  businessCatalog: (id: string, kind: 'getCatalog' | 'getCollections', input: { number?: string; limit: number; cursor?: string; maxPages?: number }): Promise<import('@/types/domain').BusinessCatalogResult> => invoke('businessCatalog', id, kind, input),
+  businessCatalog: (id: string, kind: 'getCatalog' | 'getCollections', input: { number?: string; limit: number; cursor?: string; maxPages?: number; transport?:'modern'|'legacy' }): Promise<import('@/types/domain').BusinessCatalogResult> => invoke('businessCatalog', id, kind, input),
+  businessCatalogMutate: (id:string,op:import('@/types/domain').BusinessCatalogMutationOperation,input:import('@/types/domain').BusinessCatalogMutationInput):Promise<import('@/types/domain').BusinessCatalogMutationResult> => invoke('businessCatalogMutate',id,op,input),
+  businessCatalogMutationStatus: (id:string,requestId:string,owner:string):Promise<import('@/types/domain').BusinessCatalogMutationResult> => invoke('businessCatalogMutationStatus',id,requestId,owner),
   callCapabilities: (id: string): Promise<CallCapabilities> => invoke('callCapabilities', id),
   offerCall: (id: string, number: string, duration?: number, isVideo = false): Promise<any> => invoke('offerCall', id, number, duration, isVideo),
   callAction: (id: string, action: 'accept' | 'reject' | 'end' | 'mute', data: any = {}): Promise<any> => invoke('callAction', id, action, data),

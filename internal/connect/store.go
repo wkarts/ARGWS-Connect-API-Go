@@ -235,6 +235,9 @@ func (s *Store) Delete(id string) error {
 	if _, e = tx.Exec("DELETE FROM manager_settings WHERE key=?", graphConfigKey(id)); e != nil {
 		return e
 	}
+	if _, e = tx.Exec("DELETE FROM manager_settings WHERE key LIKE ?", catalogJournalPrefix(id)+"%"); e != nil {
+		return e
+	}
 	return tx.Commit()
 }
 func (s *Store) Identity(id, jid, name string) error {
